@@ -1,0 +1,6 @@
+# docs/ops.md §7.1: Abdullah reviews migrations, infrastructure and CI/CD.
+# GitHub only enforces this once "Require review from Code Owners" is on (branch protection needs
+# GitHub Pro on a private repo; see docs/runbooks/deploy.md). Until then it routes review requests.
+/supabase/migrations/ @abdullahamir2308
+/infra/               @abdullahamir2308
+/.github/             @abdullahamir2308

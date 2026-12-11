@@ -1,0 +1,47 @@
+# Dependabot (docs/ops.md §7.2 "security"). Weekly, grouped so a week is one PR per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned until typescript-eslint and Next.js support TS 7 (docs/DECISIONS.md).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # eslint-config-next's plugins (react, jsx-a11y, import) do not support ESLint 10 yet.
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: chore
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+    labels: [dependencies]
+
+  - package-ecosystem: terraform
+    directories:
+      - /infra/envs/staging
+      - /infra/envs/production
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: infra
+    labels: [dependencies]

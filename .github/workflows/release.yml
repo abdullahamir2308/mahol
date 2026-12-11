@@ -1,0 +1,297 @@
+name: Release
+
+# docs/ops.md §7.4: the only path to production. Manual (workflow_dispatch) on purpose.
+#
+# Approval today is a SOFTWARE gate (GitHub Pro is not enabled, so required reviewers on the
+# `production` environment are unavailable): only the owner can run it, from main, and must type
+# the tag a second time in `confirm`. The jobs that touch production keep `environment: production`,
+# so enabling required reviewers on that environment later adds a real approval without edits here.
+# See docs/runbooks/deploy.md.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "release = tag main and deploy; rollback = return production to an existing tag"
+        type: choice
+        options: [release, rollback]
+        default: release
+      tag:
+        description: "Tag to release or roll back to, for example v0.1.0"
+        type: string
+        required: true
+      confirm:
+        description: "Type the tag again to confirm"
+        type: string
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: gate (owner, main, confirm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check actor, ref, tag format and confirmation
+        env:
+          ACTOR: ${{ github.actor }}
+          REF: ${{ github.ref }}
+          TAG: ${{ inputs.tag }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: .github/scripts/release-gate.sh
+
+  verify:
+    name: pre-deploy checks (docs/ops.md §7.4 steps 1-2, §10.6)
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # gh run list
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Resolve the commit
+        id: resolve
+        run: |
+          git fetch --tags --force
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            sha="$(git rev-list -n 1 "$TAG")"
+            echo "Tag $TAG exists at $sha"
+          elif [ "$MODE" = release ]; then
+            sha="$GITHUB_SHA"
+            echo "Tag $TAG does not exist; it will be created at the tip of main ($sha) after the checks pass"
+          else
+            echo "::error::rollback target $TAG does not exist"; exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: The commit is on main and passed CI and the staging deploy
+        if: inputs.mode == 'release'
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
+          for workflow in ci.yml deploy-staging.yml; do
+            ok="$(gh run list --workflow "$workflow" --commit "$SHA" --status success --json databaseId --jq length)"
+            [ "$ok" -ge 1 ] || { echo "::error::no successful $workflow run for $SHA"; exit 1; }
+          done
+      - name: Pending migrations, contract rule, checklist
+        if: inputs.mode == 'release'
+        env:
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v*' "$SHA^" 2>/dev/null || true)"
+          if [ -n "$previous" ]; then range="$previous..$SHA"; else range="$SHA"; fi
+          migrations="$(git diff --name-only --diff-filter=A "$range" -- supabase/migrations 2>/dev/null || true)"
+          {
+            echo "## Release $TAG"
+            echo "Commit: \`$SHA\`. Previous release: \`${previous:-none}\`."
+            echo "### Pending migrations"
+            if [ -n "$migrations" ]; then echo "- ${migrations//$'\n'/$'\n'- }"; else echo "none"; fi
+            echo "### Checklist (docs/ops.md §10.6)"
+            echo "- [x] CI green on the commit, staging deploy and smoke green"
+            echo "- [ ] migrations reviewed (CODEOWNERS)"
+            echo "- [ ] feature flags set"
+            echo "- [ ] on-call (Abdullah) available for 30 minutes"
+            echo "- [ ] rollback target noted: \`${previous:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Contract rule (docs/ops.md §10.3): a migration with `-- contract:` needs the previous release live >= 24h.
+          contract=false
+          for file in $migrations; do
+            if git show "$SHA:$file" | grep -qE '^[[:space:]]*--[[:space:]]*contract:'; then contract=true; fi
+          done
+          if [ "$contract" = true ]; then
+            [ -n "$previous" ] || { echo "::error::contract migration but no previous release"; exit 1; }
+            published="$(gh release view "$previous" --json publishedAt --jq .publishedAt)"
+            age=$(( $(date +%s) - $(date -d "$published" +%s) ))
+            [ "$age" -ge 86400 ] || { echo "::error::contract migration needs $previous live for 24h (it is ${age}s old)"; exit 1; }
+          fi
+
+  deploy:
+    name: deploy to production
+    needs: [gate, verify]
+    if: inputs.mode == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    permissions:
+      contents: write # create the tag and the GitHub Release
+      issues: write # P1 issue when the watch fails
+    env:
+      TAG: ${{ inputs.tag }}
+      SHA: ${{ needs.verify.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+
+      # Production must never half-deploy because a credential is missing, so unlike staging this fails.
+      - name: Require every production credential
+        run: |
+          missing=""
+          for name in SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID PRODUCTION_URL; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || { echo "::error title=Missing production configuration::$missing"; exit 1; }
+
+      - name: Create the tag
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" "$SHA" -m "Release $TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Snapshot point (latest backup)
+        run: |
+          backups="$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/backups")"
+          {
+            echo "### Snapshot point"
+            echo '```json'
+            echo "$backups" | jq '.backups[0] // "no backup found"'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # TODO(Pro + PITR): also record the PITR timestamp.
+
+      - name: Apply migrations and deploy Edge Functions
+        run: |
+          .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
+          .github/scripts/supabase.sh db push --yes
+          if [ -n "$(find supabase/functions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ]; then
+            .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+          fi
+
+      # NEXT_PUBLIC_* values are inlined at build time and differ per environment, so production is
+      # built with production variables from the same commit rather than promoting the staging build.
+      # The deployment is created without domains, smoke-tested, then promoted (UNVERIFIED until the
+      # Vercel project exists: check --skip-domain and promote on the first run).
+      - name: Build and stage the production deployment (no domain yet)
+        id: web
+        env:
+          GIT_COMMIT_SHA: ${{ env.SHA }}
+        run: |
+          vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
+          vercel pull --yes --environment=production
+          vercel build --prod
+          url="$(vercel deploy --prebuilt --prod --skip-domain --env GIT_COMMIT_SHA="$SHA" --meta release="$TAG")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Staged production deployment: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Chromium
+        run: pnpm --filter @mahol/e2e exec playwright install --with-deps chromium
+      - name: Smoke tests against the staged deployment (read-only)
+        run: pnpm --filter @mahol/e2e run e2e
+        env:
+          E2E_BASE_URL: ${{ steps.web.outputs.url }}
+          E2E_EXPECT_COMMIT: ${{ env.SHA }}
+
+      - name: Promote to production domains
+        id: promote
+        env:
+          STAGED_URL: ${{ steps.web.outputs.url }}
+        run: npx --yes vercel@69.0.0 promote "$STAGED_URL" --yes --token "$VERCEL_TOKEN"
+
+      # docs/ops.md §7.4 step 6. TODO(observability): also compare the Sentry error rate with the
+      # 7-day baseline (> 2x fails) and read the Better Stack checks.
+      - name: Watch production for 15 minutes
+        id: watch
+        run: |
+          failures=0
+          end=$((SECONDS + 900))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if body="$(curl -fsS --max-time 10 "$PRODUCTION_URL/api/health")" && [ "$(echo "$body" | jq -r .status)" = ok ]; then
+              failures=0
+            else
+              failures=$((failures + 1))
+              echo "health check failed ($failures in a row)"
+              [ "$failures" -lt 2 ] || { echo "::error::production health failed twice in a row"; exit 1; }
+            fi
+            sleep 30
+          done
+          [ "$(curl -fsS "$PRODUCTION_URL/api/health" | jq -r .commit)" = "$SHA" ] \
+            || { echo "::error::production is not serving $SHA"; exit 1; }
+
+      # The web layer rolls back automatically; the database is fix-forward (docs/ops.md §10.4).
+      - name: Roll production web back to the previous deployment
+        if: failure() && steps.promote.outcome == 'success'
+        run: npx --yes vercel@69.0.0 rollback --timeout 3m --token "$VERCEL_TOKEN"
+      - name: Page the owner (P1 issue)
+        if: failure()
+        run: |
+          gh issue create --label P1 --title "P1: production release $TAG failed" \
+            --body "Release $TAG ($SHA) failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Web was rolled back if it had been promoted. The database is fix-forward: docs/runbooks/rollback.md." \
+            || gh issue create --title "P1: production release $TAG failed" \
+              --body "Release $TAG ($SHA) failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. See docs/runbooks/rollback.md."
+        # TODO(Better Stack): also trigger the on-call call via the Better Stack incident API.
+
+      - name: Publish the GitHub Release
+        run: gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
+
+  rollback:
+    name: roll production back to the tag
+    needs: [gate, verify]
+    if: inputs.mode == 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    env:
+      TAG: ${{ inputs.tag }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+      - name: Redeploy Edge Functions from the tag
+        run: |
+          if [ -n "$(find supabase/functions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ]; then
+            .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+          else
+            echo "No Edge Functions in $TAG"
+          fi
+      # UNVERIFIED until the Vercel project exists: relies on deployments carrying --meta release=<tag>.
+      - name: Return production web to the deployment built for the tag
+        run: |
+          url="$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_ORG_ID&meta-release=$TAG&state=READY&limit=1" \
+            | jq -r '.deployments[0].url // empty')"
+          [ -n "$url" ] || { echo "::error::no READY deployment found for $TAG"; exit 1; }
+          npx --yes vercel@69.0.0 rollback "$url" --timeout 3m --token "$VERCEL_TOKEN"
+          echo "Production web is back on $TAG ($url). The database was NOT rolled back: fix forward (docs/runbooks/rollback.md)." >> "$GITHUB_STEP_SUMMARY"
