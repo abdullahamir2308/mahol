@@ -1,0 +1,11 @@
+/*
+ * Mahol Tailwind v4 preset. In an app stylesheet:
+ *
+ *   @import "tailwindcss";
+ *   @import "@mahol/ui/preset.css";
+ *   @source "<path to>/packages/ui/src";   // workspace packages are not auto-scanned
+ *
+ * theme.css is generated from tokens.ts; base.css holds base styles, keyframes and motion rules.
+ */
+@import "./theme.css";
+@import "./base.css";
