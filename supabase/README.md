@@ -1,0 +1,22 @@
+# Supabase
+
+This directory holds the local configuration for your Supabase project, along with the migrations, functions, and seed data you add over time. Commit it to version control, but leave out local CLI state such as `.temp/` and any file with secrets, like `functions/.env`.
+
+Run `supabase --help` to see what the CLI can do, or read the [local development guide](https://supabase.com/docs/guides/local-development).
+
+[Supabase](https://supabase.com) is an open source Postgres development platform.
+
+## Mahol rules
+
+- `migrations/`: forward-only, expand/contract (`docs/ops.md` §10.3). Destructive statements
+  (drops, renames, column type changes, truncate) need a `-- contract: <reason>` header; the
+  `@mahol/db` lint enforces it. Never edit a migration that has been pushed to `main`.
+- `seed.sql`: demo data for **local and staging only**.
+- `tests/`: pgTAP. `000_helpers` creates a `tests` schema of SECURITY DEFINER helpers (with
+  EXECUTE for anon/authenticated so tests can impersonate users) and `999_teardown` drops it, so
+  it exists only during a run.
+
+> **Never run `supabase test db --linked` (or `--remote`, or with `--db-url` pointing at
+> staging/production).** The helper file commits a privileged `tests` schema and the suites insert
+> fixture users into `auth.users`. Run pgTAP only against the local stack or CI's ephemeral one:
+> `pnpm db:test`.
