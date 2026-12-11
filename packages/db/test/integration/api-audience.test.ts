@@ -7,7 +7,15 @@ import { createClient } from '@supabase/supabase-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Database } from '../../src/database.types';
-import { discoverPlans, getPlanDetail, joinPlan, MaholDbError, type MaholClient } from '../../src';
+import {
+  discoverPlans,
+  getPlanDetail,
+  getPublicPlan,
+  joinPlan,
+  listPublicPlanPreviews,
+  MaholDbError,
+  type MaholClient,
+} from '../../src';
 
 const { apiUrl, anonKey, dbUrl } = inject('supabase');
 const TEST_OTP = '123456';
@@ -108,5 +116,27 @@ describe('audience rules through the Data API', () => {
     expect([...starts].sort((a, b) => Date.parse(a) - Date.parse(b))).toEqual(starts);
     const all = await discoverPlans(male, { cityId: city.id, limit: 50 });
     expect(ids).toEqual(all.items.map((p) => p.id));
+  });
+});
+
+describe('logged-out public plan access through the Data API', () => {
+  const anon = () => createClient<Database>(apiUrl, anonKey, { auth: { persistSession: false } });
+
+  it('anon: women_only plan comes back in the restricted shape only', async () => {
+    const plan = await getPublicPlan(anon(), womenOnlyPlanId);
+    expect(plan).toMatchObject({ id: womenOnlyPlanId, restricted: true, audience: 'women_only', title: null, host_first_name: null });
+  });
+
+  it('signed-in male: women_only plan is not returned at all', async () => {
+    expect(await getPublicPlan(male, womenOnlyPlanId)).toBeNull();
+  });
+
+  it('anon: landing previews are upcoming family plans, max 3 by default', async () => {
+    const [isb] = await admin<{ id: string }[]>`select id from public.cities where slug = 'islamabad'`;
+    if (!isb) throw new Error('missing city');
+    const previews = await listPublicPlanPreviews(anon(), isb.id);
+    expect(previews).toHaveLength(3);
+    expect(previews.every((p) => p.audience === 'family' && !p.restricted && p.title.length > 0)).toBe(true);
+    expect(JSON.stringify(previews)).not.toMatch(/meeting_point|maps_url/);
   });
 });

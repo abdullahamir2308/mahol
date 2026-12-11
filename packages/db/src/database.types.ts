@@ -619,6 +619,33 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "get_public_plan": {
+                Args: {
+                    "p_plan_id": string;
+                };
+                Returns: {
+                    "area_name": string;
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "capacity": number;
+                    "category_id": string;
+                    "category_name_en": string;
+                    "category_name_ur": string;
+                    "category_slug": string;
+                    "city_id": string;
+                    "city_name_en": string;
+                    "city_name_ur": string;
+                    "city_slug": string;
+                    "cost_per_person_pkr": number;
+                    "ends_at": string;
+                    "host_first_name": string;
+                    "host_last_initial": string;
+                    "id": string;
+                    "restricted": boolean;
+                    "spots_left": number;
+                    "starts_at": string;
+                    "title": string;
+                }[];
+            };
             "join_plan": {
                 Args: {
                     "p_plan_id": string;
@@ -643,6 +670,34 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "list_public_plan_previews": {
+                Args: {
+                    "p_city_id": string;
+                    "p_limit"?: number;
+                };
+                Returns: {
+                    "area_name": string;
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "capacity": number;
+                    "category_id": string;
+                    "category_name_en": string;
+                    "category_name_ur": string;
+                    "category_slug": string;
+                    "city_id": string;
+                    "city_name_en": string;
+                    "city_name_ur": string;
+                    "city_slug": string;
+                    "cost_per_person_pkr": number;
+                    "ends_at": string;
+                    "host_first_name": string;
+                    "host_last_initial": string;
+                    "id": string;
+                    "restricted": boolean;
+                    "spots_left": number;
+                    "starts_at": string;
+                    "title": string;
+                }[];
             };
             "promote_waitlist": {
                 Args: {

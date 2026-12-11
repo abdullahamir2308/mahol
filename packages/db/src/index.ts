@@ -4,4 +4,5 @@ export * from './cursor';
 export * from './discover';
 export * from './errors';
 export * from './plan-detail';
+export * from './public-plans';
 export * from './rpc';

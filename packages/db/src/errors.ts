@@ -32,6 +32,7 @@ export const GUARD_ERROR_CODES = [
   'starts_in_past',
   'audience_locked',
   'capacity_below_taken',
+  'category_requires_women_only',
 ] as const;
 
 export type GuardErrorCode = (typeof GUARD_ERROR_CODES)[number];

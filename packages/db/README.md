@@ -40,7 +40,8 @@ Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), 
 
 - `plans`: visible to the host, admins, and other signed-in users only if `status <> 'draft'` and
   the audience matches their gender (`men_only` to male, `women_only` to female, `family` to all;
-  unknown gender sees family only). Anonymous users see nothing.
+  unknown gender sees family only). Anonymous users get no table access; use the public functions
+  below. Plans in the `womens-circles` category must be `women_only` (`category_requires_women_only`).
   `spots_taken`, `waitlist_count` and the `published`/`full` status are maintained by the database.
   `capacity` = spots for joiners (host excluded); `requested` and `approved` hold a spot.
 - `plan_private` (exact meeting point, maps link): host, approved members, admins only.
@@ -48,6 +49,19 @@ Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), 
 - `public_profiles` (view): the only way to read other people's profiles. Applies `hide_from_men`
   (row hidden from non-female viewers), `photo_visibility` (`avatar_path` null when not allowed),
   hides banned users. No `gender`, `birth_year` or privacy flags. `profiles` is owner/admin only.
+
+**Logged-out reads (anon + authenticated; never the meeting point, maps link or description):**
+
+- `get_public_plan(p_plan_id)` → helper `getPublicPlan(client, id)` (S5 `/p/[id]`, `/api/og`).
+  Published/full plans only (draft, cancelled, completed → `null`). Anon + `family`: public fields
+  (title, category, city, area, times, cost, capacity, `spots_left`, host first name + last
+  initial; host name `null` if the host has `hide_from_men`). Anon + `men_only`/`women_only`:
+  `restricted: true` with only id, category, city, `starts_at`, audience (everything else `null`;
+  render a "sign in" card). Signed-in: normal audience rules, a forbidden audience → `null`.
+- `list_public_plan_previews(p_city_id, p_limit = 3)` → `listPublicPlanPreviews(client, cityId, limit?)`
+  (S1 landing). Upcoming `published` `family` plans in a live city, soonest first, limit 1..10.
+- The `PublicPlan` type is a union narrowed on `restricted`. Generated RPC types mark every column
+  non-null, so use the helper types, not `Database['public']['Functions']`.
 
 **Writes:** `plans` and `plan_private` by the host (insert/update; delete drafts only). Membership
 changes only through RPCs; `plan_members` has no write grants.
@@ -69,7 +83,8 @@ Error codes (`src/errors.ts`): `not_authenticated`, `invalid_input`, `account_in
 
 Guard errors on direct writes: `protected_column`, `gender_locked` (gender can't be changed once
 set, except by an admin), `under_18`, `invalid_status`, `invalid_status_transition`,
-`starts_in_past`, `audience_locked` (after publishing), `capacity_below_taken`.
+`starts_in_past`, `audience_locked` (after publishing), `capacity_below_taken`,
+`category_requires_women_only`.
 
 **Helpers:** `discoverPlans(client, { cityId, categoryId?, from?, to?, cursor?, limit? })` returns
 `{ items, nextCursor }` ordered by `(starts_at, id)`; `getPlanDetail(client, planId, { viewerId })`
