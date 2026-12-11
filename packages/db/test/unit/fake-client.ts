@@ -1,4 +1,4 @@
-import type { MaholClient } from '../../src/client';
+import type { MaholClient } from "../../src/client";
 
 export type Call = [method: string, ...args: unknown[]];
 
@@ -34,14 +34,14 @@ export function createFakeClient(results: Record<string, FakeResult[]>) {
     let settled: FakeResult | null = null;
     const resolve = () => (settled ??= next(table));
     const proxy: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'in', 'gte', 'lt', 'or', 'order', 'limit']) {
+    for (const method of ["select", "eq", "in", "gte", "lt", "or", "order", "limit"]) {
       proxy[method] = (...args: unknown[]) => {
         recorded.calls.push([method, ...args]);
         return proxy;
       };
     }
     proxy.maybeSingle = () => {
-      recorded.calls.push(['maybeSingle']);
+      recorded.calls.push(["maybeSingle"]);
       return proxy;
     };
     proxy.then = (onFulfilled: (v: FakeResult) => unknown, onRejected?: (e: unknown) => unknown) =>

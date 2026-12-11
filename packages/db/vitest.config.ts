@@ -1,9 +1,9 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig } from "vitest/config";
 
 // Unit tests: no database needed.
 export default defineConfig({
   test: {
-    include: ['test/unit/**/*.test.ts'],
-    environment: 'node',
+    include: ["test/unit/**/*.test.ts"],
+    environment: "node",
   },
 });

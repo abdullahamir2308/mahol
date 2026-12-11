@@ -1,7 +1,7 @@
-import { execSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { TestProject } from 'vitest/node';
+import { execSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { TestProject } from "vitest/node";
 
 export interface LocalSupabase {
   dbUrl: string;
@@ -9,7 +9,7 @@ export interface LocalSupabase {
   anonKey: string;
 }
 
-declare module 'vitest' {
+declare module "vitest" {
   export interface ProvidedContext {
     supabase: LocalSupabase;
   }
@@ -25,18 +25,19 @@ export default function setup(project: TestProject) {
   let anonKey = process.env.SUPABASE_ANON_KEY;
 
   if (!dbUrl || !apiUrl || !anonKey) {
-    const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+    const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
     let status: Record<string, string>;
     try {
-      const out = execSync(`supabase status -o json --workdir "${resolve(pkgDir, '../..')}"`, {
+      const out = execSync(`supabase status -o json --workdir "${resolve(pkgDir, "../..")}"`, {
         cwd: pkgDir,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
       });
-      status = JSON.parse(out.slice(out.indexOf('{'))) as Record<string, string>;
+      status = JSON.parse(out.slice(out.indexOf("{"))) as Record<string, string>;
     } catch (err) {
       throw new Error(
-        'Integration tests need the local Supabase stack. Run `pnpm --filter @mahol/db db:start` first.\n' + String(err),
+        "Integration tests need the local Supabase stack. Run `pnpm --filter @mahol/db db:start` first.\n" +
+          String(err),
       );
     }
     dbUrl ??= status.DB_URL;
@@ -44,6 +45,7 @@ export default function setup(project: TestProject) {
     anonKey ??= status.ANON_KEY;
   }
 
-  if (!dbUrl || !apiUrl || !anonKey) throw new Error('Could not resolve local Supabase connection details');
-  project.provide('supabase', { dbUrl, apiUrl, anonKey });
+  if (!dbUrl || !apiUrl || !anonKey)
+    throw new Error("Could not resolve local Supabase connection details");
+  project.provide("supabase", { dbUrl, apiUrl, anonKey });
 }

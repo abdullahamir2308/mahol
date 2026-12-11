@@ -1,4 +1,4 @@
-import { isUuid } from './client';
+import { isUuid } from "./client";
 
 /**
  * Keyset cursor for lists ordered by (starts_at, id). `startsAt` is kept as the exact string
@@ -14,22 +14,22 @@ export interface PlanCursor {
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 
 export function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && TIMESTAMP_RE.test(value) && !Number.isNaN(Date.parse(value));
+  return typeof value === "string" && TIMESTAMP_RE.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 function toBase64Url(text: string): string {
-  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function fromBase64Url(text: string): string {
-  const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
-  return atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+  const b64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  return atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
 }
 
 /** Opaque, URL-safe cursor string. */
 export function encodeCursor(cursor: PlanCursor): string {
   if (!isTimestamp(cursor.startsAt) || !isUuid(cursor.id)) {
-    throw new TypeError('encodeCursor: invalid cursor');
+    throw new TypeError("encodeCursor: invalid cursor");
   }
   return toBase64Url(JSON.stringify([cursor.startsAt, cursor.id]));
 }

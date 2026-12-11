@@ -1,5 +1,5 @@
-import { isUuid, type MaholClient, type PlanAudience } from './client';
-import { toMaholDbError } from './errors';
+import { isUuid, type MaholClient, type PlanAudience } from "./client";
+import { toMaholDbError } from "./errors";
 
 /** Family plan (or any plan the signed-in viewer may see): public fields, never the meeting point. */
 export interface PublicPlanFull {
@@ -33,7 +33,7 @@ export interface PublicPlanFull {
  */
 export interface PublicPlanRestricted {
   id: string;
-  audience: Extract<PlanAudience, 'men_only' | 'women_only'>;
+  audience: Extract<PlanAudience, "men_only" | "women_only">;
   restricted: true;
   title?: null;
   category_id?: null;
@@ -70,9 +70,12 @@ function asPublicPlans(rows: unknown): PublicPlan[] {
  * cancelled or completed plans, and for signed-in users whose gender doesn't match the audience.
  * Gendered plans with an unknown viewer gender come back as PublicPlanRestricted.
  */
-export async function getPublicPlan(client: MaholClient, planId: string): Promise<PublicPlan | null> {
+export async function getPublicPlan(
+  client: MaholClient,
+  planId: string,
+): Promise<PublicPlan | null> {
   if (!isUuid(planId)) return null;
-  const { data, error } = await client.rpc('get_public_plan', { p_plan_id: planId });
+  const { data, error } = await client.rpc("get_public_plan", { p_plan_id: planId });
   if (error) throw toMaholDbError(error);
   return asPublicPlans(data)[0] ?? null;
 }
@@ -88,7 +91,10 @@ export async function listPublicPlanPreviews(
     Math.max(Math.trunc(Number.isFinite(limit) ? limit : PUBLIC_PREVIEW_DEFAULT_LIMIT), 1),
     PUBLIC_PREVIEW_MAX_LIMIT,
   );
-  const { data, error } = await client.rpc('list_public_plan_previews', { p_city_id: cityId, p_limit: safeLimit });
+  const { data, error } = await client.rpc("list_public_plan_previews", {
+    p_city_id: cityId,
+    p_limit: safeLimit,
+  });
   if (error) throw toMaholDbError(error);
   return asPublicPlans(data).filter((p): p is PublicPlanFull => !p.restricted);
 }
