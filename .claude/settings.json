@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm *)", "Bash(npx playwright *)",
+      "Bash(supabase start*)", "Bash(supabase stop*)", "Bash(supabase status*)", "Bash(supabase db reset*)",
+      "Bash(supabase test db*)", "Bash(supabase gen types*)", "Bash(supabase migration new*)",
+      "Bash(supabase projects list*)", "Bash(supabase link*)",
+      "Bash(git *)", "Bash(gh pr *)", "Bash(gh run *)", "Bash(gh auth status*)",
+      "Bash(vercel whoami*)", "Bash(vercel link*)", "Bash(vercel env ls*)",
+      "Bash(terraform fmt*)", "Bash(terraform validate*)", "Bash(terraform plan*)"
+    ],
+    "deny": [
+      "Bash(supabase db push*)", "Bash(terraform apply*)", "Bash(terraform destroy*)",
+      "Bash(vercel --prod*)", "Bash(vercel deploy --prod*)", "Bash(vercel promote*)",
+      "Bash(git push origin main*)", "Bash(git push --force*)",
+      "Read(./.env*)", "Read(**/*.pem)"
+    ]
+  }
+}
