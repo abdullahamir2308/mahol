@@ -1,0 +1,24 @@
+{
+  "name": "@mahol/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mahol message catalogs (en, ur) and locale helpers. Strings live here and nowhere else.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./messages": "./src/messages.ts",
+    "./messages/en.json": "./messages/en.json",
+    "./messages/ur.json": "./messages/ur.json"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "intl-messageformat": "12.2.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

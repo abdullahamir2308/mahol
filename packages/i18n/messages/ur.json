@@ -1,0 +1,138 @@
+{
+  "brand": {
+    "name": "ماحول",
+    "tagline": "اپنے لوگ تلاش کریں، اپنا پلان تلاش کریں",
+    "logoAlt": "{brand} کا لوگو"
+  },
+  "locale": {
+    "en": "English",
+    "ur": "اردو",
+    "switchTo": "زبان تبدیل کریں: {language}"
+  },
+  "shell": {
+    "skipToContent": "مواد پر جائیں",
+    "homeLabel": "{brand} کا ہوم",
+    "nav": {
+      "label": "مرکزی",
+      "discover": "دریافت",
+      "plans": "میرے پلان",
+      "create": "پلان بنائیں",
+      "notifications": "اطلاعات",
+      "profile": "پروفائل"
+    }
+  },
+  "pages": {
+    "home": {
+      "title": "آپ کے قریب کھلی جگہوں والے پلان",
+      "description": "ان لوگوں کے ساتھ شامل ہوں جنہیں وہی چیزیں پسند ہیں۔ پلان چنیں، جگہ مانگیں، اور پہنچ جائیں۔",
+      "cta": "پلان دیکھیں"
+    },
+    "discover": {
+      "title": "دریافت",
+      "emptyTitle": "یہاں ابھی کوئی پلان نہیں",
+      "emptyDescription": "آپ کے شہر کے پلان جلد یہاں نظر آئیں گے۔ پہلا پلان آپ بنائیں۔",
+      "cta": "پہلا پلان بنائیں"
+    },
+    "plans": {
+      "title": "میرے پلان",
+      "emptyTitle": "ابھی آپ کا کوئی پلان نہیں",
+      "emptyDescription": "جو پلان آپ بنائیں گے یا جن میں شامل ہوں گے وہ یہاں نظر آئیں گے۔",
+      "cta": "پلان بنائیں"
+    },
+    "create": {
+      "title": "پلان بنائیں",
+      "emptyTitle": "پلان بنانے کا صفحہ جلد آ رہا ہے",
+      "emptyDescription": "جلد آپ چند مراحل میں پلان بنا سکیں گے۔"
+    },
+    "notifications": {
+      "title": "اطلاعات",
+      "emptyTitle": "کوئی نئی بات نہیں",
+      "emptyDescription": "درخواستیں، منظوریاں اور یاد دہانیاں یہاں نظر آئیں گی۔"
+    },
+    "profile": {
+      "title": "پروفائل",
+      "emptyTitle": "آپ کا پروفائل جلد آ رہا ہے",
+      "emptyDescription": "یہاں آپ اپنا نام، شہر اور دلچسپیاں بدل سکیں گے۔"
+    }
+  },
+  "offline": {
+    "title": "آپ آف لائن ہیں",
+    "body": "اپنا انٹرنیٹ چیک کریں اور دوبارہ کوشش کریں۔ پلان دیکھنے کے لیے {brand} کو انٹرنیٹ چاہیے۔",
+    "retry": "دوبارہ کوشش کریں"
+  },
+  "ui": {
+    "loading": "لوڈ ہو رہا ہے",
+    "close": "بند کریں",
+    "dismiss": "ہٹائیں",
+    "required": "ضروری",
+    "optional": "اختیاری",
+    "errorPrefix": "خرابی",
+    "notifications": "اطلاعات",
+    "dateAndTime": "{date}، {time}",
+    "audience": {
+      "open": "سب کے لیے",
+      "women_only": "صرف خواتین",
+      "men_only": "صرف مرد",
+      "family": "فیملی"
+    },
+    "verified": "تصدیق شدہ",
+    "phone": {
+      "countryCode": "ملک کا کوڈ",
+      "hint": "موبائل نمبر، شروع کے 0 کے بغیر"
+    },
+    "otp": {
+      "label": "تصدیقی کوڈ",
+      "digits": "{length} ہندسوں کا کوڈ"
+    },
+    "select": {
+      "placeholder": "ایک آپشن چنیں",
+      "noOptions": "کوئی آپشن دستیاب نہیں"
+    },
+    "spots": {
+      "filled": "{total} میں سے {filled} بھر چکی",
+      "left": "{count, plural, one {# جگہ باقی} other {# جگہیں باقی}}",
+      "full": "بھر چکا",
+      "dots": "{total} میں سے {filled} جگہیں لی جا چکی ہیں"
+    },
+    "avatarStack": {
+      "going": "{count, plural, =0 {ابھی کوئی شامل نہیں ہوا} one {# شخص جا رہا ہے} other {# لوگ جا رہے ہیں}}",
+      "goingNames": "{summary}: {names}",
+      "more": "{count} مزید"
+    },
+    "planCard": {
+      "free": "مفت",
+      "perPerson": "{amount} فی کس",
+      "hostedBy": "میزبان: {name}",
+      "when": "تاریخ اور وقت",
+      "where": "علاقہ",
+      "status": {
+        "full": "بھر چکا",
+        "cancelled": "منسوخ",
+        "past": "ختم ہو چکا"
+      }
+    },
+    "costSplit": {
+      "title": "فی کس خرچہ",
+      "totalLabel": "کل خرچہ (روپے)",
+      "peopleLabel": "حصہ بانٹنے والے لوگ",
+      "split": "{total} کو {people, plural, one {# شخص} other {# لوگ}} میں بانٹا گیا",
+      "free": "مفت، بانٹنے کو کچھ نہیں",
+      "invalid": "خرچہ بانٹنے کے لیے کم از کم ایک شخص شامل کریں",
+      "roundedUp": "اگلے روپے تک بڑھایا گیا",
+      "perPerson": "{amount} فی کس"
+    },
+    "dateTimePicker": {
+      "summary": "{when} (پاکستانی وقت)",
+      "empty": "تاریخ اور وقت منتخب کریں",
+      "timeZone": "پاکستانی وقت"
+    },
+    "toast": {
+      "region": "اطلاعات"
+    },
+    "emptyState": {
+      "errorTitle": "کچھ گڑبڑ ہو گئی",
+      "errorDescription": "یہ لوڈ نہیں ہو سکا۔ اپنا انٹرنیٹ چیک کریں اور دوبارہ کوشش کریں۔",
+      "retry": "دوبارہ کوشش کریں"
+    }
+  }
+}

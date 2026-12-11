@@ -1,0 +1,138 @@
+{
+  "brand": {
+    "name": "Mahol",
+    "tagline": "find your people, find your plan",
+    "logoAlt": "{brand} logo"
+  },
+  "locale": {
+    "en": "English",
+    "ur": "اردو",
+    "switchTo": "Switch language to {language}"
+  },
+  "shell": {
+    "skipToContent": "Skip to content",
+    "homeLabel": "{brand} home",
+    "nav": {
+      "label": "Main",
+      "discover": "Discover",
+      "plans": "My plans",
+      "create": "Host a plan",
+      "notifications": "Notifications",
+      "profile": "Profile"
+    }
+  },
+  "pages": {
+    "home": {
+      "title": "Plans with open spots near you",
+      "description": "Join people who like the same things. Pick a plan, ask for a spot, show up.",
+      "cta": "Browse plans"
+    },
+    "discover": {
+      "title": "Discover",
+      "emptyTitle": "No plans here yet",
+      "emptyDescription": "Plans in your city will show up here soon. Be the first to host one.",
+      "cta": "Host the first plan"
+    },
+    "plans": {
+      "title": "My plans",
+      "emptyTitle": "You have no plans yet",
+      "emptyDescription": "Plans you host or join will be listed here.",
+      "cta": "Host a plan"
+    },
+    "create": {
+      "title": "Host a plan",
+      "emptyTitle": "Plan builder coming soon",
+      "emptyDescription": "Soon you will be able to create a plan in a few steps."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "emptyTitle": "Nothing new",
+      "emptyDescription": "Requests, approvals and reminders will show up here."
+    },
+    "profile": {
+      "title": "Profile",
+      "emptyTitle": "Your profile is coming soon",
+      "emptyDescription": "You will be able to edit your name, city and interests here."
+    }
+  },
+  "offline": {
+    "title": "You are offline",
+    "body": "Check your connection and try again. {brand} needs the internet to show plans.",
+    "retry": "Try again"
+  },
+  "ui": {
+    "loading": "Loading",
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "required": "required",
+    "optional": "optional",
+    "errorPrefix": "Error",
+    "notifications": "Notifications",
+    "dateAndTime": "{date}, {time}",
+    "audience": {
+      "open": "Open to all",
+      "women_only": "Women only",
+      "men_only": "Men only",
+      "family": "Family"
+    },
+    "verified": "Verified",
+    "phone": {
+      "countryCode": "Country code",
+      "hint": "Mobile number without the leading 0"
+    },
+    "otp": {
+      "label": "Verification code",
+      "digits": "{length}-digit code"
+    },
+    "select": {
+      "placeholder": "Choose an option",
+      "noOptions": "No options available"
+    },
+    "spots": {
+      "filled": "{filled} of {total} filled",
+      "left": "{count, plural, one {# spot left} other {# spots left}}",
+      "full": "Full",
+      "dots": "{filled} of {total} spots taken"
+    },
+    "avatarStack": {
+      "going": "{count, plural, =0 {Nobody has joined yet} one {# person going} other {# people going}}",
+      "goingNames": "{summary}: {names}",
+      "more": "{count} more"
+    },
+    "planCard": {
+      "free": "Free",
+      "perPerson": "{amount} per person",
+      "hostedBy": "Hosted by {name}",
+      "when": "Date and time",
+      "where": "Area",
+      "status": {
+        "full": "Full",
+        "cancelled": "Cancelled",
+        "past": "Finished"
+      }
+    },
+    "costSplit": {
+      "title": "Cost per person",
+      "totalLabel": "Total cost (PKR)",
+      "peopleLabel": "People sharing",
+      "split": "{total} shared by {people, plural, one {# person} other {# people}}",
+      "free": "Free, nothing to split",
+      "invalid": "Add at least one person to split the cost",
+      "roundedUp": "Rounded up to the next rupee",
+      "perPerson": "{amount} per person"
+    },
+    "dateTimePicker": {
+      "summary": "{when} (Pakistan time)",
+      "empty": "Pick a date and time",
+      "timeZone": "Pakistan time"
+    },
+    "toast": {
+      "region": "Notifications"
+    },
+    "emptyState": {
+      "errorTitle": "Something went wrong",
+      "errorDescription": "We could not load this. Check your connection and try again.",
+      "retry": "Try again"
+    }
+  }
+}
