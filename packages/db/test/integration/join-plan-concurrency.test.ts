@@ -3,7 +3,7 @@
  *
  * 50 users each open their own Postgres connection and transaction, line up behind an advisory
  * lock "starting gate", and call join_plan on the same 10-spot plan at the same instant. Row
- * locking (SELECT ... FOR UPDATE on the plan) must serialise them so exactly 10 get a spot and
+ * locking (SELECT ... FOR NO KEY UPDATE on the plan) must serialise them so exactly 10 get a spot and
  * 40 are waitlisted, with no errors or deadlocks.
  */
 import { randomInt, randomUUID } from "node:crypto";

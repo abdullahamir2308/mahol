@@ -11,7 +11,7 @@ Generated Supabase types and typed query helpers for Mahol. The schema lives in
 | `db:reset` | Recreate the local DB from migrations + seed. |
 | `db:test` | pgTAP suite in `supabase/tests` (`supabase test db`). |
 | `test` | Unit tests for the helpers (no DB needed). |
-| `test:integration` | Needs the local stack: 50-connection `join_plan` concurrency test + audience checks through the real Data API with test OTP sign-in. |
+| `test:integration` | Needs the local stack: 50-connection `join_plan` concurrency test, a mixed parallel stampede (join/approve/decline/cancel/promote/capacity changes; `STAMPEDE_DEBUG=1` prints outcomes), and audience checks through the real Data API with test OTP sign-in. |
 | `gen:types` | Regenerate `src/database.types.ts` from the local DB. Commit the result. |
 | `typecheck` | `tsc --noEmit`. |
 | `lint` | Migration lint: destructive SQL needs a `-- contract:` header (until the shared ESLint config lands). |
@@ -38,6 +38,10 @@ Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), 
 
 **Read paths (RLS-enforced; never use the service-role key in client code):**
 
+Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_private` and
+`plan_members` and cannot write plans; they can still read their own `profiles` row (show an
+"account suspended" screen) and leave plans via `cancel_membership`.
+
 - `plans`: visible to the host, admins, and other signed-in users only if `status <> 'draft'` and
   the audience matches their gender (`men_only` to male, `women_only` to female, `family` to all;
   unknown gender sees family only). Anonymous users get no table access; use the public functions
@@ -46,16 +50,23 @@ Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), 
   `capacity` = spots for joiners (host excluded); `requested` and `approved` hold a spot.
 - `plan_private` (exact meeting point, maps link): host, approved members, admins only.
 - `plan_members`: your own row; the host sees all rows; approved members see the approved roster.
-- `public_profiles` (view): the only way to read other people's profiles. Applies `hide_from_men`
-  (row hidden from non-female viewers), `photo_visibility` (`avatar_path` null when not allowed),
-  hides banned users. No `gender`, `birth_year` or privacy flags. `profiles` is owner/admin only.
+- `public_profiles` (view): the only way to read other people's profiles. Returns nothing unless
+  the viewer is active and onboarded (gender set, 18+ confirmed; admins only need to be active).
+  Rows are only active, onboarded profiles (`first_name` set, 18+ confirmed): banned, suspended,
+  deleted and half-onboarded users never appear (admins use `profiles`). Applies `hide_from_men`
+  (row hidden from non-female viewers) and `photo_visibility` (`avatar_path` null when not
+  allowed). No `gender`, `birth_year` or privacy flags. `profiles` is owner/admin only.
+- `plans.crew_id` is always `NULL` for client writes until Phase 2 adds crews.
+- Realtime: `plans`, `plan_members`, `plan_private` and `profiles` are deliberately in no
+  publication (a pgTAP tripwire fails if one is added without audience-safe channels).
 
 **Logged-out reads (anon + authenticated; never the meeting point, maps link or description):**
 
 - `get_public_plan(p_plan_id)` → helper `getPublicPlan(client, id)` (S5 `/p/[id]`, `/api/og`).
   Published/full plans only (draft, cancelled, completed → `null`). Anon + `family`: public fields
-  (title, category, city, area, times, cost, capacity, `spots_left`, host first name + last
-  initial; host name `null` if the host has `hide_from_men`). `men_only`/`women_only` with an
+  (title, category, city, area, times, cost, capacity, `spots_left`, host first name only for
+  anon, first name + last initial when signed in; host name `null` if the host has
+  `hide_from_men`). `men_only`/`women_only` with an
   unknown viewer gender (logged out, or signed in without finishing onboarding): only
   `{ id, audience, restricted: true }`, every other field `null` (no city, category, time, title,
   area or host); render "A plan for women/men. Sign in to see it." Signed in with a gender: normal
@@ -73,7 +84,7 @@ changes only through RPCs; `plan_members` has no write grants.
 | RPC | Who | Result |
 |---|---|---|
 | `join_plan(p_plan_id)` | signed-in, active, gender + 18+ set | membership row: `approved` (open), `requested` (approval) or `waitlisted`. Idempotent. |
-| `decide_request(p_member_id, p_approve)` | host or admin | `approved` / `declined`; decline promotes the waitlist |
+| `decide_request(p_member_id, p_approve)` | host or admin | `approved` / `declined`; decline promotes the waitlist. Approving after `starts_at` → `plan_started` |
 | `cancel_membership(p_plan_id, p_reason?)` | the member | `cancelled`; frees a spot and promotes the waitlist |
 | `promote_waitlist(p_plan_id)` | host or admin | number promoted (use after raising capacity; not automatic) |
 

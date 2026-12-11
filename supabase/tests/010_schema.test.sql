@@ -1,6 +1,6 @@
 -- Schema shape: tables, RLS everywhere, enums, indexes, triggers, function hardening, reference data.
 begin;
-select plan(43);
+select plan(48);
 
 -- Tables and the view ---------------------------------------------------------------------------
 select has_table('public', 'cities', 'cities exists');
@@ -63,8 +63,33 @@ select is_definer('public', 'join_plan', array['uuid'], 'join_plan is SECURITY D
 select is_definer('public', 'decide_request', array['uuid', 'boolean'], 'decide_request is SECURITY DEFINER');
 select is_definer('public', 'cancel_membership', array['uuid', 'text'], 'cancel_membership is SECURITY DEFINER');
 select is_definer('public', 'promote_waitlist', array['uuid'], 'promote_waitlist is SECURITY DEFINER');
-select ok(pg_get_functiondef('public.join_plan(uuid)'::regprocedure) ~* 'for update',
-  'join_plan takes a row lock (FOR UPDATE)');
+select ok(
+  pg_get_functiondef('public.join_plan(uuid)'::regprocedure) ~* 'from public\.plans p where p\.id = p_plan_id for no key update'
+  and pg_get_functiondef('public.decide_request(uuid, boolean)'::regprocedure) ~* 'for no key update'
+  and pg_get_functiondef('public.cancel_membership(uuid, text)'::regprocedure) ~* 'for no key update'
+  and pg_get_functiondef('public.promote_waitlist(uuid)'::regprocedure) ~* 'for no key update',
+  'membership RPCs lock the plan row FOR NO KEY UPDATE');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname in ('public', 'private') and p.prokind = 'f' and pg_get_functiondef(p.oid) ~* 'from public\.plans p where p\.id = [a-z_.]+ for update' $$,
+  'no function locks plan rows with plain FOR UPDATE');
+-- private.* is internal: anon can neither use the schema nor execute anything in it.
+select ok(not has_schema_privilege('anon', 'private', 'usage'), 'anon has no USAGE on schema private');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'private' and has_function_privilege('anon', p.oid, 'execute') $$,
+  'anon cannot EXECUTE any private.* function');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'private'
+       and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                   where a.grantee = 0 and a.privilege_type = 'EXECUTE') $$,
+  'no private.* function is executable by PUBLIC');
+-- Realtime tripwire: these tables must not be broadcast until audience-safe channels exist (§3.5).
+select is_empty(
+  $$ select pubname || ':' || tablename from pg_publication_tables
+     where schemaname = 'public' and tablename in ('plans', 'plan_members', 'plan_private', 'profiles') $$,
+  'Realtime: plans, plan_members, plan_private and profiles are in no publication');
 select ok(
   not has_function_privilege('anon', 'public.join_plan(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.decide_request(uuid, boolean)', 'execute')

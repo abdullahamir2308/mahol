@@ -1,6 +1,6 @@
 -- Logged-out plan access (get_public_plan, list_public_plan_previews) and the Women's circles rule.
 begin;
-select plan(51);
+select plan(52);
 
 insert into public.cities (slug, name_en, name_ur, is_live) values ('test-town', 'Test Town', 'ٹیسٹ ٹاؤن', true);
 select set_config('tests.rawalpindi_id', (select id::text from public.cities where slug = 'rawalpindi'), true);
@@ -49,7 +49,7 @@ select throws_ok($$ select * from public.plans $$, '42501', null, 'anon: base pl
 select results_eq(
   $$ select restricted, title, category_slug, city_slug, capacity, spots_left, audience::text, host_first_name, host_last_initial
      from public.get_public_plan(tests.plan_id('Family open')) $$,
-  $$ values (false, 'Family open', 'sports', 'test-town', 4, 3, 'family', 'Host M', 'T') $$,
+  $$ values (false, 'Family open', 'sports', 'test-town', 4, 3, 'family', 'Host M', null::text) $$,
   'anon: family plan returns the public fields incl. host name and spots_left');
 select is((select area_name is null and ends_at is null from public.get_public_plan(tests.plan_id('Family open'))), true,
   'anon: family plan area/ends are passed through (null in this fixture)');
@@ -115,6 +115,8 @@ select is((select host_first_name from public.get_public_plan(tests.plan_id('Fam
   'male: hide_from_men host name withheld');
 select is((select host_first_name from public.get_public_plan(tests.plan_id('Family open'))), 'Host M',
   'male: normal host name shown');
+select is((select host_last_initial from public.get_public_plan(tests.plan_id('Family open'))), 'T',
+  'signed in: host last initial shown (anon gets first name only)');
 select is((select count(*)::int from public.list_public_plan_previews((select id from public.cities where slug = 'test-town'), 10)), 4,
   'male: previews work when signed in');
 

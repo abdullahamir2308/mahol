@@ -11,6 +11,16 @@ const DESTRUCTIVE = [
   { name: "drop type", re: /\bdrop\s+type\b/i },
   { name: "drop schema", re: /\bdrop\s+schema\b/i },
   { name: "drop view", re: /\bdrop\s+(materialized\s+)?view\b/i },
+  { name: "drop function", re: /\bdrop\s+(function|procedure|routine)\b/i },
+  { name: "drop policy", re: /\bdrop\s+policy\b/i },
+  { name: "drop trigger", re: /\bdrop\s+trigger\b/i },
+  { name: "drop constraint", re: /\bdrop\s+constraint\b/i },
+  { name: "drop index", re: /\bdrop\s+index\b/i },
+  { name: "drop extension", re: /\bdrop\s+extension\b/i },
+  {
+    name: "alter column type",
+    re: /\balter\s+column\s+("[^"]+"|\w+)\s+(set\s+data\s+)?type\b/i,
+  },
   { name: "rename", re: /\balter\s+table\b[^;]*\brename\b/i },
   { name: "truncate", re: /\btruncate\b/i },
 ];

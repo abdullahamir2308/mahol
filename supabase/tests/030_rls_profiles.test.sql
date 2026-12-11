@@ -142,8 +142,8 @@ select is((select avatar_path from public.public_profiles where id = tests.user_
   'public_profiles: owner always sees own photo');
 
 select tests.authenticate_as('admin');
-select is((select count(*)::int from public.public_profiles where id in (tests.user_id('hidden'), tests.user_id('banned'))), 2,
-  'public_profiles: admin sees hidden and banned profiles');
+select is((select count(*)::int from public.public_profiles where id in (tests.user_id('hidden'), tests.user_id('banned'))), 1,
+  'public_profiles: admin sees hide_from_men profiles; banned rows are hidden from everyone (use profiles)');
 select is((select avatar_path from public.public_profiles where id = tests.user_id('p_nobody')), 'avatars/n.webp',
   'public_profiles: admin sees every photo');
 

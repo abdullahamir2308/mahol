@@ -23,6 +23,7 @@ export interface PublicPlanFull {
   spots_left: number;
   /** Null when the host is hidden from this viewer (hide_from_men, banned). */
   host_first_name: string | null;
+  /** Always null for logged-out viewers (first name only); otherwise as host_first_name. */
   host_last_initial: string | null;
 }
 
