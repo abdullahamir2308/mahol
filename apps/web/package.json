@@ -8,18 +8,30 @@
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "icons": "node scripts/generate-icons.mts",
+    "offline": "node scripts/build-offline.mts",
+    "size": "node scripts/measure-bundle.mjs"
   },
   "dependencies": {
+    "@mahol/i18n": "workspace:*",
+    "@mahol/ui": "workspace:*",
+    "lucide-react": "1.88.0",
     "next": "16.5.1",
+    "next-intl": "4.17.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@mahol/config": "workspace:*",
+    "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "typescript": "5.9.3"
+    "sharp": "0.35.6",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "5.1.2"
   }
 }

@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@mahol/ui/preset.css";
+
+/* Workspace packages sit behind node_modules symlinks, which Tailwind does not scan on its own. */
+@source "../../../packages/ui/src";
