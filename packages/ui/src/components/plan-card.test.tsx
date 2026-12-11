@@ -81,7 +81,12 @@ describe("PlanCard", () => {
 
   it("host, who is going, and category are optional", () => {
     const { container } = renderUi(
-      <PlanCard {...planEn} hostFirstName={undefined} going={undefined} categoryLabel={undefined} />,
+      <PlanCard
+        {...planEn}
+        hostFirstName={undefined}
+        going={undefined}
+        categoryLabel={undefined}
+      />,
     );
     expect(screen.queryByText(/Hosted by/)).toBeNull();
     expect(container.querySelector("[role='img']")).toBeNull();
@@ -91,7 +96,13 @@ describe("PlanCard", () => {
   });
 
   it("activity photo is lazy; people photos are not part of the card", () => {
-    const { container } = renderUi(<PlanCard {...planEn} imageUrl="https://example.test/a.jpg" imageAlt="Cyclists at the park" />);
+    const { container } = renderUi(
+      <PlanCard
+        {...planEn}
+        imageUrl="https://example.test/a.jpg"
+        imageAlt="Cyclists at the park"
+      />,
+    );
     const img = screen.getByRole("img", { name: "Cyclists at the park" });
     expect(img).toHaveAttribute("loading", "lazy");
     expect(container.querySelectorAll("img")).toHaveLength(1);
@@ -125,7 +136,9 @@ describe("PlanCard", () => {
   it("long text stays inside the card (clamped title, wrapping area)", () => {
     renderUi(<PlanCard {...planEn} title={longEn} area={longEn} />);
     expect(screen.getByRole("heading", { level: 3 })).toHaveClass("line-clamp-2");
-    expect(screen.getByText(new RegExp(longEn.slice(0, 20), "i"), { selector: "span" })).toHaveClass("break-words");
+    expect(
+      screen.getByText(new RegExp(longEn.slice(0, 20), "i"), { selector: "span" }),
+    ).toHaveClass("break-words");
   });
 
   it("uses only logical utilities (RTL-safe)", () => {
@@ -137,7 +150,13 @@ describe("PlanCard", () => {
     const { container } = renderUi(
       <div>
         <PlanCard {...planEn} />
-        <PlanCard {...planEn} audience="women_only" imageUrl="https://example.test/a.jpg" imageAlt="x" status="cancelled" />
+        <PlanCard
+          {...planEn}
+          audience="women_only"
+          imageUrl="https://example.test/a.jpg"
+          imageAlt="x"
+          status="cancelled"
+        />
         <PlanCard {...planEn} title={longEn} area={longEn} />
       </div>,
     );

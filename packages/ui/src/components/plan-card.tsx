@@ -80,7 +80,11 @@ export function PlanCard({
     costPerPerson <= 0
       ? t("free")
       : t("perPerson", {
-          amount: format.number(costPerPerson, { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 }),
+          amount: format.number(costPerPerson, {
+            style: "currency",
+            currency: CURRENCY,
+            maximumFractionDigits: 0,
+          }),
         });
   const inactive = status === "cancelled" || status === "past";
   // A plan marked "full" always reads as full, whatever the counts say.
@@ -149,11 +153,15 @@ export function PlanCard({
         {hostFirstName || (going && going.length > 0) ? (
           <div className="flex items-center justify-between gap-3">
             {hostFirstName ? (
-              <span className="min-w-0 truncate text-sm text-muted">{t("hostedBy", { name: hostFirstName })}</span>
+              <span className="min-w-0 truncate text-sm text-muted">
+                {t("hostedBy", { name: hostFirstName })}
+              </span>
             ) : (
               <span />
             )}
-            {going && going.length > 0 ? <AvatarStack people={going} size="sm" total={filled} /> : null}
+            {going && going.length > 0 ? (
+              <AvatarStack people={going} size="sm" total={filled} />
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -162,9 +170,17 @@ export function PlanCard({
 }
 
 /** Loading placeholder with the same footprint as PlanCard (announced once as "Loading"). */
-export function PlanCardSkeleton({ withImage = false, className }: { withImage?: boolean; className?: string }) {
+export function PlanCardSkeleton({
+  withImage = false,
+  className,
+}: {
+  withImage?: boolean;
+  className?: string;
+}) {
   return (
-    <SkeletonGroup className={cn("overflow-hidden rounded-card border border-line bg-surface", className)}>
+    <SkeletonGroup
+      className={cn("overflow-hidden rounded-card border border-line bg-surface", className)}
+    >
       {withImage ? <Skeleton className="aspect-[16/9] w-full rounded-none" /> : null}
       <div className="flex flex-col gap-3 p-4">
         <Skeleton className="h-6 w-24 rounded-pill" />

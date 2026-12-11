@@ -57,9 +57,7 @@ export const Rtl: Story = () => (
     <EmptyState
       title="یہاں ابھی کوئی پلان نہیں"
       description="آپ کے شہر کے پلان جلد یہاں نظر آئیں گے۔ پہلا پلان آپ بنائیں۔"
-      action={
-        <Button startIcon={<CalendarPlus className="size-5" />}>پہلا پلان بنائیں</Button>
-      }
+      action={<Button startIcon={<CalendarPlus className="size-5" />}>پہلا پلان بنائیں</Button>}
     />
     <ErrorState onRetry={() => undefined} />
   </Frame>

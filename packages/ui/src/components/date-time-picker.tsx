@@ -77,7 +77,14 @@ export function DateTimePicker({
   }
 
   return (
-    <FieldShell ids={ids} label={label} hint={hint} error={error} optional={optional} className={className}>
+    <FieldShell
+      ids={ids}
+      label={label}
+      hint={hint}
+      error={error}
+      optional={optional}
+      className={className}
+    >
       <div className="relative">
         <input
           ref={ref}
@@ -95,7 +102,9 @@ export function DateTimePicker({
           aria-describedby={ids.describedBy(hint, error, summaryId)}
           onChange={(e) => {
             const raw = e.target.value;
-            onValueChange(raw ? (isDate ? (isWallDate(raw) ? raw : null) : fromWallTime(raw)) : null);
+            onValueChange(
+              raw ? (isDate ? (isWallDate(raw) ? raw : null) : fromWallTime(raw)) : null,
+            );
           }}
           className={cn(controlBase, "text-start", loading && "pe-10")}
         />
@@ -105,7 +114,11 @@ export function DateTimePicker({
           </span>
         ) : null}
       </div>
-      <p id={summaryId} aria-live="polite" className={cn("text-sm", summary ? "font-medium text-ink" : "text-muted")}>
+      <p
+        id={summaryId}
+        aria-live="polite"
+        className={cn("text-sm", summary ? "font-medium text-ink" : "text-muted")}
+      >
         {summary ?? t("empty")}
       </p>
     </FieldShell>

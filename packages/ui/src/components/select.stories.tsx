@@ -52,8 +52,19 @@ export const Error: Story = () => (
 
 export const Rtl: Story = () => (
   <Frame locale="ur">
-    <Controlled label="شہر" options={citiesUr} initial="lahore" hint="آپ اسے بعد میں بدل سکتے ہیں۔" />
-    <Controlled label="شہر" options={citiesUr} initial="" required error="اپنے قریب کے پلان دیکھنے کے لیے شہر چنیں۔" />
+    <Controlled
+      label="شہر"
+      options={citiesUr}
+      initial="lahore"
+      hint="آپ اسے بعد میں بدل سکتے ہیں۔"
+    />
+    <Controlled
+      label="شہر"
+      options={citiesUr}
+      initial=""
+      required
+      error="اپنے قریب کے پلان دیکھنے کے لیے شہر چنیں۔"
+    />
   </Frame>
 );
 
@@ -66,7 +77,11 @@ export const LongText: Story = () => (
       options={[{ value: "long", label: longEn }, ...cities]}
     />
     <Urdu>
-      <Controlled label={longUr} initial="long" options={[{ value: "long", label: longUr }, ...citiesUr]} />
+      <Controlled
+        label={longUr}
+        initial="long"
+        options={[{ value: "long", label: longUr }, ...citiesUr]}
+      />
     </Urdu>
   </Frame>
 );

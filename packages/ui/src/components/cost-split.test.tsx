@@ -77,7 +77,14 @@ describe("CostSplit", () => {
   });
 
   it("shows a field error", () => {
-    renderUi(<CostSplit total={5000} people={10} onTotalChange={() => undefined} error="Cost cannot be negative." />);
+    renderUi(
+      <CostSplit
+        total={5000}
+        people={10}
+        onTotalChange={() => undefined}
+        error="Cost cannot be negative."
+      />,
+    );
     expect(screen.getByLabelText("Total cost (PKR)")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("Cost cannot be negative.");
   });

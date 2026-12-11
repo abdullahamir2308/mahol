@@ -8,7 +8,9 @@ type StoryModule = Record<string, unknown>;
 /** Stories every component must ship (design.md 2.3 and the W1.3 brief). */
 const REQUIRED = ["Default", "Loading", "Empty", "Error", "Rtl", "LongText"] as const;
 
-const componentStories = import.meta.glob<StoryModule>("./components/*.stories.tsx", { eager: true });
+const componentStories = import.meta.glob<StoryModule>("./components/*.stories.tsx", {
+  eager: true,
+});
 const otherStories = import.meta.glob<StoryModule>("./stories/*.stories.tsx", { eager: true });
 
 /** The 20 P1 components of design.md 2.3 (+ IconButton, ChipGroup) and the story file that covers each. */
@@ -36,25 +38,33 @@ const COVERAGE: Record<string, string> = {
   CostSplit: "cost-split",
 };
 
-const isStory = (key: string, mod: StoryModule) => key !== "default" && typeof mod[key] === "function";
+const isStory = (key: string, mod: StoryModule) =>
+  key !== "default" && typeof mod[key] === "function";
 
 describe("story coverage", () => {
   it.each(Object.entries(COVERAGE))("%s has a story file (%s.stories.tsx)", (_component, file) => {
     expect(Object.keys(componentStories)).toContain(`./components/${file}.stories.tsx`);
   });
 
-  it.each(Object.entries(componentStories))("%s exports Default, Loading, Empty, Error, Rtl and LongText", (path, mod) => {
-    for (const name of REQUIRED) expect(typeof mod[name], `${path} is missing the ${name} story`).toBe("function");
-  });
+  it.each(Object.entries(componentStories))(
+    "%s exports Default, Loading, Empty, Error, Rtl and LongText",
+    (path, mod) => {
+      for (const name of REQUIRED)
+        expect(typeof mod[name], `${path} is missing the ${name} story`).toBe("function");
+    },
+  );
 });
 
-describe.each([...Object.entries(componentStories), ...Object.entries(otherStories)])("stories in %s", (_path, mod) => {
-  for (const key of Object.keys(mod).filter((k) => isStory(k, mod))) {
-    it(`${key} renders with no serious or critical axe violations`, async () => {
-      const Story = mod[key] as ComponentType;
-      const { container } = render(<Story />);
-      expect(container.firstElementChild).not.toBeNull();
-      await expectNoA11yViolations(document.body);
-    });
-  }
-});
+describe.each([...Object.entries(componentStories), ...Object.entries(otherStories)])(
+  "stories in %s",
+  (_path, mod) => {
+    for (const key of Object.keys(mod).filter((k) => isStory(k, mod))) {
+      it(`${key} renders with no serious or critical axe violations`, async () => {
+        const Story = mod[key] as ComponentType;
+        const { container } = render(<Story />);
+        expect(container.firstElementChild).not.toBeNull();
+        await expectNoA11yViolations(document.body);
+      });
+    }
+  },
+);

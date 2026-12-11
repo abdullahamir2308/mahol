@@ -21,7 +21,10 @@ export function ShellNav({ label, items }: { label: string; items: readonly Shel
     <BottomNav
       label={label}
       linkAs={Link}
-      items={items.map((item) => ({ ...item, active: !item.primary && isActive(pathname, item.href) }))}
+      items={items.map((item) => ({
+        ...item,
+        active: !item.primary && isActive(pathname, item.href),
+      }))}
     />
   );
 }

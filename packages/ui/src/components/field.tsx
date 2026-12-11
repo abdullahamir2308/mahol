@@ -29,7 +29,9 @@ export function useFieldIds(id?: string) {
   const inputId = id ?? `f${generated.replace(/:/g, "")}`;
   const ids: FieldIds = { inputId, hintId: `${inputId}-hint`, errorId: `${inputId}-error` };
   const describedBy = (hint: unknown, error: unknown, extra?: string) =>
-    [error ? ids.errorId : undefined, hint ? ids.hintId : undefined, extra].filter(Boolean).join(" ") || undefined;
+    [error ? ids.errorId : undefined, hint ? ids.hintId : undefined, extra]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return { ...ids, describedBy };
 }
 
@@ -71,7 +73,11 @@ export function FieldShell({
         </p>
       ) : null}
       {error ? (
-        <p id={ids.errorId} role="alert" className="flex items-start gap-1.5 text-sm font-medium text-accent-text">
+        <p
+          id={ids.errorId}
+          role="alert"
+          className="flex items-start gap-1.5 text-sm font-medium text-accent-text"
+        >
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
             <span className="sr-only">{t("errorPrefix")}: </span>

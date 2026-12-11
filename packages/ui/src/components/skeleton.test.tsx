@@ -64,7 +64,9 @@ describe("LoadingDots", () => {
 
   it("dots fade in sequence (increasing animation delays)", () => {
     const { container } = renderUi(<LoadingDots />);
-    const delays = [...container.querySelectorAll("circle")].map((c) => parseFloat((c as SVGElement).style.animationDelay));
+    const delays = [...container.querySelectorAll("circle")].map((c) =>
+      parseFloat((c as SVGElement).style.animationDelay),
+    );
     expect(delays).toEqual([...delays].sort((a, b) => a - b));
     expect(new Set(delays).size).toBe(6);
   });

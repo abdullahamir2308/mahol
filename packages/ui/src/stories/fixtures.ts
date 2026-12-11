@@ -73,7 +73,8 @@ export const longEn =
   "Saturday sunrise hike, breakfast at the dhaba afterwards and a long chat about books, films and everything in between for first-timers";
 export const longUr =
   "ہفتے کی صبح طلوعِ آفتاب کے وقت پیدل سفر، اس کے بعد ڈھابے پر ناشتہ، اور کتابوں، فلموں اور ہر موضوع پر لمبی بات چیت، نئے آنے والوں کے لیے";
-export const longWord = "Supercalifragilisticexpialidocious_and_an_unbroken_very_long_token_without_any_spaces";
+export const longWord =
+  "Supercalifragilisticexpialidocious_and_an_unbroken_very_long_token_without_any_spaces";
 
 /** Neutral placeholder "photo" (a sand block). Stories never use real or invented imagery. */
 export const PLACEHOLDER_IMAGE =

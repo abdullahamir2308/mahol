@@ -4,7 +4,13 @@ import { LoadingText } from "./loading-dots";
 
 /** A placeholder block (sand). Decorative: wrap groups in <SkeletonGroup> so loading is announced once. */
 export function Skeleton({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div aria-hidden="true" className={cn("animate-mahol-pulse rounded-input bg-sand", className)} {...rest} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={cn("animate-mahol-pulse rounded-input bg-sand", className)}
+      {...rest}
+    />
+  );
 }
 
 /** Several text-line placeholders; the last line is shorter. */
@@ -12,7 +18,11 @@ export function SkeletonText({ lines = 3, className }: { lines?: number; classNa
   return (
     <div aria-hidden="true" className={cn("flex flex-col gap-2", className)}>
       {Array.from({ length: lines }, (_, i) => (
-        <Skeleton key={i} className="h-4" style={{ inlineSize: i === lines - 1 && lines > 1 ? "60%" : "100%" }} />
+        <Skeleton
+          key={i}
+          className="h-4"
+          style={{ inlineSize: i === lines - 1 && lines > 1 ? "60%" : "100%" }}
+        />
       ))}
     </div>
   );

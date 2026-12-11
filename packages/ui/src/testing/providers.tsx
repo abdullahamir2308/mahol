@@ -24,7 +24,12 @@ export function StoryProviders({
   children: ReactNode;
 }) {
   return (
-    <NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone={TIME_ZONE} now={now}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={catalogs[locale]}
+      timeZone={TIME_ZONE}
+      now={now}
+    >
       <UiProvider dir={dirOf(locale)}>{children}</UiProvider>
     </NextIntlClientProvider>
   );

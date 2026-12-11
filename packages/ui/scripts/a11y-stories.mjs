@@ -31,7 +31,10 @@ try {
     page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
     page.on("console", (m) => {
       // Network 404s for intentionally broken image URLs in the "Error" stories are expected.
-      if (m.type() === "error" && !/Failed to load resource|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(m.text())) {
+      if (
+        m.type() === "error" &&
+        !/Failed to load resource|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(m.text())
+      ) {
         errors.push(`console.error: ${m.text()}`);
       }
     });
@@ -39,18 +42,26 @@ try {
       await openStory(page, server.url, id);
       await page.addScriptTag({ path: axePath });
       const result = await page.evaluate(async () => {
-        // eslint-disable-next-line no-undef
         return await axe.run(document, {
           // "region": stories are isolated components, not whole pages. Everything else (incl. colour-contrast) is on.
           rules: { region: { enabled: false } },
           resultTypes: ["violations", "incomplete"],
         });
       });
-      const blocking = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-      const lesser = result.violations.filter((v) => !(v.impact === "serious" || v.impact === "critical"));
+      const blocking = result.violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical",
+      );
+      const lesser = result.violations.filter(
+        (v) => !(v.impact === "serious" || v.impact === "critical"),
+      );
       if (!result.violations.some((v) => v.id === "color-contrast")) contrastChecked += 1;
       for (const v of blocking) {
-        failures.push(`${id}: ${v.impact} ${v.id} - ${v.help}\n${v.nodes.slice(0, 3).map((n) => `    ${n.html.slice(0, 140)}`).join("\n")}`);
+        failures.push(
+          `${id}: ${v.impact} ${v.id} - ${v.help}\n${v.nodes
+            .slice(0, 3)
+            .map((n) => `    ${n.html.slice(0, 140)}`)
+            .join("\n")}`,
+        );
       }
       for (const v of lesser) console.warn(`warn ${id}: ${v.impact} ${v.id} (${v.nodes.length})`);
       for (const e of errors) failures.push(`${id}: ${e}`);
@@ -65,7 +76,9 @@ try {
   await server.close();
 }
 
-console.log(`\naxe (with colour contrast) ran on ${ids.length} stories in Chromium; ${contrastChecked} had no contrast violations.`);
+console.log(
+  `\naxe (with colour contrast) ran on ${ids.length} stories in Chromium; ${contrastChecked} had no contrast violations.`,
+);
 if (failures.length > 0) {
   console.error(`\n${failures.length} problem(s):\n${failures.join("\n")}`);
   process.exit(1);

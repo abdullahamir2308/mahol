@@ -55,7 +55,13 @@ export function OtpInput({
   };
 
   return (
-    <FieldShell ids={ids} label={label ?? t("label")} hint={hint} error={error} className={className}>
+    <FieldShell
+      ids={ids}
+      label={label ?? t("label")}
+      hint={hint}
+      error={error}
+      className={className}
+    >
       <div dir="ltr" className="relative flex justify-center gap-2">
         {Array.from({ length }, (_, i) => {
           const digit = value[i];
@@ -95,7 +101,8 @@ export function OtpInput({
           onBlur={() => setFocused(false)}
           onSelect={(e) => {
             const el = e.currentTarget;
-            if (el.selectionStart !== el.value.length) el.setSelectionRange(el.value.length, el.value.length);
+            if (el.selectionStart !== el.value.length)
+              el.setSelectionRange(el.value.length, el.value.length);
           }}
           className="absolute inset-0 size-full cursor-text bg-transparent text-transparent caret-transparent opacity-0 outline-none"
         />

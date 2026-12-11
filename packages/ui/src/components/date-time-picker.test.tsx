@@ -8,7 +8,10 @@ function Controlled({
   initial = null,
   onValue,
   ...rest
-}: Partial<React.ComponentProps<typeof DateTimePicker>> & { initial?: string | null; onValue?: (v: string | null) => void }) {
+}: Partial<React.ComponentProps<typeof DateTimePicker>> & {
+  initial?: string | null;
+  onValue?: (v: string | null) => void;
+}) {
   const [value, setValue] = useState<string | null>(initial);
   return (
     <DateTimePicker
@@ -84,7 +87,13 @@ describe("DateTimePicker", () => {
   });
 
   it("error: aria-invalid with an alert", () => {
-    renderUi(<Controlled initial="2026-12-01T13:00:00.000Z" error="Choose a time in the future." required />);
+    renderUi(
+      <Controlled
+        initial="2026-12-01T13:00:00.000Z"
+        error="Choose a time in the future."
+        required
+      />,
+    );
     expect(screen.getByLabelText("Starts")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a time in the future.");
     expect(screen.getByLabelText("Starts")).toBeRequired();

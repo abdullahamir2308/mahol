@@ -11,11 +11,12 @@
     "./messages/ur.json": "./messages/ur.json"
   },
   "scripts": {
-    "lint": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@mahol/config": "workspace:*",
     "@types/node": "24.19.5",
     "intl-messageformat": "12.2.1",
     "typescript": "5.9.3",

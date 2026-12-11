@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "build:theme": "node scripts/build-theme.ts",
-    "lint": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "stories": "ladle serve",
@@ -43,6 +43,7 @@
     "lucide-react": "1.88.0"
   },
   "devDependencies": {
+    "@mahol/config": "workspace:*",
     "@fontsource-variable/noto-naskh-arabic": "5.3.1",
     "@fontsource-variable/outfit": "5.3.1",
     "@ladle/react": "5.1.1",
@@ -57,6 +58,7 @@
     "jsdom": "31.0.1",
     "next-intl": "4.17.2",
     "playwright": "1.65.2",
+    "prettier": "3.10.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",

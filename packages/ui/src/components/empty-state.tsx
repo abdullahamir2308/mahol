@@ -35,7 +35,12 @@ export function EmptyState({
       data-tone={tone}
     >
       <div aria-hidden="true" className={cn("text-ink", tone === "error" && "text-accent-text")}>
-        {icon ?? (tone === "error" ? <CircleAlert className="size-12" strokeWidth={1.5} /> : <Mark size={56} />)}
+        {icon ??
+          (tone === "error" ? (
+            <CircleAlert className="size-12" strokeWidth={1.5} />
+          ) : (
+            <Mark size={56} />
+          ))}
       </div>
       <div className="flex max-w-xs flex-col gap-1.5">
         <Heading className="text-xl font-bold text-ink">{title}</Heading>

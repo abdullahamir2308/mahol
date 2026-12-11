@@ -1,8 +1,8 @@
 /** @type {import('@ladle/react').UserConfig} */
-export default {
+const config = {
   stories: ["src/**/*.stories.tsx"],
   outDir: "dist/ladle",
-  // Static assets (none needed) and a fixed port so scripts/screenshots.mjs and a11y-stories.mjs can find it.
+  // The ports are fixed so people can bookmark them; the scripts serve the static build on a free port.
   port: 61000,
   previewPort: 61001,
   viteConfig: ".ladle/vite.config.mjs",
@@ -19,3 +19,5 @@ export default {
     action: { enabled: false },
   },
 };
+
+export default config;

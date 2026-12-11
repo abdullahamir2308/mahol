@@ -7,7 +7,9 @@ import { Input } from "./input";
 
 function Controlled(props: Partial<React.ComponentProps<typeof Input>>) {
   const [value, setValue] = useState("");
-  return <Input label="First name" value={value} onChange={(e) => setValue(e.target.value)} {...props} />;
+  return (
+    <Input label="First name" value={value} onChange={(e) => setValue(e.target.value)} {...props} />
+  );
 }
 
 describe("Input", () => {
@@ -60,7 +62,9 @@ describe("Input", () => {
   });
 
   it("start and end adornments reserve padding on the logical sides", () => {
-    renderUi(<Controlled startAdornment={<i data-testid="s" />} endAdornment={<i data-testid="e" />} />);
+    renderUi(
+      <Controlled startAdornment={<i data-testid="s" />} endAdornment={<i data-testid="e" />} />,
+    );
     const input = screen.getByLabelText("First name");
     expect(input).toHaveClass("ps-10", "pe-10");
     expect(screen.getByTestId("s")).toBeInTheDocument();

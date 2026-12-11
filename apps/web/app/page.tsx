@@ -13,6 +13,7 @@ export default async function Home() {
   const urdu = locale === "ur";
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-6 px-6 py-12 text-center">
+      {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized static brand lockup (3x PNG); the image optimizer adds nothing here */}
       <img
         src={urdu ? "/brand/lockup-ur.png" : "/brand/lockup-en.png"}
         // Intrinsic sizes keep the layout from shifting: 834x271 (en) and 622x268 (ur) shown at 240 / 220px wide.

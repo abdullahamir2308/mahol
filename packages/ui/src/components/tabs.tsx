@@ -18,7 +18,10 @@ export function TabsList({ label, className, ...props }: TabsListProps) {
   return (
     <TabsPrimitive.List
       aria-label={label}
-      className={cn("flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]", className)}
+      className={cn(
+        "flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]",
+        className,
+      )}
       {...props}
     />
   );

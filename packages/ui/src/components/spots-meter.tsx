@@ -32,7 +32,13 @@ export interface SpotsMeterProps {
  * Filled dots for taken spots, open orange rings for free spots (design.md 2.2). The text label is the
  * accessible content; the dots are decorative.
  */
-export function SpotsMeter({ filled, total, labelMode = "filled", hideLabel = false, className }: SpotsMeterProps) {
+export function SpotsMeter({
+  filled,
+  total,
+  labelMode = "filled",
+  hideLabel = false,
+  className,
+}: SpotsMeterProps) {
   const t = useTranslations("ui.spots");
   const dots = meterDots(filled, total);
   const cap = Math.max(0, Math.floor(total));

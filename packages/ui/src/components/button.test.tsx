@@ -136,14 +136,21 @@ describe("IconButton", () => {
   });
 
   it("passes axe", async () => {
-    const { container } = renderUi(<IconButton label="Add plan" icon={<Plus />} variant="primary" />);
+    const { container } = renderUi(
+      <IconButton label="Add plan" icon={<Plus />} variant="primary" />,
+    );
     await expectNoA11yViolations(container);
   });
 });
 
 describe("buttonClassName", () => {
   it("builds link-as-button classes without client JS", () => {
-    const cls = buttonClassName({ variant: "primary", size: "lg", fullWidth: true, className: "mt-4" });
+    const cls = buttonClassName({
+      variant: "primary",
+      size: "lg",
+      fullWidth: true,
+      className: "mt-4",
+    });
     expect(cls).toContain("bg-ink");
     expect(cls).toContain("min-h-14");
     expect(cls).toContain("w-full");

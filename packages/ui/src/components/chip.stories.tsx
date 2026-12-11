@@ -25,9 +25,21 @@ const interestsUr: ChipOption[] = [
   { value: "badminton", label: "بیڈمنٹن" },
 ];
 
-function Multi({ options = interests, initial = [] as string[], ...rest }: Partial<React.ComponentProps<typeof ChipGroup>> & { initial?: string[] }) {
+function Multi({
+  options = interests,
+  initial = [] as string[],
+  ...rest
+}: Partial<React.ComponentProps<typeof ChipGroup>> & { initial?: string[] }) {
   const [value, setValue] = useState<string[]>(initial);
-  return <ChipGroup label="Interests" options={options} value={value} onValueChange={setValue} {...rest} />;
+  return (
+    <ChipGroup
+      label="Interests"
+      options={options}
+      value={value}
+      onValueChange={setValue}
+      {...rest}
+    />
+  );
 }
 
 export const Default: Story = () => (
@@ -66,16 +78,31 @@ export const Error: Story = () => (
 export const Rtl: Story = () => (
   <Frame locale="ur">
     <Multi label="دلچسپیاں" options={interestsUr} initial={["cycling", "chai"]} />
-    <Multi label="زمرے" options={interestsUr} selectionMode="single" layout="scroll" initial={["hiking"]} />
+    <Multi
+      label="زمرے"
+      options={interestsUr}
+      selectionMode="single"
+      layout="scroll"
+      initial={["hiking"]}
+    />
   </Frame>
 );
 
 export const LongText: Story = () => (
   <Frame width={360}>
-    <Multi options={[{ value: "long", label: longEn }, { value: "x", label: "Short" }]} initial={["long"]} />
+    <Multi
+      options={[
+        { value: "long", label: longEn },
+        { value: "x", label: "Short" },
+      ]}
+      initial={["long"]}
+    />
     <Multi
       label="دلچسپیاں"
-      options={[{ value: "long", label: longUr }, { value: "x", label: "مختصر" }]}
+      options={[
+        { value: "long", label: longUr },
+        { value: "x", label: "مختصر" },
+      ]}
       initial={["x"]}
     />
   </Frame>

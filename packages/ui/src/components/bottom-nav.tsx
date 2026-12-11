@@ -82,7 +82,9 @@ export function BottomNav({ label, items, linkAs, className }: BottomNavProps) {
                     ) : null}
                   </span>
                   <span className="max-w-full truncate">{item.label}</span>
-                  {item.badgeCount && item.badgeLabel ? <span className="sr-only">{item.badgeLabel}</span> : null}
+                  {item.badgeCount && item.badgeLabel ? (
+                    <span className="sr-only">{item.badgeLabel}</span>
+                  ) : null}
                 </>
               )}
             </LinkTag>

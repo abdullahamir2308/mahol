@@ -67,13 +67,24 @@ export function AvatarStack({ people, total, max = 4, size = "md", className }: 
 
   const summary = t("going", { count });
   const names = people.map((p) => p.name);
-  const label = names.length > 0 ? t("goingNames", { summary, names: format.list(names, { type: "conjunction" }) }) : summary;
+  const label =
+    names.length > 0
+      ? t("goingNames", { summary, names: format.list(names, { type: "conjunction" }) })
+      : summary;
 
   return (
-    <div role="img" aria-label={label} className={cn("flex items-center", className)} data-count={count}>
+    <div
+      role="img"
+      aria-label={label}
+      className={cn("flex items-center", className)}
+      data-count={count}
+    >
       {count === 0 ? (
         // Nobody yet: an open ring, the brand's "there's a spot for you".
-        <span aria-hidden="true" className={cn("inline-block shrink-0 rounded-pill border-2 border-accent", sizes[size])} />
+        <span
+          aria-hidden="true"
+          className={cn("inline-block shrink-0 rounded-pill border-2 border-accent", sizes[size])}
+        />
       ) : null}
       {shown.map((p, i) => (
         <Avatar key={p.id} person={p} size={size} className={i > 0 ? "-ms-2" : undefined} />

@@ -23,7 +23,9 @@ export function Chip({ selected = false, icon, className, children, type, ...res
       className={cn(
         "inline-flex min-h-11 max-w-full select-none items-center gap-1.5 rounded-pill border px-4 text-base font-medium transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        selected ? "border-ink bg-ink text-canvas" : "border-line bg-surface text-ink hover:bg-sand",
+        selected
+          ? "border-ink bg-ink text-canvas"
+          : "border-line bg-surface text-ink hover:bg-sand",
         className,
       )}
       {...rest}

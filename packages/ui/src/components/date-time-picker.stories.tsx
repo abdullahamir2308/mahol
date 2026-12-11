@@ -6,7 +6,9 @@ import { DateTimePicker } from "./date-time-picker";
 
 export default { title: "Components/DateTimePicker" };
 
-function Controlled(props: Partial<React.ComponentProps<typeof DateTimePicker>> & { initial?: string | null }) {
+function Controlled(
+  props: Partial<React.ComponentProps<typeof DateTimePicker>> & { initial?: string | null },
+) {
   const { initial = null, ...rest } = props;
   const [value, setValue] = useState<string | null>(initial);
   return <DateTimePicker label="Starts" value={value} onValueChange={setValue} {...rest} />;

@@ -5,7 +5,10 @@ import { cn } from "../lib/cn";
 import { buttonBase, buttonVariants, type ButtonVariant } from "./button-styles";
 import { LoadingDots } from "./loading-dots";
 
-export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "children"> {
+export interface IconButtonProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "aria-label" | "children"
+> {
   /** Required: icon-only buttons need an accessible name (design.md 2.6). Use a catalog string. */
   label: string;
   /** The icon (24px stroke icon from lucide-react). It is hidden from assistive tech. */

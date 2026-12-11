@@ -8,8 +8,16 @@ import { ErrorState } from "./error-state";
 
 describe("EmptyState", () => {
   it("renders a heading, description and the next-step action", () => {
-    renderUi(<EmptyState title="No plans here yet" description="Be the first." action={<Button>Host the first plan</Button>} />);
-    expect(screen.getByRole("heading", { level: 2, name: "No plans here yet" })).toBeInTheDocument();
+    renderUi(
+      <EmptyState
+        title="No plans here yet"
+        description="Be the first."
+        action={<Button>Host the first plan</Button>}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "No plans here yet" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Be the first.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Host the first plan" })).toBeInTheDocument();
   });
@@ -39,7 +47,9 @@ describe("EmptyState", () => {
   });
 
   it("passes axe in en and ur", async () => {
-    const { container } = renderUi(<EmptyState title="Empty" description="Text" action={<Button>Go</Button>} />);
+    const { container } = renderUi(
+      <EmptyState title="Empty" description="Text" action={<Button>Go</Button>} />,
+    );
     await expectNoA11yViolations(container);
     const ur = renderUi(<EmptyState title="خالی" description="متن" />, { locale: "ur" });
     await expectNoA11yViolations(ur.container);

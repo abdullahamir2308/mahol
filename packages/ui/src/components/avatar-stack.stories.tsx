@@ -15,7 +15,9 @@ export const Default: Story = () => (
       <AvatarStack people={peopleEn.slice(0, 3)} size="sm" />
     </Group>
     <Group title="With photos (placeholder block)">
-      <AvatarStack people={peopleEn.slice(0, 3).map((p) => ({ ...p, photoUrl: PLACEHOLDER_IMAGE }))} />
+      <AvatarStack
+        people={peopleEn.slice(0, 3).map((p) => ({ ...p, photoUrl: PLACEHOLDER_IMAGE }))}
+      />
     </Group>
   </Frame>
 );
@@ -25,7 +27,10 @@ export const Loading: Story = () => (
     <div role="status" aria-busy="true" className="flex">
       <span className="sr-only">Loading</span>
       {[0, 1, 2].map((i) => (
-        <Skeleton key={i} className={`size-9 rounded-pill ring-2 ring-surface ${i > 0 ? "-ms-2" : ""}`} />
+        <Skeleton
+          key={i}
+          className={`size-9 rounded-pill ring-2 ring-surface ${i > 0 ? "-ms-2" : ""}`}
+        />
       ))}
     </div>
   </Frame>
@@ -42,7 +47,11 @@ export const Empty: Story = () => (
 export const Error: Story = () => (
   <Frame>
     <Group title="Photos that fail to load fall back to the initial underneath">
-      <AvatarStack people={peopleEn.slice(0, 3).map((p) => ({ ...p, photoUrl: "https://invalid.invalid/missing.jpg" }))} />
+      <AvatarStack
+        people={peopleEn
+          .slice(0, 3)
+          .map((p) => ({ ...p, photoUrl: "https://invalid.invalid/missing.jpg" }))}
+      />
     </Group>
   </Frame>
 );

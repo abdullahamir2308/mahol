@@ -27,8 +27,19 @@ export const buttonBase =
  *   <Link href="/create" className={buttonClassName({ variant: "primary" })}>...</Link>
  */
 export function buttonClassName(
-  options: { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean; className?: string } = {},
+  options: {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    fullWidth?: boolean;
+    className?: string;
+  } = {},
 ): string {
   const { variant = "primary", size = "md", fullWidth = false, className } = options;
-  return cn(buttonBase, buttonVariants[variant], buttonSizes[size], fullWidth && "w-full", className);
+  return cn(
+    buttonBase,
+    buttonVariants[variant],
+    buttonSizes[size],
+    fullWidth && "w-full",
+    className,
+  );
 }

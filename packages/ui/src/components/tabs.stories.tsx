@@ -51,7 +51,11 @@ export const Empty: Story = () => (
         <TabsTrigger value="past">Past</TabsTrigger>
       </TabsList>
       <TabsContent value="past">
-        <EmptyState title="No past plans" description="Plans you attend will be kept here." headingLevel={3} />
+        <EmptyState
+          title="No past plans"
+          description="Plans you attend will be kept here."
+          headingLevel={3}
+        />
       </TabsContent>
     </Tabs>
   </Frame>

@@ -25,7 +25,10 @@ export const ICON_RADIUS = 0.25;
  *   (about 58% of the width), which sits inside the 80% maskable safe zone.
  * - otherwise: the rounded "squircle" icon with transparent corners.
  */
-export function iconSvg(size: number, { maskable = false, radius = ICON_RADIUS }: { maskable?: boolean; radius?: number } = {}): Buffer {
+export function iconSvg(
+  size: number,
+  { maskable = false, radius = ICON_RADIUS }: { maskable?: boolean; radius?: number } = {},
+): Buffer {
   const k = size / BRAND_ICON_CROP.width;
   const c = MARK.center;
   const shapes = MARK_POSITIONS.map(({ angle, ring }) => {
@@ -50,7 +53,9 @@ export const png = (svg: Buffer, size: number): Promise<Buffer> =>
  * Mean absolute per-channel difference (0-255) between our 440px render and the dark icon cropped from
  * brand/app-icon.png, both composited over the sheet's sand background. About 1-3 is anti-aliasing noise.
  */
-export async function compareWithBrand({ radius = ICON_RADIUS }: { radius?: number } = {}): Promise<number> {
+export async function compareWithBrand({
+  radius = ICON_RADIUS,
+}: { radius?: number } = {}): Promise<number> {
   const size = BRAND_ICON_CROP.width;
   const bg = { r: 0xef, g: 0xe9, b: 0xdf }; // sand, the sheet background around the icon
   const ours = await sharp(iconSvg(size, { radius }), { density: 384 })
@@ -59,7 +64,11 @@ export async function compareWithBrand({ radius = ICON_RADIUS }: { radius?: numb
     .removeAlpha()
     .raw()
     .toBuffer();
-  const theirs = await sharp(join(BRAND_DIR, "app-icon.png")).extract(BRAND_ICON_CROP).removeAlpha().raw().toBuffer();
+  const theirs = await sharp(join(BRAND_DIR, "app-icon.png"))
+    .extract(BRAND_ICON_CROP)
+    .removeAlpha()
+    .raw()
+    .toBuffer();
   let total = 0;
   for (let i = 0; i < ours.length; i++) total += Math.abs(ours[i]! - theirs[i]!);
   return total / ours.length;
@@ -89,10 +98,17 @@ export function ico(images: { size: number; data: Buffer }[]): Buffer {
  * Crops the real logo lockups out of the brand sheets, trims the background and re-adds clear space of
  * one dot-diameter (design.md 2.2). Output is 3x for display at 240px (en) / about 190px (ur).
  */
-export async function lockups(): Promise<{ file: string; width: number; height: number; buffer: Buffer }[]> {
+export async function lockups(): Promise<
+  { file: string; width: number; height: number; buffer: Buffer }[]
+> {
   const cream = { r: 0xfb, g: 0xf6, b: 0xee };
   const out: { file: string; width: number; height: number; buffer: Buffer }[] = [];
-  const jobs: [string, string, { left: number; top: number; width: number; height: number }, number][] = [
+  const jobs: [
+    string,
+    string,
+    { left: number; top: number; width: number; height: number },
+    number,
+  ][] = [
     // [output file, source sheet, extract region (generous, inside the cream area), output width px]
     ["lockup-en.png", "primary-logo.png", { left: 400, top: 360, width: 1240, height: 340 }, 720],
     ["lockup-ur.png", "lockups.png", { left: 1380, top: 940, width: 900, height: 420 }, 560],

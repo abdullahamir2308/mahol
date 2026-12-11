@@ -1,6 +1,16 @@
 "use client";
 
-import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { ToastItem } from "./toast-viewport";
 
 // The viewport (and its next-intl usage) is a separate chunk, fetched on the first toast.
@@ -22,7 +32,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
 
-  const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback(
+    (id: number) => setToasts((all) => all.filter((t) => t.id !== id)),
+    [],
+  );
   const toast = useCallback((input: ToastInput) => {
     const id = ++nextId.current;
     setToasts((all) => [...all, { ...input, id }].slice(-MAX_VISIBLE));

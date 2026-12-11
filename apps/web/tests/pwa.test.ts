@@ -50,12 +50,22 @@ describe("web app manifest", () => {
   });
 
   it("maskable icons are full-bleed dark with the mark inside the 80% safe zone; 'any' icons have transparent corners", async () => {
-    const corner = async (file: string) => (await sharp(publicPath(file)).ensureAlpha().extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer())[3];
+    const corner = async (file: string) =>
+      (
+        await sharp(publicPath(file))
+          .ensureAlpha()
+          .extract({ left: 0, top: 0, width: 1, height: 1 })
+          .raw()
+          .toBuffer()
+      )[3];
     expect(await corner("icons/maskable-512.png")).toBe(255); // opaque: the OS applies its own mask
     expect(await corner("icons/icon-512.png")).toBe(0); // transparent rounded corner
 
     // Safe zone: nothing but the dark background outside the central 80% circle.
-    const { data, info } = await sharp(publicPath("icons/maskable-512.png")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { data, info } = await sharp(publicPath("icons/maskable-512.png"))
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
     const c = info.width / 2;
     const safe = 0.4 * info.width;
     const bg = [0x17, 0x14, 0x1f];
@@ -64,7 +74,12 @@ describe("web app manifest", () => {
       for (let x = 0; x < info.width; x += 2) {
         if (Math.hypot(x - c, y - c) <= safe) continue;
         const i = (y * info.width + x) * 3;
-        if (Math.abs(data[i]! - bg[0]!) > 6 || Math.abs(data[i + 1]! - bg[1]!) > 6 || Math.abs(data[i + 2]! - bg[2]!) > 6) outside++;
+        if (
+          Math.abs(data[i]! - bg[0]!) > 6 ||
+          Math.abs(data[i + 1]! - bg[1]!) > 6 ||
+          Math.abs(data[i + 2]! - bg[2]!) > 6
+        )
+          outside++;
       }
     }
     expect(outside).toBe(0);
@@ -103,14 +118,19 @@ describe("icon generation", () => {
     const file = ico([{ size: 32, data: a }]);
     expect(file.readUInt16LE(4)).toBe(1);
     expect(file.readUInt32LE(8 + 6)).toBe(a.length); // image size field of the first entry
-    expect(file.subarray(file.readUInt32LE(18)).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a"); // PNG signature
+    expect(file.subarray(file.readUInt32LE(18)).subarray(0, 8).toString("hex")).toBe(
+      "89504e470d0a1a0a",
+    ); // PNG signature
   });
 
   it("lockups are cropped from the real brand sheets with clear space, on the canvas colour", async () => {
     const result = await lockups();
     expect(result.map((l) => l.file)).toEqual(["lockup-en.png", "lockup-ur.png"]);
     for (const l of result) {
-      const px = await sharp(l.buffer).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
+      const px = await sharp(l.buffer)
+        .extract({ left: 0, top: 0, width: 1, height: 1 })
+        .raw()
+        .toBuffer();
       expect([...px.subarray(0, 3)]).toEqual([0xfb, 0xf6, 0xee]); // canvas
       expect(l.width).toBeGreaterThan(l.height);
       const onDisk = await sharp(publicPath(`brand/${l.file}`)).metadata();
@@ -122,8 +142,8 @@ describe("icon generation", () => {
 describe("offline page", () => {
   const html = readFileSync(publicPath("offline.html"), "utf8");
 
-  it("is generated from the catalogs (public/offline.html is in sync)", () => {
-    expect(html).toBe(renderOfflineHtml());
+  it("is generated from the catalogs (public/offline.html is in sync)", async () => {
+    expect(html).toBe(await renderOfflineHtml());
   });
 
   it("contains the English and Urdu copy from the catalogs, with the right lang and dir", () => {

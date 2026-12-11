@@ -53,7 +53,14 @@ export const font = {
    * Noto Naskh Arabic (Urdu; not Nastaliq), exposed as --font-naskh. It has no Latin letters, so brand names,
    * "PKR" and "6:00 PM" fall back per glyph to Outfit and stay consistent with the rest of the UI.
    */
-  urdu: ["var(--font-naskh)", "var(--font-outfit)", "'Noto Naskh Arabic'", "ui-sans-serif", "system-ui", "sans-serif"],
+  urdu: [
+    "var(--font-naskh)",
+    "var(--font-outfit)",
+    '"Noto Naskh Arabic"',
+    "ui-sans-serif",
+    "system-ui",
+    "sans-serif",
+  ],
 } as const;
 
 /** Urdu needs generous leading (design.md 2.2: line-height >= 1.7 for UI). */
@@ -74,11 +81,16 @@ function channel(value: number): number {
 export function luminance(hex: string): number {
   const h = hex.replace("#", "");
   const n = Number.parseInt(h, 16);
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  return (
+    0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
+  );
 }
 
 /** WCAG contrast ratio between two hex colours (1 to 21). */
 export function contrast(foreground: string, background: string): number {
-  const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x) as [number, number];
+  const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
   return (a + 0.05) / (b + 0.05);
 }

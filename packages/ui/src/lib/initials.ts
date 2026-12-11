@@ -4,7 +4,10 @@ export function initialOf(name: string): string {
   if (!trimmed) return "?";
   const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
   const first = Segmenter
-    ? new Segmenter(undefined, { granularity: "grapheme" }).segment(trimmed)[Symbol.iterator]().next().value?.segment
+    ? new Segmenter(undefined, { granularity: "grapheme" })
+        .segment(trimmed)
+        [Symbol.iterator]()
+        .next().value?.segment
     : Array.from(trimmed)[0];
   return (first ?? "?").toLocaleUpperCase();
 }

@@ -16,11 +16,32 @@ export default async function ShellLayout({ children }: { children: ReactNode })
   const brand = (await getTranslations("brand"))("name");
 
   const items: ShellNavItem[] = [
-    { key: "discover", href: "/discover", label: t("nav.discover"), icon: <Compass className="size-6" /> },
+    {
+      key: "discover",
+      href: "/discover",
+      label: t("nav.discover"),
+      icon: <Compass className="size-6" />,
+    },
     { key: "plans", href: "/plans", label: t("nav.plans"), icon: <Ticket className="size-6" /> },
-    { key: "create", href: "/create", label: t("nav.create"), icon: <Plus className="size-6" />, primary: true },
-    { key: "notifications", href: "/notifications", label: t("nav.notifications"), icon: <Bell className="size-6" /> },
-    { key: "profile", href: "/profile", label: t("nav.profile"), icon: <User className="size-6" /> },
+    {
+      key: "create",
+      href: "/create",
+      label: t("nav.create"),
+      icon: <Plus className="size-6" />,
+      primary: true,
+    },
+    {
+      key: "notifications",
+      href: "/notifications",
+      label: t("nav.notifications"),
+      icon: <Bell className="size-6" />,
+    },
+    {
+      key: "profile",
+      href: "/profile",
+      label: t("nav.profile"),
+      icon: <User className="size-6" />,
+    },
   ];
 
   return (
@@ -42,7 +63,11 @@ export default async function ShellLayout({ children }: { children: ReactNode })
         </Link>
         <LanguageSwitcher />
       </header>
-      <main id="main" tabIndex={-1} className="flex-1 px-4 pb-[calc(4rem+env(safe-area-inset-bottom)+1rem)] outline-none">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex-1 px-4 pb-[calc(4rem+env(safe-area-inset-bottom)+1rem)] outline-none"
+      >
         {children}
       </main>
       <ShellNav label={t("nav.label")} items={items} />

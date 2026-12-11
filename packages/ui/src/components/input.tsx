@@ -6,8 +6,7 @@ import { controlBase, FieldShell, useFieldIds, type FieldProps } from "./field";
 import { LoadingDots } from "./loading-dots";
 
 export interface InputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "size" | "className">,
-    FieldProps {
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "size" | "className">, FieldProps {
   /** Content inside the field at the start edge (icon or short text). Mirrors in RTL. */
   startAdornment?: ReactNode;
   /** Content inside the field at the end edge. Replaced by the loader while `loading`. */
@@ -38,7 +37,14 @@ export function Input({
   const hasStart = Boolean(startAdornment);
   const hasEnd = Boolean(endAdornment) || loading;
   return (
-    <FieldShell ids={ids} label={label} hint={hint} error={error} optional={optional} className={className}>
+    <FieldShell
+      ids={ids}
+      label={label}
+      hint={hint}
+      error={error}
+      optional={optional}
+      className={className}
+    >
       <div className="relative">
         {hasStart ? (
           <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-muted">

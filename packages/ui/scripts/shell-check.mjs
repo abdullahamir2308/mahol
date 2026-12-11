@@ -28,7 +28,10 @@ const check = (ok, message) => {
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
 try {
   for (const locale of ["en", "ur"]) {
-    const context = await browser.newContext({ ...MOBILE, locale: locale === "ur" ? "ur-PK" : "en-US" });
+    const context = await browser.newContext({
+      ...MOBILE,
+      locale: locale === "ur" ? "ur-PK" : "en-US",
+    });
     await context.addCookies([{ name: "NEXT_LOCALE", value: locale, url: base }]);
     const page = await context.newPage();
     const errors = [];
@@ -39,34 +42,61 @@ try {
       await page.goto(base + route, { waitUntil: "networkidle" });
       await page.evaluate(() => document.fonts.ready);
       await page.addScriptTag({ path: axePath });
-      const violations = await page.evaluate(async () => (await axe.run(document, { resultTypes: ["violations"] })).violations);
+      const violations = await page.evaluate(
+        async () => (await axe.run(document, { resultTypes: ["violations"] })).violations,
+      );
       const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-      check(blocking.length === 0, `[${locale}] axe ${route}: ${blocking.map((v) => `${v.id} ${v.nodes[0]?.html.slice(0, 80)}`).join("; ") || "no serious/critical violations (contrast on)"}`);
-      for (const v of violations.filter((x) => !blocking.includes(x))) console.warn(`     warn [${locale}] ${route}: ${v.impact} ${v.id}`);
+      check(
+        blocking.length === 0,
+        `[${locale}] axe ${route}: ${blocking.map((v) => `${v.id} ${v.nodes[0]?.html.slice(0, 80)}`).join("; ") || "no serious/critical violations (contrast on)"}`,
+      );
+      for (const v of violations.filter((x) => !blocking.includes(x)))
+        console.warn(`     warn [${locale}] ${route}: ${v.impact} ${v.id}`);
     }
 
     await page.goto(base + "/discover", { waitUntil: "networkidle" });
-    check((await page.getAttribute("html", "lang")) === locale, `[${locale}] <html lang="${locale}">`);
-    check((await page.getAttribute("html", "dir")) === (locale === "ur" ? "rtl" : "ltr"), `[${locale}] <html dir> is ${locale === "ur" ? "rtl" : "ltr"}`);
-    check((await page.locator("nav a[aria-current='page']").count()) === 1, `[${locale}] exactly one bottom-nav item is current on /discover`);
+    check(
+      (await page.getAttribute("html", "lang")) === locale,
+      `[${locale}] <html lang="${locale}">`,
+    );
+    check(
+      (await page.getAttribute("html", "dir")) === (locale === "ur" ? "rtl" : "ltr"),
+      `[${locale}] <html dir> is ${locale === "ur" ? "rtl" : "ltr"}`,
+    );
+    check(
+      (await page.locator("nav a[aria-current='page']").count()) === 1,
+      `[${locale}] exactly one bottom-nav item is current on /discover`,
+    );
 
     // Bottom nav: tapping "My plans" (second item) navigates and moves aria-current.
     await page.locator("nav ul li a").nth(1).click();
     await page.waitForURL("**/plans");
-    check((await page.locator("nav a[aria-current='page']").getAttribute("href")) === "/plans", `[${locale}] nav click goes to /plans and marks it current`);
+    check(
+      (await page.locator("nav a[aria-current='page']").getAttribute("href")) === "/plans",
+      `[${locale}] nav click goes to /plans and marks it current`,
+    );
 
     // The primary "+" is a 44px+ target.
     const plus = await page.locator("nav ul li a[href='/create']").boundingBox();
-    check(Boolean(plus && plus.width >= 44 && plus.height >= 44), `[${locale}] "+" target is at least 44x44 (${plus?.width}x${plus?.height})`);
+    check(
+      Boolean(plus && plus.width >= 44 && plus.height >= 44),
+      `[${locale}] "+" target is at least 44x44 (${plus?.width}x${plus?.height})`,
+    );
 
     await page.goto(base + "/discover", { waitUntil: "networkidle" });
     await page.screenshot({ path: join(out, `shell-${locale}.png`) });
 
     // Skip link is the first tab stop and moves focus to <main>.
     await page.keyboard.press("Tab");
-    check(await page.evaluate(() => document.activeElement?.getAttribute("href") === "#main"), `[${locale}] first Tab stop is the skip link`);
+    check(
+      await page.evaluate(() => document.activeElement?.getAttribute("href") === "#main"),
+      `[${locale}] first Tab stop is the skip link`,
+    );
 
-    check(errors.length === 0, `[${locale}] no console or page errors${errors.length ? `: ${errors[0]}` : ""}`);
+    check(
+      errors.length === 0,
+      `[${locale}] no console or page errors${errors.length ? `: ${errors[0]}` : ""}`,
+    );
     await context.close();
   }
 
@@ -77,18 +107,31 @@ try {
     await page.goto(base + "/discover", { waitUntil: "networkidle" });
     await page.getByRole("button", { name: /اردو/ }).click();
     await page.waitForFunction(() => document.documentElement.lang === "ur");
-    check((await page.getAttribute("html", "dir")) === "rtl", "language switcher: English -> Urdu sets lang=ur dir=rtl");
+    check(
+      (await page.getAttribute("html", "dir")) === "rtl",
+      "language switcher: English -> Urdu sets lang=ur dir=rtl",
+    );
     await page.reload({ waitUntil: "networkidle" });
-    check((await page.getAttribute("html", "lang")) === "ur", "language choice persists across reload (cookie)");
+    check(
+      (await page.getAttribute("html", "lang")) === "ur",
+      "language choice persists across reload (cookie)",
+    );
     await page.getByRole("button", { name: /English/ }).click();
     await page.waitForFunction(() => document.documentElement.lang === "en");
-    check((await page.getAttribute("html", "dir")) === "ltr", "language switcher: Urdu -> English sets lang=en dir=ltr");
+    check(
+      (await page.getAttribute("html", "dir")) === "ltr",
+      "language switcher: Urdu -> English sets lang=en dir=ltr",
+    );
     await context.close();
   }
 
   // Service worker: after the first load it controls the page, and navigation offline shows /offline.html.
   {
-    const context = await browser.newContext({ ...MOBILE, locale: "en-US", serviceWorkers: "allow" });
+    const context = await browser.newContext({
+      ...MOBILE,
+      locale: "en-US",
+      serviceWorkers: "allow",
+    });
     const page = await context.newPage();
     await page.goto(base + "/discover", { waitUntil: "networkidle" });
     const registered = await page.evaluate(async () => {

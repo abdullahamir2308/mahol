@@ -24,7 +24,8 @@ describe("shell routes", () => {
   const nav = ["discover", "plans", "create", "notifications", "profile"];
 
   it("every bottom-nav destination has a page inside the (shell) group", () => {
-    for (const route of nav) expect(existsSync(join(appDir, "(shell)", route, "page.tsx")), route).toBe(true);
+    for (const route of nav)
+      expect(existsSync(join(appDir, "(shell)", route, "page.tsx")), route).toBe(true);
   });
 
   it("the shell layout links exactly those five routes, with '+' as the primary action", () => {
@@ -35,7 +36,14 @@ describe("shell routes", () => {
   });
 
   it("every nav label exists in both catalogs", () => {
-    for (const key of ["discover", "plans", "create", "notifications", "profile", "label"] as const) {
+    for (const key of [
+      "discover",
+      "plans",
+      "create",
+      "notifications",
+      "profile",
+      "label",
+    ] as const) {
       expect(en.shell.nav[key]).toBeTruthy();
       expect(ur.shell.nav[key]).toBeTruthy();
     }
@@ -56,7 +64,9 @@ describe("shell routes", () => {
     };
     walk(appDir);
     for (const file of files) {
-      const src = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      const src = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/gm, "");
       // JSX text nodes: >Some words<  (ignore single tokens, expressions and attribute values)
       const text = [...src.matchAll(/>\s*([A-Za-z][A-Za-z' ,.!?-]{8,})\s*</g)].map((m) => m[1]);
       expect(text, `${file} has hard-coded text`).toEqual([]);

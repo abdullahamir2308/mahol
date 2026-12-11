@@ -26,11 +26,19 @@ export interface CostSplitProps {
 export function CostSplit({ total, people, onTotalChange, error, className }: CostSplitProps) {
   const t = useTranslations("ui.costSplit");
   const format = useFormatter();
-  const money = (n: number) => format.number(n, { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 });
+  const money = (n: number) =>
+    format.number(n, { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 });
   const result = splitCost(total ?? 0, people);
 
   return (
-    <div role="group" aria-label={t("title")} className={cn("flex flex-col gap-4 rounded-card border border-line bg-surface p-4", className)}>
+    <div
+      role="group"
+      aria-label={t("title")}
+      className={cn(
+        "flex flex-col gap-4 rounded-card border border-line bg-surface p-4",
+        className,
+      )}
+    >
       {onTotalChange ? (
         <Input
           label={t("totalLabel")}
@@ -50,7 +58,9 @@ export function CostSplit({ total, people, onTotalChange, error, className }: Co
             <p className="text-3xl font-bold text-ink" data-testid="per-person">
               {t("perPerson", { amount: money(result.perPerson) })}
             </p>
-            <p className="text-base text-ink">{t("split", { total: money(result.total), people: result.people })}</p>
+            <p className="text-base text-ink">
+              {t("split", { total: money(result.total), people: result.people })}
+            </p>
             {result.roundedUp ? <p className="text-sm text-muted">{t("roundedUp")}</p> : null}
           </>
         ) : result.kind === "free" ? (

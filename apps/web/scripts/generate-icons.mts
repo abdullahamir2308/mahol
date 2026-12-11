@@ -20,7 +20,9 @@ mkdirSync(brand, { recursive: true });
 const diff = await compareWithBrand();
 console.log(`render vs brand/app-icon.png: mean abs diff ${diff.toFixed(2)} / 255`);
 if (diff > 4) {
-  console.error("The rendered icon no longer matches the brand icon. Check packages/ui/src/brand/geometry.ts.");
+  console.error(
+    "The rendered icon no longer matches the brand icon. Check packages/ui/src/brand/geometry.ts.",
+  );
   process.exit(1);
 }
 

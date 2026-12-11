@@ -30,7 +30,10 @@ export function dirOf(locale: Locale): Direction {
 }
 
 /** Picks the locale to use for a request: valid cookie > Accept-Language (q-weighted) > default. */
-export function resolveLocale(input: { cookie?: string | null; acceptLanguage?: string | null }): Locale {
+export function resolveLocale(input: {
+  cookie?: string | null;
+  acceptLanguage?: string | null;
+}): Locale {
   if (isLocale(input.cookie)) return input.cookie;
   const header = input.acceptLanguage;
   if (!header) return defaultLocale;

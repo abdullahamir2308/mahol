@@ -11,9 +11,20 @@ const options: ChipOption[] = [
   { value: "c", label: "Chai", disabled: true },
 ];
 
-function Group({ initial = [] as string[], ...rest }: Partial<React.ComponentProps<typeof ChipGroup>> & { initial?: string[] }) {
+function Group({
+  initial = [] as string[],
+  ...rest
+}: Partial<React.ComponentProps<typeof ChipGroup>> & { initial?: string[] }) {
   const [value, setValue] = useState<string[]>(initial);
-  return <ChipGroup label="Interests" options={options} value={value} onValueChange={setValue} {...rest} />;
+  return (
+    <ChipGroup
+      label="Interests"
+      options={options}
+      value={value}
+      onValueChange={setValue}
+      {...rest}
+    />
+  );
 }
 
 describe("Chip", () => {
@@ -50,14 +61,20 @@ describe("ChipGroup", () => {
     expect(screen.getByRole("button", { name: "Cycling" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Hiking" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Cycling" }));
-    expect(screen.getByRole("button", { name: "Cycling" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Cycling" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("single: selecting another replaces; tapping the selected one clears when allowDeselect", async () => {
     const user = userEvent.setup();
     renderUi(<Group selectionMode="single" initial={["a"]} />);
     await user.click(screen.getByRole("button", { name: "Hiking" }));
-    expect(screen.getByRole("button", { name: "Cycling" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Cycling" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(screen.getByRole("button", { name: "Hiking" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Hiking" }));
     expect(screen.getByRole("button", { name: "Hiking" })).toHaveAttribute("aria-pressed", "false");

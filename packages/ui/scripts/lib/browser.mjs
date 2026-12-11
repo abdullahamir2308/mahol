@@ -21,10 +21,15 @@ const TYPES = {
 /** Serves the static `ladle build` output on a free port. Returns { url, close }. */
 export async function serveLadle() {
   if (!existsSync(join(LADLE_DIR, "index.html"))) {
-    throw new Error(`No Ladle build at ${LADLE_DIR}. Run "pnpm --filter @mahol/ui stories:build" first.`);
+    throw new Error(
+      `No Ladle build at ${LADLE_DIR}. Run "pnpm --filter @mahol/ui stories:build" first.`,
+    );
   }
   const server = createServer((req, res) => {
-    const path = normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")).replace(/^([/\\])+/, "");
+    const path = normalize(decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")).replace(
+      /^([/\\])+/,
+      "",
+    );
     let file = join(LADLE_DIR, path);
     if (!file.startsWith(LADLE_DIR)) {
       res.writeHead(403).end();
@@ -36,7 +41,10 @@ export async function serveLadle() {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
-  return { url: `http://127.0.0.1:${port}`, close: () => new Promise((resolve) => server.close(resolve)) };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
 }
 
 /** Launches Chromium; set PW_CHANNEL=msedge or chrome to use an installed browser instead of the bundled one. */
@@ -48,7 +56,9 @@ export async function launch() {
 /** Opens a story in Ladle's chrome-less preview mode and waits until it, and the web fonts, are ready. */
 export async function openStory(page, baseUrl, id) {
   await page.goto(`${baseUrl}/?story=${id}&mode=preview`, { waitUntil: "load" });
-  await page.waitForSelector("[data-story-frame], [role='dialog'], [role='region']", { timeout: 15000 });
+  await page.waitForSelector("[data-story-frame], [role='dialog'], [role='region']", {
+    timeout: 15000,
+  });
   // Fonts: wait for the fontsource faces actually used on the page to finish loading.
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -56,4 +66,9 @@ export async function openStory(page, baseUrl, id) {
   await page.waitForTimeout(250); // let enter animations settle (they are 150-220ms)
 }
 
-export const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+export const MOBILE = {
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+};

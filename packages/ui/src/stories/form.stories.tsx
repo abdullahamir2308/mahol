@@ -84,15 +84,33 @@ function SignUpForm({ copy, withError = false }: { copy: Copy; withError?: boole
   const [otp, setOtp] = useState("123");
   const [city, setCity] = useState("lahore");
   const [interests, setInterests] = useState<string[]>(["cycling", "chai"]);
-  const [starts, setStarts] = useState<string | null>(withError ? "2026-12-01T13:00:00.000Z" : STARTS_AT);
+  const [starts, setStarts] = useState<string | null>(
+    withError ? "2026-12-01T13:00:00.000Z" : STARTS_AT,
+  );
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => e.preventDefault()}>
-      <Input label={copy.name} hint={copy.nameHint} value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" />
+      <Input
+        label={copy.name}
+        hint={copy.nameHint}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        autoComplete="given-name"
+      />
       <PhoneInput label={copy.phone} hint={copy.phoneHint} value={phone} onValueChange={setPhone} />
       <OtpInput label={copy.otp} value={otp} onValueChange={setOtp} />
       <Select label={copy.city} options={copy.cities} value={city} onValueChange={setCity} />
-      <ChipGroup label={copy.interests} options={copy.interestOptions} value={interests} onValueChange={setInterests} />
-      <DateTimePicker label={copy.starts} value={starts} onValueChange={setStarts} error={withError ? copy.error : undefined} />
+      <ChipGroup
+        label={copy.interests}
+        options={copy.interestOptions}
+        value={interests}
+        onValueChange={setInterests}
+      />
+      <DateTimePicker
+        label={copy.starts}
+        value={starts}
+        onValueChange={setStarts}
+        error={withError ? copy.error : undefined}
+      />
       <CostSplit total={5000} people={10} />
       <Button size="lg" fullWidth type="submit">
         {copy.cta}

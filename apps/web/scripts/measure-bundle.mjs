@@ -32,7 +32,9 @@ const htmlRes = async (route) => {
 };
 
 const attr = (tag, name) => {
-  const m = tag.match(new RegExp(`\\s${name}(?:=(?:"([^"]*)"|'([^']*)'|([^\\s>]+)))?(?=[\\s>/])`, "i"));
+  const m = tag.match(
+    new RegExp(`\\s${name}(?:=(?:"([^"]*)"|'([^']*)'|([^\\s>]+)))?(?=[\\s>/])`, "i"),
+  );
   return m ? (m[1] ?? m[2] ?? m[3] ?? "") : null;
 };
 
@@ -69,7 +71,8 @@ for (const route of routes) {
   const fmt = (n) => (n / KB).toFixed(1).padStart(7);
 
   console.log(`\nRoute ${route}: ${rows.length} scripts`);
-  for (const r of rows) console.log(`${fmt(r.gzip)} KB gz  ${fmt(r.raw)} KB raw  ${r.url.split("/").pop()}`);
+  for (const r of rows)
+    console.log(`${fmt(r.gzip)} KB gz  ${fmt(r.raw)} KB raw  ${r.url.split("/").pop()}`);
   console.log(
     `TOTAL initial JS  gzip ${fmt(sum("gzip")).trim()} KB | brotli ${fmt(sum("brotli")).trim()} KB | raw ${fmt(sum("raw")).trim()} KB` +
       `  (budget ${budgetKb} KB gzip; ${skipped.size} nomodule polyfill file(s) not counted)`,

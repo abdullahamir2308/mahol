@@ -66,8 +66,12 @@ describe("catalogs", () => {
     expect(en.brand.name).toBe("Mahol");
     expect(ur.brand.name).toBe("ماحول");
     // Every other string must interpolate {brand} instead of repeating the name.
-    const literal = Object.entries(enFlat).filter(([key, v]) => v.includes("Mahol") && key !== "brand.name");
-    const literalUr = Object.entries(urFlat).filter(([key, v]) => v.includes("ماحول") && key !== "brand.name");
+    const literal = Object.entries(enFlat).filter(
+      ([key, v]) => v.includes("Mahol") && key !== "brand.name",
+    );
+    const literalUr = Object.entries(urFlat).filter(
+      ([key, v]) => v.includes("ماحول") && key !== "brand.name",
+    );
     expect(literal).toEqual([]);
     expect(literalUr).toEqual([]);
   });

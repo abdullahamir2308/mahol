@@ -10,6 +10,8 @@ describe("expectNoA11yViolations", () => {
   });
 
   it("fails on an image without alt text (critical)", async () => {
+    // An <img> without alt is the violation under test.
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
     const { container } = render(<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />);
     await expect(expectNoA11yViolations(container)).rejects.toThrow(/image-alt/);
   });

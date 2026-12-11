@@ -8,7 +8,11 @@ import { controlBox, controlText, FieldShell, useFieldIds, type FieldProps } fro
 import { LoadingDots } from "./loading-dots";
 
 export interface PhoneInputProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "onChange" | "type" | "size" | "className">,
+  extends
+    Omit<
+      InputHTMLAttributes<HTMLInputElement>,
+      "id" | "value" | "onChange" | "type" | "size" | "className"
+    >,
     FieldProps {
   /** National number as digits only, without country code or leading 0 (e.g. "3001234567"). */
   value: string;
@@ -44,7 +48,14 @@ export function PhoneInput({
   const ids = useFieldIds(id);
   const prefixId = `${ids.inputId}-prefix`;
   return (
-    <FieldShell ids={ids} label={label} hint={hint} error={error} optional={optional} className={className}>
+    <FieldShell
+      ids={ids}
+      label={label}
+      hint={hint}
+      error={error}
+      optional={optional}
+      className={className}
+    >
       <div
         data-invalid={error ? "" : undefined}
         className={cn(
@@ -71,9 +82,16 @@ export function PhoneInput({
           required={required}
           aria-invalid={error ? true : undefined}
           aria-busy={loading || undefined}
-          aria-describedby={ids.describedBy(hint, error, [prefixId, describedByProp].filter(Boolean).join(" "))}
+          aria-describedby={ids.describedBy(
+            hint,
+            error,
+            [prefixId, describedByProp].filter(Boolean).join(" "),
+          )}
           onChange={(e) => onValueChange(normalizeNationalNumber(e.target.value, countryCode))}
-          className={cn(controlText, "min-w-0 flex-1 bg-transparent text-start focus-visible:outline-none")}
+          className={cn(
+            controlText,
+            "min-w-0 flex-1 bg-transparent text-start focus-visible:outline-none",
+          )}
           {...rest}
         />
         {loading ? (

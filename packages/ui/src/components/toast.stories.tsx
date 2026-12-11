@@ -8,7 +8,10 @@ import { useToast } from "./toast-provider";
 
 export default { title: "Components/Toast" };
 
-function Trigger({ label, ...toast }: { label: string } & Parameters<ReturnType<typeof useToast>["toast"]>[0]) {
+function Trigger({
+  label,
+  ...toast
+}: { label: string } & Parameters<ReturnType<typeof useToast>["toast"]>[0]) {
   const api = useToast();
   return (
     <Button variant="secondary" onClick={() => api.toast(toast)}>
@@ -20,12 +23,26 @@ function Trigger({ label, ...toast }: { label: string } & Parameters<ReturnType<
 export const Default: Story = () => (
   <Frame>
     <Group title="Presentational toasts (ink fill, cream text)">
-      <Toast title="Request sent" description="The host will reply soon." onDismiss={() => undefined} />
+      <Toast
+        title="Request sent"
+        description="The host will reply soon."
+        onDismiss={() => undefined}
+      />
       <Toast tone="success" title="You are going" onDismiss={() => undefined} />
-      <Toast tone="default" title="Link copied" action={{ label: "Undo", onClick: () => undefined }} onDismiss={() => undefined} />
+      <Toast
+        tone="default"
+        title="Link copied"
+        action={{ label: "Undo", onClick: () => undefined }}
+        onDismiss={() => undefined}
+      />
     </Group>
     <Group title="Live: useToast() fires toasts (lazy-loaded on first use)">
-      <Trigger label="Show a toast" title="Request sent" description="The host will reply soon." tone="success" />
+      <Trigger
+        label="Show a toast"
+        title="Request sent"
+        description="The host will reply soon."
+        tone="success"
+      />
     </Group>
   </Frame>
 );
@@ -65,7 +82,11 @@ export const Error: Story = () => (
 
 export const Rtl: Story = () => (
   <Frame locale="ur">
-    <Toast title="درخواست بھیج دی گئی" description="میزبان جلد جواب دیں گے۔" onDismiss={() => undefined} />
+    <Toast
+      title="درخواست بھیج دی گئی"
+      description="میزبان جلد جواب دیں گے۔"
+      onDismiss={() => undefined}
+    />
     <Toast tone="success" title="آپ شامل ہو گئے" onDismiss={() => undefined} />
     <Toast
       tone="error"
@@ -78,7 +99,12 @@ export const Rtl: Story = () => (
 
 export const LongText: Story = () => (
   <Frame width={360}>
-    <Toast title={longEn} description={longEn} onDismiss={() => undefined} action={{ label: longEn, onClick: () => undefined }} />
+    <Toast
+      title={longEn}
+      description={longEn}
+      onDismiss={() => undefined}
+      action={{ label: longEn, onClick: () => undefined }}
+    />
     <Urdu>
       <Toast tone="error" title={longUr} description={longUr} onDismiss={() => undefined} />
     </Urdu>

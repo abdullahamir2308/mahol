@@ -99,7 +99,9 @@ export const LongText: Story = () => (
     <Button variant="secondary" fullWidth startIcon={<Share2 className="size-5" />}>
       {longEn}
     </Button>
-    <Button variant="ghost">Supercalifragilisticexpialidocious_unbroken_token_without_spaces</Button>
+    <Button variant="ghost">
+      Supercalifragilisticexpialidocious_unbroken_token_without_spaces
+    </Button>
     <Urdu>
       <Button fullWidth>{longUr}</Button>
     </Urdu>

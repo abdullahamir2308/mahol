@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { format, resolveConfig } from "prettier";
 import { MARK, MARK_POSITIONS, markPoint } from "../../../packages/ui/src/brand/geometry.ts";
 import { color } from "../../../packages/ui/tokens.ts";
 
@@ -8,9 +10,15 @@ type Catalog = {
 };
 
 const read = (locale: string): Catalog =>
-  JSON.parse(readFileSync(new URL(`../../../packages/i18n/messages/${locale}.json`, import.meta.url), "utf8"));
+  JSON.parse(
+    readFileSync(
+      new URL(`../../../packages/i18n/messages/${locale}.json`, import.meta.url),
+      "utf8",
+    ),
+  );
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 function section(locale: "en" | "ur", dir: "ltr" | "rtl", hidden: boolean): string {
   const m = read(locale);
@@ -27,7 +35,14 @@ function section(locale: "en" | "ur", dir: "ltr" | "rtl", hidden: boolean): stri
  * page has no hand-written copy. Both languages are in the file; a tiny inline script shows the one that
  * matches the NEXT_LOCALE cookie or the browser language. No external requests: it must work with no network.
  */
-export function renderOfflineHtml(): string {
+export async function renderOfflineHtml(): Promise<string> {
+  const raw = renderRawHtml();
+  // Formatted with the repo's Prettier config so `prettier --check` (CI) never rewrites this generated file.
+  const target = fileURLToPath(new URL("../public/offline.html", import.meta.url));
+  return format(raw, { ...(await resolveConfig(target)), parser: "html" });
+}
+
+function renderRawHtml(): string {
   const mark = MARK_POSITIONS.map(({ angle, ring }) => {
     const { x, y } = markPoint(angle);
     return ring

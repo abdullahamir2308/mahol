@@ -48,7 +48,10 @@ export const Loading: Story = () => (
 export const Empty: Story = () => (
   <Frame>
     <Opened title="Requests">
-      <EmptyState title="No requests yet" description="When people ask to join, you will see them here." />
+      <EmptyState
+        title="No requests yet"
+        description="When people ask to join, you will see them here."
+      />
     </Opened>
   </Frame>
 );
@@ -63,7 +66,11 @@ export const Error: Story = () => (
 
 export const Rtl: Story = () => (
   <Frame locale="ur">
-    <Opened title="اس پلان کو شیئر کریں" description="دوست بغیر اکاؤنٹ کے لنک کھول سکتے ہیں۔" footer={<Button variant="secondary">ہو گیا</Button>}>
+    <Opened
+      title="اس پلان کو شیئر کریں"
+      description="دوست بغیر اکاؤنٹ کے لنک کھول سکتے ہیں۔"
+      footer={<Button variant="secondary">ہو گیا</Button>}
+    >
       <div className="flex flex-col gap-2">
         <Button fullWidth startIcon={<MessageCircle className="size-5" />}>
           واٹس ایپ پر شیئر کریں

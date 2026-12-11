@@ -80,14 +80,22 @@ export function Overlay({
           ) : null}
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
-              <DialogPrimitive.Title className="text-xl font-bold break-words text-ink">{title}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="text-xl font-bold break-words text-ink">
+                {title}
+              </DialogPrimitive.Title>
               {description ? (
-                <DialogPrimitive.Description className="text-base text-muted">{description}</DialogPrimitive.Description>
+                <DialogPrimitive.Description className="text-base text-muted">
+                  {description}
+                </DialogPrimitive.Description>
               ) : null}
             </div>
             {dismissible ? (
               <DialogPrimitive.Close asChild>
-                <IconButton label={t("close")} icon={<X className="size-5" />} className="-me-2 -mt-1" />
+                <IconButton
+                  label={t("close")}
+                  icon={<X className="size-5" />}
+                  className="-me-2 -mt-1"
+                />
               </DialogPrimitive.Close>
             ) : null}
           </div>
@@ -98,7 +106,9 @@ export function Overlay({
           ) : children ? (
             <div className="min-w-0">{children}</div>
           ) : null}
-          {footer ? <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div> : null}
+          {footer ? (
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>
+          ) : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

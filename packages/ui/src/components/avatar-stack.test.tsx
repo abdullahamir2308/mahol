@@ -30,7 +30,9 @@ describe("AvatarStack", () => {
 
   it("is announced once with a count and the first names", () => {
     renderUi(<AvatarStack people={peopleEn.slice(0, 3)} />);
-    expect(screen.getByRole("img", { name: "3 people going: Maryam, Ali, and Sana" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "3 people going: Maryam, Ali, and Sana" }),
+    ).toBeInTheDocument();
   });
 
   it("singular and zero counts", () => {
@@ -54,7 +56,9 @@ describe("AvatarStack", () => {
   });
 
   it("photos are lazy and decorative, with the initial underneath as fallback", () => {
-    const { container } = renderUi(<AvatarStack people={[{ id: "1", name: "Ali", photoUrl: "https://example.test/a.jpg" }]} />);
+    const { container } = renderUi(
+      <AvatarStack people={[{ id: "1", name: "Ali", photoUrl: "https://example.test/a.jpg" }]} />,
+    );
     const img = container.querySelector("img")!;
     expect(img).toHaveAttribute("loading", "lazy");
     expect(img).toHaveAttribute("alt", "");

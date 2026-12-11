@@ -17,7 +17,11 @@ export function toAsciiDigits(input: string): string {
  * Normalises whatever a user types or pastes into the national number (no country code, no trunk 0):
  * "0300 1234567", "+92 300 1234567", "0092-300-1234567" and "۰۳۰۰۱۲۳۴۵۶۷" all become "3001234567".
  */
-export function normalizeNationalNumber(input: string, countryCode: string = PK_COUNTRY_CODE, maxLength = 10): string {
+export function normalizeNationalNumber(
+  input: string,
+  countryCode: string = PK_COUNTRY_CODE,
+  maxLength = 10,
+): string {
   let digits = toAsciiDigits(input).replace(/\D/g, "");
   const cc = countryCode.replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);

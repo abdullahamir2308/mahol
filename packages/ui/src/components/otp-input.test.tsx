@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations, renderUi } from "../testing";
 import { OtpInput } from "./otp-input";
 
-function Controlled({ initial = "", ...rest }: Partial<React.ComponentProps<typeof OtpInput>> & { initial?: string }) {
+function Controlled({
+  initial = "",
+  ...rest
+}: Partial<React.ComponentProps<typeof OtpInput>> & { initial?: string }) {
   const [value, setValue] = useState(initial);
   return <OtpInput value={value} onValueChange={setValue} {...rest} />;
 }
@@ -83,7 +86,9 @@ describe("OtpInput", () => {
   });
 
   it("passes axe", async () => {
-    const { container } = renderUi(<Controlled initial="123" hint="Sent to your phone" error="Wrong" />);
+    const { container } = renderUi(
+      <Controlled initial="123" hint="Sent to your phone" error="Wrong" />,
+    );
     await expectNoA11yViolations(container);
   });
 });

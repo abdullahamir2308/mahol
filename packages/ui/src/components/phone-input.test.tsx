@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations, renderUi } from "../testing";
 import { PhoneInput } from "./phone-input";
 
-function Controlled({ onValue, ...rest }: Partial<React.ComponentProps<typeof PhoneInput>> & { onValue?: (v: string) => void }) {
+function Controlled({
+  onValue,
+  ...rest
+}: Partial<React.ComponentProps<typeof PhoneInput>> & { onValue?: (v: string) => void }) {
   const [value, setValue] = useState("");
   return (
     <PhoneInput
@@ -32,7 +35,9 @@ describe("PhoneInput", () => {
 
   it("describes the field with the country code so screen readers hear it", () => {
     renderUi(<Controlled hint="Without the leading 0" />);
-    expect(screen.getByLabelText("Mobile number")).toHaveAccessibleDescription(/Country code.*\+92.*Without the leading 0|\+92/s);
+    expect(screen.getByLabelText("Mobile number")).toHaveAccessibleDescription(
+      /Country code.*\+92.*Without the leading 0|\+92/s,
+    );
   });
 
   it("normalises typed and pasted numbers", async () => {

@@ -6,7 +6,9 @@ import { PhoneInput } from "./phone-input";
 
 export default { title: "Components/PhoneInput" };
 
-function Controlled(props: Partial<React.ComponentProps<typeof PhoneInput>> & { initial?: string }) {
+function Controlled(
+  props: Partial<React.ComponentProps<typeof PhoneInput>> & { initial?: string },
+) {
   const { initial = "", ...rest } = props;
   const [value, setValue] = useState(initial);
   return <PhoneInput label="Mobile number" value={value} onValueChange={setValue} {...rest} />;
@@ -26,20 +28,35 @@ export const Loading: Story = () => (
 
 export const Empty: Story = () => (
   <Frame>
-    <Controlled initial="" placeholder="300 1234567" hint="Paste a number in any format: +92, 0300 or 300." />
+    <Controlled
+      initial=""
+      placeholder="300 1234567"
+      hint="Paste a number in any format: +92, 0300 or 300."
+    />
   </Frame>
 );
 
 export const Error: Story = () => (
   <Frame>
-    <Controlled initial="2001234" error="Enter a valid Pakistani mobile number, for example 300 1234567." />
+    <Controlled
+      initial="2001234"
+      error="Enter a valid Pakistani mobile number, for example 300 1234567."
+    />
   </Frame>
 );
 
 export const Rtl: Story = () => (
   <Frame locale="ur">
-    <Controlled label="موبائل نمبر" initial="3001234567" hint="ہم آپ کو 6 ہندسوں کا کوڈ بھیجیں گے۔" />
-    <Controlled label="موبائل نمبر" initial="2001234" error="درست پاکستانی موبائل نمبر لکھیں، مثلاً 300 1234567۔" />
+    <Controlled
+      label="موبائل نمبر"
+      initial="3001234567"
+      hint="ہم آپ کو 6 ہندسوں کا کوڈ بھیجیں گے۔"
+    />
+    <Controlled
+      label="موبائل نمبر"
+      initial="2001234"
+      error="درست پاکستانی موبائل نمبر لکھیں، مثلاً 300 1234567۔"
+    />
   </Frame>
 );
 

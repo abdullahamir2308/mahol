@@ -11,9 +11,13 @@ function loadServiceWorker({ network }: { network: (req: Request) => Promise<Res
       const store = stores.get(name)!;
       return {
         addAll: async (urls: string[]) => {
-          for (const u of urls) store.set(new URL(u, "https://mahol.test").href, new Response(`cached:${u}`));
+          for (const u of urls)
+            store.set(new URL(u, "https://mahol.test").href, new Response(`cached:${u}`));
         },
-        match: async (req: Request | string) => store.get(typeof req === "string" ? new URL(req, "https://mahol.test").href : req.url)?.clone(),
+        match: async (req: Request | string) =>
+          store
+            .get(typeof req === "string" ? new URL(req, "https://mahol.test").href : req.url)
+            ?.clone(),
         put: async (req: Request, res: Response) => void store.set(req.url, res),
         keys: async () => [...store.keys()].map((url) => new Request(url)),
         delete: async (req: Request) => store.delete(req.url),
@@ -34,7 +38,16 @@ function loadServiceWorker({ network }: { network: (req: Request) => Promise<Res
     skipWaiting: vi.fn(async () => undefined),
     clients: { claim: vi.fn(async () => undefined) },
   };
-  const context = createContext({ self, caches, URL, Response, Request, fetch: network, Promise, Date });
+  const context = createContext({
+    self,
+    caches,
+    URL,
+    Response,
+    Request,
+    fetch: network,
+    Promise,
+    Date,
+  });
   runInContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), context);
 
   const waitFor = async (type: string) => {
@@ -46,7 +59,11 @@ function loadServiceWorker({ network }: { network: (req: Request) => Promise<Res
   /** Fires a fetch event; returns the Response the worker produced, or null when it declined to handle it. */
   const dispatchFetch = async (url: string, init: { method?: string; mode?: string } = {}) => {
     // A plain object: Node's Request cannot be constructed with mode "navigate". The worker only reads url, method and mode.
-    const request = { url, method: init.method ?? "GET", mode: init.mode ?? "cors" } as unknown as Request;
+    const request = {
+      url,
+      method: init.method ?? "GET",
+      mode: init.mode ?? "cors",
+    } as unknown as Request;
     let responded: Promise<Response> | null = null;
     listeners.fetch?.({ request, respondWith: (p: Promise<Response>) => void (responded = p) });
     return responded ? await (responded as Promise<Response>) : null;
@@ -61,7 +78,10 @@ const basic = (body: string, status = 200) => {
   Object.defineProperty(res, "type", { value: "basic" });
   return res;
 };
-const ok = (body = "ok") => async () => basic(body);
+const ok =
+  (body = "ok") =>
+  async () =>
+    basic(body);
 
 describe("service worker: install and activate", () => {
   it("precaches the offline page and the icons it needs, then takes over immediately", async () => {
@@ -90,8 +110,12 @@ describe("service worker: install and activate", () => {
 describe("service worker: what it must never touch", () => {
   it("ignores non-GET requests (form posts, server actions, uploads)", async () => {
     const sw = loadServiceWorker({ network: ok() });
-    expect(await sw.dispatchFetch("https://mahol.test/discover", { method: "POST", mode: "navigate" })).toBeNull();
-    expect(await sw.dispatchFetch("https://mahol.test/api/health", { method: "DELETE" })).toBeNull();
+    expect(
+      await sw.dispatchFetch("https://mahol.test/discover", { method: "POST", mode: "navigate" }),
+    ).toBeNull();
+    expect(
+      await sw.dispatchFetch("https://mahol.test/api/health", { method: "DELETE" }),
+    ).toBeNull();
   });
 
   it("ignores cross-origin requests (Supabase, analytics, fonts)", async () => {
@@ -118,7 +142,9 @@ describe("service worker: navigations", () => {
     const network = vi.fn(async () => new Response("<html>private plan</html>", { status: 200 }));
     const sw = loadServiceWorker({ network });
     await sw.waitFor("install");
-    const res = await sw.dispatchFetch("https://mahol.test/p/women-only-plan", { mode: "navigate" });
+    const res = await sw.dispatchFetch("https://mahol.test/p/women-only-plan", {
+      mode: "navigate",
+    });
     expect(await res!.text()).toBe("<html>private plan</html>");
     expect(network).toHaveBeenCalledTimes(1);
     for (const store of sw.stores.values()) {
@@ -177,7 +203,9 @@ describe("service worker: static assets", () => {
     });
     await sw.dispatchFetch("https://mahol.test/_next/static/css/a.css");
     online = false;
-    expect(await (await sw.dispatchFetch("https://mahol.test/_next/static/css/a.css"))!.text()).toBe("css");
+    expect(
+      await (await sw.dispatchFetch("https://mahol.test/_next/static/css/a.css"))!.text(),
+    ).toBe("css");
   });
 
   it("does not store error responses", async () => {
@@ -198,13 +226,18 @@ describe("service worker: static assets", () => {
 
   it("serves icons and brand images from the cache too", async () => {
     const sw = loadServiceWorker({ network: ok("png") });
-    expect(await (await sw.dispatchFetch("https://mahol.test/icons/icon-512.png"))!.text()).toBe("png");
-    expect(await (await sw.dispatchFetch("https://mahol.test/brand/lockup-en.png"))!.text()).toBe("png");
+    expect(await (await sw.dispatchFetch("https://mahol.test/icons/icon-512.png"))!.text()).toBe(
+      "png",
+    );
+    expect(await (await sw.dispatchFetch("https://mahol.test/brand/lockup-en.png"))!.text()).toBe(
+      "png",
+    );
   });
 
   it("caps the static cache so it cannot grow without bound", async () => {
     const sw = loadServiceWorker({ network: async () => basic("x") });
-    for (let i = 0; i < 100; i++) await sw.dispatchFetch(`https://mahol.test/_next/static/chunks/c${i}.js`);
+    for (let i = 0; i < 100; i++)
+      await sw.dispatchFetch(`https://mahol.test/_next/static/chunks/c${i}.js`);
     const store = sw.stores.get("mahol-static-v1")!;
     expect(store.size).toBe(80); // exactly the cap: 100 stored, the 20 oldest evicted
     expect([...store.keys()].some((u) => u.endsWith("/c0.js"))).toBe(false);

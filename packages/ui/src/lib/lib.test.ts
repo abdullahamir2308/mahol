@@ -48,11 +48,23 @@ describe("phone", () => {
 
 describe("splitCost", () => {
   it("splits evenly", () => {
-    expect(splitCost(5000, 10)).toEqual({ kind: "split", total: 5000, people: 10, perPerson: 500, roundedUp: false });
+    expect(splitCost(5000, 10)).toEqual({
+      kind: "split",
+      total: 5000,
+      people: 10,
+      perPerson: 500,
+      roundedUp: false,
+    });
   });
 
   it("rounds the per-person share up and flags it", () => {
-    expect(splitCost(1000, 3)).toEqual({ kind: "split", total: 1000, people: 3, perPerson: 334, roundedUp: true });
+    expect(splitCost(1000, 3)).toEqual({
+      kind: "split",
+      total: 1000,
+      people: 3,
+      perPerson: 334,
+      roundedUp: true,
+    });
     expect(splitCost(1, 50)).toMatchObject({ perPerson: 1, roundedUp: true });
   });
 
@@ -108,7 +120,11 @@ describe("Karachi date helpers", () => {
   });
 
   it("round-trips arbitrary instants", () => {
-    for (const iso of ["2026-03-01T00:00:00.000Z", "2027-02-28T23:55:00.000Z", "2026-12-31T19:00:00.000Z"]) {
+    for (const iso of [
+      "2026-03-01T00:00:00.000Z",
+      "2027-02-28T23:55:00.000Z",
+      "2026-12-31T19:00:00.000Z",
+    ]) {
       expect(fromWallTime(toWallTime(iso))).toBe(iso);
     }
   });

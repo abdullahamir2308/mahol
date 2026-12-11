@@ -36,7 +36,9 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("mahol-") && key !== SHELL_CACHE && key !== STATIC_CACHE)
+            .filter(
+              (key) => key.startsWith("mahol-") && key !== SHELL_CACHE && key !== STATIC_CACHE,
+            )
             .map((key) => caches.delete(key)),
         ),
       )
@@ -45,7 +47,11 @@ self.addEventListener("activate", (event) => {
 });
 
 function isCacheableAsset(url) {
-  return url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/");
+  return (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/brand/")
+  );
 }
 
 async function trim(cache) {

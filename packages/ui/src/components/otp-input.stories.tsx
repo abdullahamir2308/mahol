@@ -38,7 +38,10 @@ export const Error: Story = () => (
 
 export const Rtl: Story = () => (
   <Frame locale="ur">
-    <Controlled initial="123" hint="کوڈ +92 300 1234567 پر بھیجا گیا۔ دوبارہ بھیجنے کے لیے 0:42 باقی۔" />
+    <Controlled
+      initial="123"
+      hint="کوڈ +92 300 1234567 پر بھیجا گیا۔ دوبارہ بھیجنے کے لیے 0:42 باقی۔"
+    />
     <Controlled initial="123456" error="یہ کوڈ درست نہیں۔ دوبارہ کوشش کریں یا نیا کوڈ منگوائیں۔" />
   </Frame>
 );

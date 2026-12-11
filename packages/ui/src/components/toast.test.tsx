@@ -46,7 +46,13 @@ describe("Toast (presentational)", () => {
   it("renders a description and one action", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
-    renderUi(<Toast title="Link copied" description="Paste it anywhere." action={{ label: "Undo", onClick }} />);
+    renderUi(
+      <Toast
+        title="Link copied"
+        description="Paste it anywhere."
+        action={{ label: "Undo", onClick }}
+      />,
+    );
     expect(screen.getByText("Paste it anywhere.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(onClick).toHaveBeenCalled();
@@ -56,7 +62,12 @@ describe("Toast (presentational)", () => {
     const { container } = renderUi(
       <div>
         <Toast title="Saved" description="Done" onDismiss={() => undefined} />
-        <Toast tone="error" title="Failed" action={{ label: "Retry", onClick: () => undefined }} onDismiss={() => undefined} />
+        <Toast
+          tone="error"
+          title="Failed"
+          action={{ label: "Retry", onClick: () => undefined }}
+          onDismiss={() => undefined}
+        />
       </div>,
     );
     await expectNoA11yViolations(container);

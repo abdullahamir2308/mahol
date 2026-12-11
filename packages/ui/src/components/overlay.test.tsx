@@ -13,7 +13,13 @@ describe.each([
 ] as const)("%s", (name, Overlay) => {
   it("opens from its trigger as a named, modal dialog", async () => {
     const user = userEvent.setup();
-    renderUi(<Overlay trigger={<Button>Open</Button>} title="Share this plan" description="Anyone with the link can see it." />);
+    renderUi(
+      <Overlay
+        trigger={<Button>Open</Button>}
+        title="Share this plan"
+        description="Anyone with the link can see it."
+      />,
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open" }));
     const dialog = screen.getByRole("dialog", { name: "Share this plan" });
@@ -56,7 +62,9 @@ describe.each([
 
   it("traps focus inside and returns it to the trigger on close", async () => {
     const user = userEvent.setup();
-    renderUi(<Overlay trigger={<Button>Open</Button>} title="Title" footer={<Button>Done</Button>} />);
+    renderUi(
+      <Overlay trigger={<Button>Open</Button>} title="Title" footer={<Button>Done</Button>} />,
+    );
     const trigger = screen.getByRole("button", { name: "Open" });
     await user.click(trigger);
     const dialog = screen.getByRole("dialog");
@@ -116,7 +124,9 @@ describe.each([
   });
 
   it("passes axe (default, loading, Urdu)", async () => {
-    const a = renderUi(<Overlay defaultOpen title="Title" description="Description" footer={<Button>OK</Button>} />);
+    const a = renderUi(
+      <Overlay defaultOpen title="Title" description="Description" footer={<Button>OK</Button>} />,
+    );
     await expectNoA11yViolations(document.body);
     a.unmount();
     const b = renderUi(<Overlay defaultOpen title="Title" loading />);

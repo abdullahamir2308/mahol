@@ -51,7 +51,12 @@ const audienceIcons: Record<Audience, ReactNode> = {
 export function AudienceBadge({ audience, className }: { audience: Audience; className?: string }) {
   const t = useTranslations("ui.audience");
   return (
-    <Badge tone="neutral" icon={audienceIcons[audience]} className={className} data-audience={audience}>
+    <Badge
+      tone="neutral"
+      icon={audienceIcons[audience]}
+      className={className}
+      data-audience={audience}
+    >
       {t(audience)}
     </Badge>
   );

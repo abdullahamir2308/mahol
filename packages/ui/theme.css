@@ -3,15 +3,15 @@
 
 @theme {
   --color-*: initial;
-  --color-canvas: #FBF6EE;
-  --color-sand: #EFE9DF;
-  --color-line: #DDD3C4;
-  --color-surface: #FFFFFF;
-  --color-ink: #17141F;
-  --color-muted: #5A5566;
-  --color-accent: #F04A22;
-  --color-accent-text: #C2381B;
-  --color-accent-tint: #FDE6DE;
+  --color-canvas: #fbf6ee;
+  --color-sand: #efe9df;
+  --color-line: #ddd3c4;
+  --color-surface: #ffffff;
+  --color-ink: #17141f;
+  --color-muted: #5a5566;
+  --color-accent: #f04a22;
+  --color-accent-text: #c2381b;
+  --color-accent-tint: #fde6de;
 
   --radius-*: initial;
   --radius-input: 10px;
@@ -22,12 +22,13 @@
 
 @theme inline {
   --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
-  --font-urdu: var(--font-naskh), var(--font-outfit), 'Noto Naskh Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-urdu:
+    var(--font-naskh), var(--font-outfit), "Noto Naskh Arabic", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Dark theme is a switch, not a rewrite: only the values confirmed in design.md exist so far. */
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #17141F;
-  --color-ink: #FBF6EE;
+  --color-canvas: #17141f;
+  --color-ink: #fbf6ee;
 }

@@ -15,12 +15,20 @@ export function splitCost(total: number, people: number): CostSplitResult {
   if (whole === 0) return { kind: "free" };
   if (!Number.isInteger(people) || people < 1) return { kind: "invalid" };
   const perPerson = Math.ceil(whole / people);
-  return { kind: "split", total: whole, people, perPerson, roundedUp: perPerson * people !== whole };
+  return {
+    kind: "split",
+    total: whole,
+    people,
+    perPerson,
+    roundedUp: perPerson * people !== whole,
+  };
 }
 
 /** Parses a user-typed amount ("5,000", "٥٠٠٠", "Rs 500") into whole rupees, or null when empty/invalid. */
 export function parseRupees(input: string): number | null {
-  const ascii = input.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
+  const ascii = input
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
   const digits = ascii.replace(/\D/g, "");
   if (!digits) return null;
   const n = Number(digits);

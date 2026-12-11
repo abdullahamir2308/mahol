@@ -14,7 +14,11 @@ export interface SelectOption {
 }
 
 export interface SelectProps
-  extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "value" | "onChange" | "className" | "size">,
+  extends
+    Omit<
+      SelectHTMLAttributes<HTMLSelectElement>,
+      "id" | "value" | "onChange" | "className" | "size"
+    >,
     FieldProps {
   options: readonly SelectOption[];
   value: string;
@@ -52,7 +56,14 @@ export function Select({
   const ids = useFieldIds(id);
   const empty = options.length === 0;
   return (
-    <FieldShell ids={ids} label={label} hint={hint} error={error} optional={optional} className={className}>
+    <FieldShell
+      ids={ids}
+      label={label}
+      hint={hint}
+      error={error}
+      optional={optional}
+      className={className}
+    >
       <div className="relative">
         <select
           ref={ref}
@@ -75,7 +86,11 @@ export function Select({
           ))}
         </select>
         <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-ink">
-          {loading ? <LoadingDots decorative size={18} /> : <ChevronDown aria-hidden="true" className="size-5" />}
+          {loading ? (
+            <LoadingDots decorative size={18} />
+          ) : (
+            <ChevronDown aria-hidden="true" className="size-5" />
+          )}
         </span>
       </div>
     </FieldShell>

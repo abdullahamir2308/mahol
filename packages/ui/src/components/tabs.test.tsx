@@ -68,7 +68,10 @@ describe("Tabs", () => {
   it("active tab is bold ink with the accent underline (not colour alone)", () => {
     renderUi(<Example />);
     const active = screen.getByRole("tab", { name: "Hosting" });
-    expect(active).toHaveClass("data-[state=active]:font-bold", "data-[state=active]:after:bg-accent");
+    expect(active).toHaveClass(
+      "data-[state=active]:font-bold",
+      "data-[state=active]:after:bg-accent",
+    );
     expect(active).toHaveClass("min-h-11");
   });
 

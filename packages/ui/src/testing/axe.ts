@@ -16,8 +16,12 @@ const axe = configureAxe({
 /** Fails on any serious or critical axe violation and prints which rules failed and on which nodes. */
 export async function expectNoA11yViolations(container: Element): Promise<void> {
   const results = await axe(container);
-  const blocking = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  const lesser = results.violations.filter((v) => v.impact !== "serious" && v.impact !== "critical");
+  const blocking = results.violations.filter(
+    (v) => v.impact === "serious" || v.impact === "critical",
+  );
+  const lesser = results.violations.filter(
+    (v) => v.impact !== "serious" && v.impact !== "critical",
+  );
   if (lesser.length > 0) {
     console.warn(
       `axe (moderate/minor) ${lesser.map((v) => `${v.id}: ${v.nodes.length} node(s)`).join("; ")}`,

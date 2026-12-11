@@ -6,7 +6,15 @@ import { CostSplit } from "./cost-split";
 
 export default { title: "Components/CostSplit" };
 
-function Editable({ initial, people, error }: { initial: number | null; people: number; error?: string }) {
+function Editable({
+  initial,
+  people,
+  error,
+}: {
+  initial: number | null;
+  people: number;
+  error?: string;
+}) {
   const [total, setTotal] = useState<number | null>(initial);
   return <CostSplit total={total} people={people} onTotalChange={setTotal} error={error} />;
 }

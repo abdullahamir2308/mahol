@@ -5,7 +5,13 @@ import { expectNoA11yViolations, renderUi } from "../testing";
 import { BottomNav, type BottomNavItem } from "./bottom-nav";
 
 const items = (active: string | null = "discover", unread = 0): BottomNavItem[] => [
-  { key: "discover", href: "/discover", label: "Discover", icon: <Compass />, active: active === "discover" },
+  {
+    key: "discover",
+    href: "/discover",
+    label: "Discover",
+    icon: <Compass />,
+    active: active === "discover",
+  },
   { key: "plans", href: "/plans", label: "My plans", icon: <Ticket />, active: active === "plans" },
   { key: "create", href: "/create", label: "Host a plan", icon: <Plus />, primary: true },
   {
@@ -17,7 +23,13 @@ const items = (active: string | null = "discover", unread = 0): BottomNavItem[] 
     badgeCount: unread,
     badgeLabel: unread ? `${unread} unread` : undefined,
   },
-  { key: "profile", href: "/profile", label: "Profile", icon: <User />, active: active === "profile" },
+  {
+    key: "profile",
+    href: "/profile",
+    label: "Profile",
+    icon: <User />,
+    active: active === "profile",
+  },
 ];
 
 describe("BottomNav", () => {
@@ -25,15 +37,26 @@ describe("BottomNav", () => {
     renderUi(<BottomNav label="Main" items={items()} />);
     const nav = screen.getByRole("navigation", { name: "Main" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/discover", "/plans", "/create", "/notifications", "/profile"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "/discover",
+      "/plans",
+      "/create",
+      "/notifications",
+      "/profile",
+    ]);
   });
 
   it('marks the current page with aria-current="page" and only one', () => {
     renderUi(<BottomNav label="Main" items={items("plans")} />);
-    const current = screen.getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
+    const current = screen
+      .getAllByRole("link")
+      .filter((l) => l.getAttribute("aria-current") === "page");
     expect(current).toHaveLength(1);
     expect(current[0]).toHaveTextContent("My plans");
-    expect(current[0]).toHaveClass("aria-[current=page]:font-bold", "aria-[current=page]:before:bg-accent");
+    expect(current[0]).toHaveClass(
+      "aria-[current=page]:font-bold",
+      "aria-[current=page]:before:bg-accent",
+    );
   });
 
   it("no item is current on a route outside the nav", () => {
@@ -50,7 +73,8 @@ describe("BottomNav", () => {
 
   it("every target is at least 44px wide and 64px tall", () => {
     renderUi(<BottomNav label="Main" items={items()} />);
-    for (const link of screen.getAllByRole("link")) expect(link).toHaveClass("min-h-16", "min-w-11");
+    for (const link of screen.getAllByRole("link"))
+      expect(link).toHaveClass("min-h-16", "min-w-11");
   });
 
   it("unread badge shows the count and has screen-reader text", () => {

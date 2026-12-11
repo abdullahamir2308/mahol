@@ -11,7 +11,10 @@ const cities: SelectOption[] = [
   { value: "rawalpindi", label: "Rawalpindi", disabled: true },
 ];
 
-function Controlled({ initial = "", ...rest }: Partial<React.ComponentProps<typeof Select>> & { initial?: string }) {
+function Controlled({
+  initial = "",
+  ...rest
+}: Partial<React.ComponentProps<typeof Select>> & { initial?: string }) {
   const [value, setValue] = useState(initial);
   return <Select label="City" options={cities} value={value} onValueChange={setValue} {...rest} />;
 }

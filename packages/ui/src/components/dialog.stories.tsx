@@ -51,7 +51,11 @@ export const Loading: Story = () => (
 export const Empty: Story = () => (
   <Frame>
     <Opened title="Members">
-      <EmptyState title="Nobody here yet" description="Be the first to join this plan." headingLevel={3} />
+      <EmptyState
+        title="Nobody here yet"
+        description="Be the first to join this plan."
+        headingLevel={3}
+      />
     </Opened>
   </Frame>
 );

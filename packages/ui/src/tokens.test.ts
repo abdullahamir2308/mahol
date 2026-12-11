@@ -75,18 +75,20 @@ describe("WCAG AA contrast of every text/background pair the components use", ()
 });
 
 describe("theme.css", () => {
-  it("is generated from tokens.ts (run `pnpm --filter @mahol/ui build:theme` if this fails)", () => {
+  it("is generated from tokens.ts (run `pnpm --filter @mahol/ui build:theme` if this fails)", async () => {
     const onDisk = readFileSync(fileURLToPath(new URL("../theme.css", import.meta.url)), "utf8");
-    expect(onDisk).toBe(renderThemeCss());
+    expect(onDisk).toBe(await renderThemeCss());
   });
 
-  it("exposes every colour and radius token and resets Tailwind's defaults", () => {
-    const css = renderThemeCss();
+  it("exposes every colour and radius token and resets Tailwind's defaults", async () => {
+    const css = await renderThemeCss();
     for (const [key, value] of Object.entries(color)) {
       const name = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-      expect(css).toContain(`--color-${name}: ${value};`);
+      // Prettier lowercases hex colours in CSS.
+      expect(css).toContain(`--color-${name}: ${value.toLowerCase()};`);
     }
-    for (const [key, value] of Object.entries(radius)) expect(css).toContain(`--radius-${key}: ${value}px;`);
+    for (const [key, value] of Object.entries(radius))
+      expect(css).toContain(`--radius-${key}: ${value}px;`);
     expect(css).toContain("--color-*: initial;");
     expect(css).toContain("--radius-*: initial;");
     expect(css).toContain('[data-theme="dark"]');

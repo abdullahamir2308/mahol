@@ -27,7 +27,14 @@ const icons: Record<ToastTone, ReactNode> = {
  * One toast. Ink fill with cream text (no shadow needed). Errors use role="alert" so they are announced
  * immediately; others use role="status". Tone is conveyed by an icon and the words, never colour alone.
  */
-export function Toast({ title, description, tone = "default", action, onDismiss, className }: ToastProps) {
+export function Toast({
+  title,
+  description,
+  tone = "default",
+  action,
+  onDismiss,
+  className,
+}: ToastProps) {
   const t = useTranslations("ui");
   return (
     <div
