@@ -1,0 +1,34 @@
+/* GENERATED from packages/ui/tokens.ts by scripts/build-theme.ts. Do not edit by hand.
+   Regenerate with: pnpm --filter @mahol/ui build:theme */
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #fbf6ee;
+  --color-sand: #efe9df;
+  --color-line: #ddd3c4;
+  --color-surface: #ffffff;
+  --color-ink: #17141f;
+  --color-muted: #5a5566;
+  --color-accent: #f04a22;
+  --color-accent-text: #c2381b;
+  --color-accent-tint: #fde6de;
+
+  --radius-*: initial;
+  --radius-input: 10px;
+  --radius-card: 16px;
+  --radius-sheet: 20px;
+  --radius-pill: 999px;
+}
+
+@theme inline {
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-urdu:
+    var(--font-naskh), var(--font-outfit), "Noto Naskh Arabic", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Dark theme is a switch, not a rewrite: only the values confirmed in design.md exist so far. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #17141f;
+  --color-ink: #fbf6ee;
+}
