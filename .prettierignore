@@ -11,6 +11,7 @@ test-results/
 .terraform/
 *.generated.*
 database.types.ts
+next-env.d.ts
 
 # Docs are prose written by hand; markdown is not reformatted.
 docs/
