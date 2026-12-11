@@ -1,0 +1,80 @@
+# Production root module (workspace mahol-production). Apply AFTER staging: it attaches to the
+# Vercel project the staging root created. Applied by hand by Abdullah from HCP Terraform, never
+# from a coding session and never by an automatic workflow (docs/runbooks/deploy.md).
+
+module "supabase" {
+  source = "../../modules/supabase_project"
+
+  organization_id          = var.supabase_organization_id
+  name                     = "mahol-prod"
+  region                   = "ap-south-1"
+  instance_size            = var.supabase_instance_size
+  database_password        = var.supabase_database_password
+  site_url                 = var.base_url
+  additional_redirect_urls = var.additional_redirect_urls
+  disable_signup           = var.disable_signup
+  twilio_verify            = var.twilio_verify
+  # No test OTP numbers in production.
+}
+
+module "vercel" {
+  source = "../../modules/vercel_project"
+
+  environment    = "production"
+  create_project = false
+  project_id     = var.vercel_project_id
+  domain         = var.domain
+
+  env_vars = {
+    NEXT_PUBLIC_SUPABASE_URL             = module.supabase.api_url
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = var.supabase_publishable_key
+    NEXT_PUBLIC_SUPABASE_ANON_KEY        = var.supabase_anon_key
+    NEXT_PUBLIC_SITE_URL                 = var.base_url
+    APP_ENV                              = "production"
+  }
+
+  secret_env_vars = {
+    SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
+    SUPABASE_SECRET_KEY       = var.supabase_secret_key
+  }
+}
+
+module "monitoring" {
+  source = "../../modules/monitoring"
+
+  environment             = "production"
+  base_url                = var.base_url
+  check_frequency_seconds = 60
+  alert_by_call           = true # P1: site down calls Abdullah (docs/ops.md §9.3)
+}
+
+module "github" {
+  source = "../../modules/github"
+
+  repository  = var.github_repository
+  environment = "production"
+
+  environment_variables = merge(
+    {
+      SUPABASE_PROJECT_REF                 = module.supabase.project_ref
+      NEXT_PUBLIC_SUPABASE_URL             = module.supabase.api_url
+      NEXT_PUBLIC_SUPABASE_ANON_KEY        = var.supabase_anon_key
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = var.supabase_publishable_key
+      VERCEL_PROJECT_ID                    = var.vercel_project_id
+      PRODUCTION_URL                       = var.base_url
+    },
+    var.vercel_team == null ? {} : { VERCEL_ORG_ID = var.vercel_team },
+    var.domain == null ? {} : { PRODUCTION_DOMAIN = var.domain },
+  )
+
+  environment_secrets = {
+    SUPABASE_DB_PASSWORD      = var.supabase_database_password
+    SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
+    SUPABASE_SECRET_KEY       = var.supabase_secret_key
+  }
+
+  manage_environment_protection = var.manage_github_environment_protection
+  reviewer_user_ids             = var.github_reviewer_user_ids
+  # Branch protection is owned by the staging root (one repository, one rule set).
+  manage_branch_protection = false
+}

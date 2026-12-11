@@ -1,0 +1,28 @@
+# Not formatted by Prettier: lockfiles, generated output, hand-written docs, other languages.
+pnpm-lock.yaml
+node_modules/
+.next/
+.turbo/
+dist/
+coverage/
+playwright-report/
+test-results/
+.claude/
+.terraform/
+*.generated.*
+database.types.ts
+
+# Docs are prose written by hand; markdown is not reformatted.
+docs/
+brand/
+*.md
+
+# SQL, Terraform and Supabase config have their own formatters.
+supabase/
+infra/
+*.sql
+*.tf
+*.tfvars
+
+# Owned by the Orchestrator, hand-formatted.
+.mcp.json

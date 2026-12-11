@@ -1,0 +1,17 @@
+{
+  "name": "@mahol/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@mahol/config": "workspace:*",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}
