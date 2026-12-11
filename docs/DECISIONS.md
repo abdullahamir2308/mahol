@@ -13,3 +13,9 @@ Context: npm `latest` is TypeScript 7 (native port), and ESLint/Next tooling sup
 
 ## 2026-12-11 — Supabase CLI via npm devDependency
 Context: The `supabase` CLI isn't installed globally on the dev machine. Decision: Use the `supabase` npm package as a workspace devDependency (`pnpm supabase …`), the same version in CI and locally. Consequences: The CLAUDE.md commands run as `pnpm supabase …`. Owner: Orchestrator. Revisit: —
+
+## 2026-12-11 — Stay on free GitHub for now
+Context: Branch protection and environment required reviewers on a private repo need GitHub Pro. Decision (Abdullah): stay on free GitHub for now. Consequences: "no direct pushes to main" is enforced by process and `.claude/settings.json` deny rules, not by GitHub. `release.yml` uses a software gate instead (manual dispatch, tag confirmation input, actor allowlist) and keeps `environment: production` so a real approval applies once Pro is enabled. The Terraform branch-protection resources sit behind a flag, default off. Owner: Abdullah. Revisit: before the first public production launch.
+
+## 2026-12-11 — Supabase staging on the Free plan, in the existing org
+Context: Abdullah's Supabase org ("abdullahamir2308's Org") already has one unrelated project (`linkedos`); the Free plan allows two active projects. Decision: create `mahol-staging` (ref `hhptefoldwnxcgdwmewy`, ap-south-1) on Free. The Supabase MCP in `.mcp.json` is scoped to this staging ref. Consequences: a production project needs Pro or a freed slot, so it is a Needs-from-Abdullah item. Owner: Orchestrator. Revisit: before the production deploy.
