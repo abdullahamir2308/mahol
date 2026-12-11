@@ -1,9 +1,12 @@
 import { isUuid, type MaholClient, type PlanAudience } from './client';
 import { toMaholDbError } from './errors';
 
-/** Fields every public plan row has (also the full shape of a restricted row). */
-interface PublicPlanBase {
+/** Family plan (or any plan the signed-in viewer may see): public fields, never the meeting point. */
+export interface PublicPlanFull {
   id: string;
+  audience: PlanAudience;
+  restricted: false;
+  title: string;
   category_id: string;
   category_slug: string;
   category_name_en: string;
@@ -13,13 +16,6 @@ interface PublicPlanBase {
   city_name_en: string;
   city_name_ur: string;
   starts_at: string;
-  audience: PlanAudience;
-}
-
-/** Family plan (or any plan the signed-in viewer may see): public fields, never the meeting point. */
-export interface PublicPlanFull extends PublicPlanBase {
-  restricted: false;
-  title: string;
   area_name: string | null;
   ends_at: string | null;
   cost_per_person_pkr: number;
@@ -31,19 +27,31 @@ export interface PublicPlanFull extends PublicPlanBase {
 }
 
 /**
- * Logged-out view of a men_only/women_only plan: only category, city, time and audience.
- * Render a "sign in to see this plan" card; never fill in missing fields.
+ * A men_only/women_only plan seen by a viewer whose gender is unknown (logged out, or signed in
+ * without finishing onboarding). Only id + audience are known; render "A plan for women/men.
+ * Sign in to see it." Every other field is null on the wire; treat it as absent.
  */
-export interface PublicPlanRestricted extends PublicPlanBase {
+export interface PublicPlanRestricted {
+  id: string;
+  audience: Extract<PlanAudience, 'men_only' | 'women_only'>;
   restricted: true;
-  title: null;
-  area_name: null;
-  ends_at: null;
-  cost_per_person_pkr: null;
-  capacity: null;
-  spots_left: null;
-  host_first_name: null;
-  host_last_initial: null;
+  title?: null;
+  category_id?: null;
+  category_slug?: null;
+  category_name_en?: null;
+  category_name_ur?: null;
+  city_id?: null;
+  city_slug?: null;
+  city_name_en?: null;
+  city_name_ur?: null;
+  starts_at?: null;
+  area_name?: null;
+  ends_at?: null;
+  cost_per_person_pkr?: null;
+  capacity?: null;
+  spots_left?: null;
+  host_first_name?: null;
+  host_last_initial?: null;
 }
 
 export type PublicPlan = PublicPlanFull | PublicPlanRestricted;
@@ -59,7 +67,8 @@ function asPublicPlans(rows: unknown): PublicPlan[] {
 
 /**
  * Public plan for /p/[id] and /api/og; works logged out. Returns null for missing, draft,
- * cancelled or completed plans, and (signed in) for plans whose audience the viewer may not see.
+ * cancelled or completed plans, and for signed-in users whose gender doesn't match the audience.
+ * Gendered plans with an unknown viewer gender come back as PublicPlanRestricted.
  */
 export async function getPublicPlan(client: MaholClient, planId: string): Promise<PublicPlan | null> {
   if (!isUuid(planId)) return null;

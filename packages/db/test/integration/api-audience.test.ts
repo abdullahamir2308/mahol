@@ -122,9 +122,10 @@ describe('audience rules through the Data API', () => {
 describe('logged-out public plan access through the Data API', () => {
   const anon = () => createClient<Database>(apiUrl, anonKey, { auth: { persistSession: false } });
 
-  it('anon: women_only plan comes back in the restricted shape only', async () => {
+  it('anon: women_only plan comes back as {id, audience, restricted} only', async () => {
     const plan = await getPublicPlan(anon(), womenOnlyPlanId);
-    expect(plan).toMatchObject({ id: womenOnlyPlanId, restricted: true, audience: 'women_only', title: null, host_first_name: null });
+    const present = Object.fromEntries(Object.entries(plan ?? {}).filter(([, v]) => v !== null));
+    expect(present).toEqual({ id: womenOnlyPlanId, restricted: true, audience: 'women_only' });
   });
 
   it('signed-in male: women_only plan is not returned at all', async () => {

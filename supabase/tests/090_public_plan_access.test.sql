@@ -1,6 +1,6 @@
 -- Logged-out plan access (get_public_plan, list_public_plan_previews) and the Women's circles rule.
 begin;
-select plan(47);
+select plan(51);
 
 insert into public.cities (slug, name_en, name_ur, is_live) values ('test-town', 'Test Town', 'ٹیسٹ ٹاؤن', true);
 select set_config('tests.rawalpindi_id', (select id::text from public.cities where slug = 'rawalpindi'), true);
@@ -61,18 +61,17 @@ select is((select title from public.get_public_plan(tests.plan_id('Family hidden
   'anon: the plan itself is still shown');
 
 select results_eq(
-  $$ select restricted, title, area_name, ends_at, cost_per_person_pkr, capacity, spots_left, host_first_name, host_last_initial,
-            category_slug, city_slug, audience::text, starts_at is not null
-     from public.get_public_plan(tests.plan_id('Women secret')) $$,
-  $$ values (true, null::text, null::text, null::timestamptz, null::int, null::int, null::int, null::text, null::text,
-             'sports', 'test-town', 'women_only', true) $$,
-  'anon: women_only plan -> restricted shape only (id, category, city, starts_at, audience)');
-select is((select id from public.get_public_plan(tests.plan_id('Women secret'))), tests.plan_id('Women secret'),
-  'anon: restricted shape keeps the id');
-select results_eq(
-  $$ select restricted, title, host_first_name from public.get_public_plan(tests.plan_id('Men secret')) $$,
-  $$ values (true, null::text, null::text) $$,
-  'anon: men_only plan -> restricted shape');
+  $$ select id, restricted, audience::text from public.get_public_plan(tests.plan_id('Women secret')) $$,
+  $$ select tests.plan_id('Women secret'), true, 'women_only' $$,
+  'anon: women_only plan -> {id, audience, restricted}');
+select is(
+  (select jsonb_strip_nulls(to_jsonb(r)) from public.get_public_plan(tests.plan_id('Women secret')) r),
+  jsonb_build_object('id', tests.plan_id('Women secret'), 'restricted', true, 'audience', 'women_only'),
+  'anon: women_only restricted row has NO other field (no city, category, time, title, area, host)');
+select is(
+  (select jsonb_strip_nulls(to_jsonb(r)) from public.get_public_plan(tests.plan_id('Men secret')) r),
+  jsonb_build_object('id', tests.plan_id('Men secret'), 'restricted', true, 'audience', 'men_only'),
+  'anon: men_only plan -> {id, audience, restricted} only');
 
 select is_empty($$ select * from public.get_public_plan(tests.plan_id('Family draft')) $$, 'anon: draft hidden');
 select is_empty($$ select * from public.get_public_plan(tests.plan_id('Family cancelled')) $$, 'anon: cancelled hidden');
@@ -129,18 +128,33 @@ select is((select host_first_name from public.get_public_plan(tests.plan_id('Fam
   'female: hide_from_men host name visible to women');
 
 select tests.authenticate_as('nogender');
-select is_empty($$ select * from public.get_public_plan(tests.plan_id('Women secret')) $$,
-  'unknown gender: women_only plan returns nothing');
+select is(
+  (select jsonb_strip_nulls(to_jsonb(r)) from public.get_public_plan(tests.plan_id('Women secret')) r),
+  jsonb_build_object('id', tests.plan_id('Women secret'), 'restricted', true, 'audience', 'women_only'),
+  'unknown gender (signed in): women_only plan -> same restricted shape as anon');
+select is(
+  (select jsonb_strip_nulls(to_jsonb(r)) from public.get_public_plan(tests.plan_id('Men secret')) r),
+  jsonb_build_object('id', tests.plan_id('Men secret'), 'restricted', true, 'audience', 'men_only'),
+  'unknown gender (signed in): men_only plan -> restricted shape');
 select is((select title from public.get_public_plan(tests.plan_id('Family open'))), 'Family open',
-  'unknown gender: family plan visible');
+  'unknown gender: family plan visible in full');
+select is((select restricted from public.get_public_plan(tests.plan_id('Family open'))), false,
+  'unknown gender: family plan is not restricted');
 
 select tests.authenticate_as('host_f');
 select is_empty($$ select * from public.get_public_plan(tests.plan_id('Family draft')) $$,
   'signed-in: drafts are never public (hosts use plan detail)');
+select is((select restricted from public.get_public_plan(tests.plan_id('Women secret'))), false,
+  'host: own women_only plan is never restricted');
 
 select tests.authenticate_as('admin');
 select is((select title from public.get_public_plan(tests.plan_id('Women secret'))), 'Women secret',
   'admin: sees any published plan');
+select tests.clear_authentication();
+update public.profiles set gender = null where id = tests.user_id('admin');
+select tests.authenticate_as('admin');
+select is((select restricted from public.get_public_plan(tests.plan_id('Men secret'))), false,
+  'admin without a gender is still not restricted');
 
 -- ======================================== Women's circles => women_only ========================
 select tests.authenticate_as('female');

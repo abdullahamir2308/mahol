@@ -30,11 +30,21 @@ const full = {
   host_first_name: 'Ahmed',
   host_last_initial: 'K',
 };
+// What the database returns for a gendered plan and an unknown viewer gender: id + audience only.
 const restricted = {
-  ...base,
+  id: PLAN,
   restricted: true,
   audience: 'women_only',
   title: null,
+  category_id: null,
+  category_slug: null,
+  category_name_en: null,
+  category_name_ur: null,
+  city_id: null,
+  city_slug: null,
+  city_name_en: null,
+  city_name_ur: null,
+  starts_at: null,
   area_name: null,
   ends_at: null,
   cost_per_person_pkr: null,
@@ -57,7 +67,16 @@ describe('getPublicPlan', () => {
     const { client } = createFakeClient({ 'rpc:get_public_plan': [{ data: [restricted], error: null }] });
     const plan = await getPublicPlan(client, PLAN);
     expect(plan).toEqual(restricted);
-    expect(plan?.restricted && plan.title).toBeNull();
+    if (!plan?.restricted) throw new Error('expected a restricted plan');
+    // Narrowed: only id + audience carry information.
+    expect(plan.audience).toBe('women_only');
+    expect([plan.title, plan.city_id, plan.category_id, plan.starts_at, plan.host_first_name]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it('returns null when nothing is visible, and for non-uuid ids without a call', async () => {

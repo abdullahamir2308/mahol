@@ -55,9 +55,11 @@ Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), 
 - `get_public_plan(p_plan_id)` → helper `getPublicPlan(client, id)` (S5 `/p/[id]`, `/api/og`).
   Published/full plans only (draft, cancelled, completed → `null`). Anon + `family`: public fields
   (title, category, city, area, times, cost, capacity, `spots_left`, host first name + last
-  initial; host name `null` if the host has `hide_from_men`). Anon + `men_only`/`women_only`:
-  `restricted: true` with only id, category, city, `starts_at`, audience (everything else `null`;
-  render a "sign in" card). Signed-in: normal audience rules, a forbidden audience → `null`.
+  initial; host name `null` if the host has `hide_from_men`). `men_only`/`women_only` with an
+  unknown viewer gender (logged out, or signed in without finishing onboarding): only
+  `{ id, audience, restricted: true }`, every other field `null` (no city, category, time, title,
+  area or host); render "A plan for women/men. Sign in to see it." Signed in with a gender: normal
+  audience rules, a non-matching audience → `null`. Hosts and admins are never restricted.
 - `list_public_plan_previews(p_city_id, p_limit = 3)` → `listPublicPlanPreviews(client, cityId, limit?)`
   (S1 landing). Upcoming `published` `family` plans in a live city, soonest first, limit 1..10.
 - The `PublicPlan` type is a union narrowed on `restricted`. Generated RPC types mark every column
