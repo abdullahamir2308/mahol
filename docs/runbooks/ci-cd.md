@@ -21,7 +21,7 @@ Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm 
 | `static` | Prettier check, ESLint (root and packages), `tsc --noEmit`, actionlint | any error or warning |
 | `gitleaks` | secret scan of the full history (`.gitleaks.toml`) | a secret is found |
 | `unit` | `pnpm test` (Vitest, all packages) | a test fails |
-| `db` | migration lint, `supabase start`, `db reset`, `supabase test db` | any fail. Skips with a notice while `supabase/config.toml` does not exist |
+| `db` | migration lint, then (via the root `db:*` scripts that delegate to `@mahol/db`) `db:start`, `db:reset`, `db:test` (pgTAP), `test:integration` (50-way `join_plan` concurrency, audience checks through the Data API), and a check that `gen:types` output is committed | any fail. Skips with a notice unless both `supabase/config.toml` and `packages/db` exist |
 | `build` | `pnpm build`, then the service-role guard on `apps/web/.next/static`, uploads the build | build error or a service-role reference in a client bundle |
 | `e2e` | Playwright smoke (Pixel 5 profile) against `next start` on the artifact from `build`: `/` and `/api/health` including the commit SHA | a spec fails |
 | `ci-passed` | aggregate of the above | any job failed, was cancelled or skipped. Branch protection requires only this name |
@@ -37,7 +37,7 @@ pnpm test
 pnpm build && pnpm ci:check-bundle
 pnpm --filter @mahol/e2e exec playwright install chromium   # once
 pnpm e2e                                                    # builds, starts next, runs the smoke specs
-pnpm db:start && pnpm db:reset && pnpm db:test              # needs Docker and packages/db (W1.2)
+pnpm db:start && pnpm db:reset && pnpm db:test && pnpm test:integration   # Docker + packages/db; db:types regenerates types
 pnpm ci:lint-migrations
 ```
 

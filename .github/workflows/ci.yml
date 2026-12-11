@@ -60,19 +60,19 @@ jobs:
       # TODO(core): fail when coverage of packages/core is below 85% once that package exists.
 
   db:
-    name: db (supabase start, pgTAP)
+    name: db (supabase start, pgTAP, integration)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Detect Supabase project
+      - name: Detect Supabase project and @mahol/db
         id: detect
         run: |
-          if [ -f supabase/config.toml ]; then
+          if [ -f supabase/config.toml ] && [ -f packages/db/package.json ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=db job skipped::supabase/config.toml does not exist yet (W1.2 adds it)."
+            echo "::notice title=db job skipped::needs supabase/config.toml and packages/db (W1.2); not both present yet."
           fi
       - uses: ./.github/actions/setup
         if: steps.detect.outputs.present == 'true'
@@ -81,18 +81,27 @@ jobs:
       - name: Migration lint (expand/contract, docs/ops.md §10.3)
         if: steps.detect.outputs.present == 'true'
         run: pnpm ci:lint-migrations
+      # The root db:* scripts delegate to the scripts in packages/db (see packages/db/README.md).
       - name: supabase start
         if: steps.detect.outputs.present == 'true'
-        run: .github/scripts/supabase.sh start
+        run: pnpm db:start
       - name: supabase db reset (all migrations + seed)
         if: steps.detect.outputs.present == 'true'
-        run: .github/scripts/supabase.sh db reset
+        run: pnpm db:reset
       - name: supabase test db (pgTAP)
         if: steps.detect.outputs.present == 'true'
-        run: .github/scripts/supabase.sh test db
+        run: pnpm db:test
+      - name: Integration tests (50-way join_plan concurrency, audience checks via the Data API)
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm test:integration
+      - name: Generated types are current
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          pnpm db:types
+          git diff --exit-code -- packages/db/src/database.types.ts
       - name: supabase stop
         if: always() && steps.detect.outputs.present == 'true'
-        run: .github/scripts/supabase.sh stop --no-backup
+        run: pnpm db:stop
 
   build:
     name: build (Next.js)
