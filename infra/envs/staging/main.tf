@@ -1,0 +1,81 @@
+# Staging root module (workspace mahol-staging). Apply order: staging first. It also owns the
+# resources the two environments share: the Vercel project and the repository's branch protection.
+# Production reads the Vercel project id from this root's output (see infra/README.md).
+
+module "supabase" {
+  source = "../../modules/supabase_project"
+
+  organization_id          = var.supabase_organization_id
+  name                     = "mahol-staging"
+  region                   = "ap-south-1"
+  instance_size            = var.supabase_instance_size
+  database_password        = var.supabase_database_password
+  site_url                 = var.base_url
+  additional_redirect_urls = concat(["http://localhost:3000/**"], var.additional_redirect_urls)
+  twilio_verify            = var.twilio_verify
+  test_otp                 = var.test_otp
+}
+
+module "vercel" {
+  source = "../../modules/vercel_project"
+
+  environment    = "staging"
+  create_project = true
+  git_repository = "${var.github_owner}/${var.github_repository}"
+  domain         = var.domain
+
+  env_vars = {
+    NEXT_PUBLIC_SUPABASE_URL             = module.supabase.api_url
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = var.supabase_publishable_key
+    NEXT_PUBLIC_SUPABASE_ANON_KEY        = var.supabase_anon_key
+    NEXT_PUBLIC_SITE_URL                 = var.base_url
+    APP_ENV                              = "staging"
+  }
+
+  secret_env_vars = {
+    SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
+    SUPABASE_SECRET_KEY       = var.supabase_secret_key
+  }
+}
+
+module "monitoring" {
+  source = "../../modules/monitoring"
+
+  environment             = "staging"
+  base_url                = var.base_url
+  check_frequency_seconds = 180
+  alert_by_call           = false
+}
+
+module "github" {
+  source = "../../modules/github"
+
+  repository  = var.github_repository
+  environment = "staging"
+
+  # The GitHub environment `staging` already exists with these values set by hand: import them
+  # before the first apply (infra/README.md). Bootstrap tokens (SUPABASE_ACCESS_TOKEN, VERCEL_TOKEN)
+  # are deliberately not managed here: set them with `gh secret set --env staging`.
+  environment_variables = merge(
+    {
+      SUPABASE_PROJECT_REF                 = module.supabase.project_ref
+      NEXT_PUBLIC_SUPABASE_URL             = module.supabase.api_url
+      NEXT_PUBLIC_SUPABASE_ANON_KEY        = var.supabase_anon_key
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = var.supabase_publishable_key
+      VERCEL_PROJECT_ID                    = module.vercel.project_id
+      STAGING_URL                          = var.base_url
+    },
+    var.vercel_team == null ? {} : { VERCEL_ORG_ID = var.vercel_team },
+    var.domain == null ? {} : { STAGING_DOMAIN = var.domain },
+  )
+
+  environment_secrets = {
+    SUPABASE_DB_PASSWORD      = var.supabase_database_password
+    SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
+    SUPABASE_SECRET_KEY       = var.supabase_secret_key
+  }
+
+  manage_environment_protection = var.manage_github_environment_protection
+  reviewer_user_ids             = var.github_reviewer_user_ids
+  manage_branch_protection      = var.manage_github_branch_protection
+}

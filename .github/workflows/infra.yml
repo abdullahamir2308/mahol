@@ -1,0 +1,112 @@
+name: Infra
+
+# docs/ops.md §7.2 and §7.5.
+#   validate: always, on PRs that touch infra/. fmt -check, init without a backend, validate, and a
+#             plan with DUMMY variables (ci.example.tfvars). It proves the code is valid and the plan
+#             graph resolves; it never talks to a real account.
+#   plan:     real plan against HCP Terraform. Needs a TF_API_TOKEN secret and the repo variable
+#             TF_CLOUD_ENABLED=true. Skipped (with a notice) until those exist.
+# There is NO automatic apply. Applying staging or production is done by Abdullah from HCP Terraform
+# (docs/runbooks/deploy.md), never from a session or from this workflow.
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/infra.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/infra.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  validate:
+    name: validate (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging, production]
+    defaults:
+      run:
+        working-directory: infra/envs/${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: terraform fmt -check
+        run: terraform fmt -check -recursive -diff ../..
+      - name: terraform init (no backend)
+        run: terraform init -backend=false
+      - name: terraform validate
+        run: terraform validate
+      # Every provider accepts dummy credentials at plan time except two quirks, handled in
+      # ci.example.tfvars: Vercel checks the token's format, and the GitHub provider looks the owner up
+      # on api.github.com (anonymous locally; the job's own token here avoids anonymous rate limits).
+      - name: terraform plan with dummy variables
+        env:
+          RUNNER_TOKEN: ${{ github.token }}
+        run: >-
+          terraform plan -lock=false -refresh=false -input=false -no-color
+          -var-file=ci.example.tfvars -var="github_token=$RUNNER_TOKEN"
+
+  plan:
+    name: plan (${{ matrix.env }}, HCP Terraform)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # comment the plan on the PR
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging]
+    env:
+      TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
+    steps:
+      - name: Is HCP Terraform configured?
+        id: enabled
+        run: |
+          if [ "${{ vars.TF_CLOUD_ENABLED }}" = true ] && [ -n "$TF_API_TOKEN" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Real plan skipped::set the TF_API_TOKEN secret and the TF_CLOUD_ENABLED variable after HCP Terraform is set up (infra/README.md)."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.enabled.outputs.run == 'true'
+      - uses: hashicorp/setup-terraform@v4
+        if: steps.enabled.outputs.run == 'true'
+        with:
+          terraform_version: 1.17.3
+          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+          terraform_wrapper: false
+      - name: terraform plan (staging only; production is planned by hand)
+        if: steps.enabled.outputs.run == 'true'
+        working-directory: infra/envs/${{ matrix.env }}
+        run: |
+          terraform init
+          terraform plan -lock=false -no-color | tee plan.txt
+      - name: Comment the plan on the PR
+        if: steps.enabled.outputs.run == 'true' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### terraform plan (${{ matrix.env }})"
+            echo '```'
+            tail -c 60000 infra/envs/${{ matrix.env }}/plan.txt
+            echo '```'
+          } > comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file comment.md

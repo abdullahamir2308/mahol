@@ -1,0 +1,60 @@
+# Runbook: rollback
+
+Covers docs/ops.md §10.4. Principle: the app layer rolls back in minutes; the database moves forward. Every migration is backward compatible (§10.3), so rolling the app back never needs a database rollback.
+
+## Pick the layer
+
+| Layer | How | Time | Section |
+|---|---|---|---|
+| Feature misbehaving | turn the PostHog flag off | under 1 min | [Feature](#feature-flag) |
+| Web (Vercel) | `release.yml` rollback, or `vercel rollback`, or dashboard promote | under 2 min | [Web](#web-vercel) |
+| Edge Functions | `release.yml` rollback to the previous tag | under 5 min | [Edge Functions](#edge-functions) |
+| Database | fix-forward migration; restore only for data corruption | 30 to 120 min | [Database](#database) |
+| Mobile JS (P3) | republish previous EAS Update to the production channel | under 10 min | later |
+| Mobile binary (P3) | halt the staged rollout in Play Console, ship a hotfix | hours | later |
+
+First move in any incident: if a flag controls the broken feature, turn it off, then decide whether more is needed.
+
+## Feature flag
+
+PostHog, Feature flags, find the flag (`public_signup`, `category_<slug>`, `chat`, ...), set rollout to 0%. Flags are evaluated server-side for anything access-related (§10.5). Record it in the incident note.
+
+## Web (Vercel)
+
+Automatic: `release.yml` rolls web back by itself when the 15 minute watch fails after promotion, and opens a P1 issue.
+
+Manual, preferred (keeps an audit trail): run
+
+```bash
+gh workflow run release.yml --ref main -f mode=rollback -f tag=<previous tag, for example v0.1.0> -f confirm=<same tag>
+```
+
+It redeploys that tag's Edge Functions and returns production web to the deployment built for the tag (`--meta release=<tag>`). Gate rules are the same as a release (owner, main, confirm).
+
+Manual, fastest (when Actions is unavailable): Vercel dashboard, Project, Deployments, open the last good Production deployment, Promote to Production. Or from a shell logged in to the right team: `vercel rollback` (previous production deployment) or `vercel rollback <deployment-url>`.
+
+Verify: `curl -s https://<DOMAIN>/api/health` returns `status: ok` and the `commit` of the version you expect; Better Stack monitor is green.
+
+## Edge Functions
+
+Redeploy the previous tag's functions: `release.yml` with `mode=rollback` (above) does this. By hand: check out the previous tag and run `.github/scripts/supabase.sh functions deploy --project-ref <ref>` with the production credentials.
+
+## Database
+
+There are no down migrations. Choose by situation:
+
+1. **Bad migration, no data damage.** Write a new forward migration that repairs it (expand/contract), ship through the normal PR and release. If the previous app version still works on the new schema (it must), roll the app back first to stop the bleeding.
+2. **Bad data change (a buggy job, a bad backfill).** Stop the writer (flag off, disable the pg_cron job: `select cron.unschedule('<job>')`), assess, write a corrective migration or script reviewed by Abdullah.
+3. **Corruption or loss.** Follow `restore.md` (restore from backup into a new project and repoint, or PITR once enabled).
+
+Never run ad hoc DDL on production from a session. Migrations reach production only through `release.yml` (CLAUDE.md non-negotiables).
+
+## Staging
+
+`deploy-staging.yml` reverts staging web automatically when its own smoke tests fail and opens an issue. For the staging database, fix forward or reset it: staging holds synthetic data only, so a reset plus seed is acceptable.
+
+## After any rollback
+
+1. Say what happened in `docs/STATE.md` (Orchestrator) and open the incident note (`incident.md`).
+2. Do not re-release the same tag. Fix, then cut a new patch tag.
+3. If a migration shipped in the failed release, check that the next release does not assume it is absent.

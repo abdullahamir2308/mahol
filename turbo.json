@@ -1,11 +1,28 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.base.json", ".prettierrc"],
+  "globalPassThroughEnv": [
+    "CI",
+    "GIT_COMMIT_SHA",
+    "VERCEL_GIT_COMMIT_SHA",
+    "SENTRY_AUTH_TOKEN",
+    "SENTRY_ORG",
+    "SENTRY_PROJECT"
+  ],
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": [".next/**", "!.next/cache/**", "dist/**"] },
+    "build": {
+      "dependsOn": ["^build"],
+      "env": ["NEXT_PUBLIC_*"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
     "dev": { "cache": false, "persistent": true },
     "lint": { "dependsOn": ["^build"] },
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["^build"] },
-    "e2e": { "dependsOn": ["build"], "cache": false }
+    "@mahol/e2e#e2e": {
+      "dependsOn": ["@mahol/web#build"],
+      "cache": false,
+      "env": ["E2E_*", "PLAYWRIGHT_*"]
+    }
   }
 }

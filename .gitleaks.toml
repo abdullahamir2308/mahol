@@ -1,0 +1,12 @@
+# gitleaks config (docs/ops.md §7.2). Starts from the upstream rules.
+title = "Mahol gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Obviously fake values used by tests and Terraform CI plans"
+paths = [
+  '''infra/envs/[a-z]+/ci\.example\.tfvars''',
+  '''packages/config/ci/.*\.test\.mjs''',
+]

@@ -2,17 +2,32 @@
   "name": "mahol",
   "private": true,
   "packageManager": "pnpm@11.4.0",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "lint:root": "eslint . --max-warnings 0",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "e2e": "turbo run e2e"
+    "e2e": "turbo run e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:start": "pnpm --filter @mahol/db exec supabase start --workdir ../..",
+    "db:stop": "pnpm --filter @mahol/db exec supabase stop --workdir ../..",
+    "db:reset": "pnpm --filter @mahol/db exec supabase db reset --workdir ../..",
+    "db:test": "pnpm --filter @mahol/db exec supabase test db --workdir ../..",
+    "db:types": "pnpm --filter @mahol/db run gen:types",
+    "ci:check-bundle": "node packages/config/ci/check-client-bundle.mjs apps/web/.next/static",
+    "ci:lint-migrations": "node packages/config/ci/lint-migrations.mjs supabase/migrations"
   },
   "devDependencies": {
+    "eslint": "9.39.5",
+    "prettier": "3.10.2",
     "turbo": "2.11.14",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }

@@ -1,0 +1,108 @@
+# Runbook: CI/CD pipeline reference
+
+Implements docs/ops.md §7. How the workflows fit together, how to test a workflow change, and what to configure. Deploy steps: `deploy.md`.
+
+## Workflows
+
+| File | Trigger | Purpose |
+|---|---|---|
+| `.github/workflows/ci.yml` | every PR, push to `main` | static, gitleaks, unit, db, build, e2e smoke, aggregate `CI passed` |
+| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, Vercel staging deploy, smoke, revert and issue on failure |
+| `.github/workflows/release.yml` | manual only (`workflow_dispatch`) | production release and rollback behind the software gate |
+| `.github/workflows/infra.yml` | PRs and pushes touching `infra/`; manual | `terraform fmt -check`, `validate`, plan (dummy variables); real plan when HCP is configured |
+| `.github/dependabot.yml` | weekly | npm, GitHub Actions, Terraform updates, grouped |
+
+Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm install --frozen-lockfile`, Turborepo cache), `.github/scripts/supabase.sh` (one way to run the Supabase CLI), `.github/scripts/release-gate.sh` (release gate), `packages/config/ci/*.mjs` (bundle and migration guards).
+
+### ci.yml jobs
+
+| Job | What | Fails when |
+|---|---|---|
+| `static` | Prettier check, ESLint (root and packages), `tsc --noEmit`, actionlint | any error or warning |
+| `gitleaks` | secret scan of the full history (`.gitleaks.toml`) | a secret is found |
+| `unit` | `pnpm test` (Vitest, all packages) | a test fails |
+| `db` | migration lint, `supabase start`, `db reset`, `supabase test db` | any fail. Skips with a notice while `supabase/config.toml` does not exist |
+| `build` | `pnpm build`, then the service-role guard on `apps/web/.next/static`, uploads the build | build error or a service-role reference in a client bundle |
+| `e2e` | Playwright smoke (Pixel 5 profile) against `next start` on the artifact from `build`: `/` and `/api/health` including the commit SHA | a spec fails |
+| `ci-passed` | aggregate of the above | any job failed, was cancelled or skipped. Branch protection requires only this name |
+
+Not yet built (tracked in the code as `TODO`): coverage gate for `packages/core` at 85 percent, route bundle budgets (§8.6), local Supabase inside e2e, dependency review and CodeQL (need GitHub Advanced Security on a private repo).
+
+## Local commands (match CI)
+
+```bash
+pnpm install --frozen-lockfile
+pnpm format:check && pnpm lint:root && pnpm lint && pnpm typecheck
+pnpm test
+pnpm build && pnpm ci:check-bundle
+pnpm --filter @mahol/e2e exec playwright install chromium   # once
+pnpm e2e                                                    # builds, starts next, runs the smoke specs
+pnpm db:start && pnpm db:reset && pnpm db:test              # needs Docker and packages/db (W1.2)
+pnpm ci:lint-migrations
+```
+
+`pnpm e2e` accepts `E2E_BASE_URL=<url>` to test a deployed site (no local server) and `E2E_EXPECT_COMMIT=<sha>` to assert the commit that `/api/health` reports.
+
+## Testing a workflow change
+
+Every workflow change is tested before merge:
+
+1. **Lint it** with actionlint (also runs in CI as part of `static`):
+
+   ```bash
+   docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+   ```
+
+   On Windows Git Bash prefix `MSYS_NO_PATHCONV=1`.
+2. **Run the logic that is not YAML.** Gate and guard logic lives in scripts with unit tests: `packages/config/ci/*.test.mjs` runs `release-gate.sh`, `check-client-bundle.mjs` and `lint-migrations.mjs` (`pnpm test`).
+3. **Run it for real on the PR.** `ci.yml` and `infra.yml` run on the pull request that changes them, so the PR's own checks are the dry run. For `deploy-staging.yml` use Run workflow on the branch (staging steps skip themselves when credentials are missing). `release.yml` can only be exercised by its gate: dispatching it with a wrong `confirm` must fail in job `gate`.
+4. **Optional, local:** [`act`](https://github.com/nektos/act) can run `ci.yml` jobs in Docker (`act -j unit`). It is not required and cannot run the `db`, Docker-in-Docker or Vercel steps faithfully.
+
+Terraform: `cd infra/envs/<env> && terraform init -backend=false && terraform validate && terraform plan -var-file=ci.example.tfvars` (`infra/README.md`).
+
+## Configuration reference
+
+GitHub Environments `staging` and `production` (Settings, Environments). Variables are `vars.*`, secrets are `secrets.*`.
+
+| Name | Kind | staging | production | Used by |
+|---|---|---|---|---|
+| `SUPABASE_PROJECT_REF` | var | yes | yes | migrations, functions |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | yes | reference copies for builds and tests |
+| `SUPABASE_ACCESS_TOKEN` | secret | **not set yet** | yes | `supabase link`, `db push`, backups API |
+| `SUPABASE_DB_PASSWORD` | secret | yes | yes | `db push` |
+| `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | yes | server-side tests (never client) |
+| `VERCEL_TOKEN` | secret | not set yet | yes | deploys |
+| `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | after Terraform | yes | deploys |
+| `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | optional | optional | smoke tests through Vercel Deployment Protection |
+| `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |
+
+Set values with the `gh` CLI prompt, never by pasting into chat or a file: `gh secret set SUPABASE_ACCESS_TOKEN --env staging` (it asks for the value), `gh variable set STAGING_URL --env staging`.
+
+Behaviour when something is missing: staging steps skip with a notice; production fails; the real Terraform plan skips with a notice.
+
+## Pins and why
+
+| Pin | Reason |
+|---|---|
+| pnpm 11.4 (`packageManager`), Node 24 (`.nvmrc`) | repo decision |
+| TypeScript 5.9 | `docs/DECISIONS.md`: typescript-eslint and Next support TS 7 not confirmed |
+| ESLint 9 (not 10) | `eslint-config-next` 16 pulls `eslint-plugin-react`, `jsx-a11y` and `import`, which do not support ESLint 10 yet. Dependabot ignores the major bump. Revisit when those plugins list ESLint 10 |
+| Playwright 1.65 | pnpm 11 holds back versions newer than a day (`minimumReleaseAge`); bump freely once old enough |
+| Actions pinned to major tags | checkout v7, setup-node v7, pnpm/action-setup v6, cache v6, upload-artifact v7, download-artifact v8, setup-terraform v4. Dependabot keeps them current |
+| actionlint 1.7.12, gitleaks 8.30.1 (Docker images) | no third-party Action to trust, same tool locally and in CI |
+| Terraform 1.17.3; providers `~>` minor, locked in `.terraform.lock.hcl` | reproducible plans |
+
+## Adding a package to the pipeline
+
+Give it `lint`, `typecheck` and `test` scripts and Turborepo picks it up (a package without a script is skipped):
+
+```json
+"scripts": { "lint": "eslint . --max-warnings 0", "typecheck": "tsc --noEmit", "test": "vitest run" },
+"devDependencies": { "@mahol/config": "workspace:*" }
+```
+
+- `eslint.config.mjs`: `export { default } from "@mahol/config/eslint/base";` (React packages: `.../eslint/next`).
+- `tsconfig.json`: `{ "extends": "../../tsconfig.base.json" }` (or `@mahol/config/tsconfig/library.json`).
+- `vitest.config.mts`: `defineConfig(vitestPreset({ environment: "node" }))` from `@mahol/config/vitest`. The preset sets `passWithNoTests`.
+- Generated files named `*.generated.*` or `database.types.ts` are ignored by ESLint and Prettier.

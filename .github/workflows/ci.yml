@@ -1,0 +1,167 @@
+name: CI
+
+# docs/ops.md §7.2. Runs on every PR and on every push to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  static:
+    name: static (format, lint, types, workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Prettier
+        run: pnpm format:check
+      - name: ESLint
+        run: pnpm lint:root && pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint workflow files (actionlint)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+  secrets:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scan the full history, not just the tip
+      - name: Scan for committed secrets
+        run: >-
+          docker run --rm -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --verbose
+
+  unit:
+    name: unit (Vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm test
+      # TODO(core): fail when coverage of packages/core is below 85% once that package exists.
+
+  db:
+    name: db (supabase start, pgTAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Detect Supabase project
+        id: detect
+        run: |
+          if [ -f supabase/config.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=db job skipped::supabase/config.toml does not exist yet (W1.2 adds it)."
+          fi
+      - uses: ./.github/actions/setup
+        if: steps.detect.outputs.present == 'true'
+        with:
+          turbo-cache: "false"
+      - name: Migration lint (expand/contract, docs/ops.md §10.3)
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm ci:lint-migrations
+      - name: supabase start
+        if: steps.detect.outputs.present == 'true'
+        run: .github/scripts/supabase.sh start
+      - name: supabase db reset (all migrations + seed)
+        if: steps.detect.outputs.present == 'true'
+        run: .github/scripts/supabase.sh db reset
+      - name: supabase test db (pgTAP)
+        if: steps.detect.outputs.present == 'true'
+        run: .github/scripts/supabase.sh test db
+      - name: supabase stop
+        if: always() && steps.detect.outputs.present == 'true'
+        run: .github/scripts/supabase.sh stop --no-backup
+
+  build:
+    name: build (Next.js)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+      - name: No service-role key in client bundles
+        run: pnpm ci:check-bundle
+      # TODO(W1.3): fail when a route is over its bundle budget (docs/ops.md §8.6).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: |
+            apps/web/.next
+            !apps/web/.next/cache
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  e2e:
+    name: e2e (Playwright smoke, mobile)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-build
+          path: apps/web/.next
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium
+        run: pnpm --filter @mahol/e2e exec playwright install --with-deps chromium
+      # Runs `next start` on the artifact from the build job, so the tested build is the shipped build.
+      - name: Smoke tests
+        run: pnpm --filter @mahol/e2e run e2e
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+          E2E_EXPECT_COMMIT: ${{ github.sha }}
+      # TODO(W1.2 merged): start local Supabase here and run the full suite on main and nightly.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [static, secrets, unit, db, build, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      # One stable name for branch protection to require, however the jobs above evolve.
+      - name: Fail unless every job succeeded
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "results: $RESULTS"
+          if echo "$RESULTS" | grep -qE '"(failure|cancelled|skipped)"'; then exit 1; fi

@@ -1,0 +1,97 @@
+# Runbook: deploy
+
+Covers docs/ops.md §7.3 (staging), §7.4 (production), §10.6 (checklist). Rollback: `rollback.md`. Pipeline reference: `ci-cd.md`.
+
+## How code reaches each environment
+
+| Step | Trigger | Who/what | Result |
+|---|---|---|---|
+| PR | push a branch, open PR to `main` | author | `ci.yml` runs; Vercel preview (staging DB) |
+| Merge | squash-merge when CI is green | author/Abdullah | `main` moves |
+| Staging | `ci.yml` succeeds on the merge commit | `deploy-staging.yml` (automatic) | migrations to staging, Vercel `staging` deploy, smoke tests |
+| Production | Abdullah runs `release.yml` | manual | tag, migrations, staged deploy, smoke, promote, 15 min watch, GitHub Release |
+
+Nothing deploys to production from a Claude session or from any other workflow. Previews and staging are the only automatic targets.
+
+## Deploy to staging (automatic)
+
+`deploy-staging.yml` runs after CI is green on a push to `main`. Steps that need a credential that is not configured are skipped with a notice in the run summary, so a half-configured staging never fails the run:
+
+| Step | Needs (GitHub Environment `staging`) | Skipped when |
+|---|---|---|
+| Migrations (`supabase db push`) | var `SUPABASE_PROJECT_REF`, secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and `supabase/config.toml` in the repo | any is missing |
+| Edge Functions | the above plus `supabase/functions/*` | no functions |
+| Web (Vercel) + smoke tests | secret `VERCEL_TOKEN`, vars `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | any is missing |
+
+Run it by hand: Actions, Deploy staging, Run workflow (branch `main`). On failure the workflow reverts staging web to the previous deployment (when it can) and opens an issue.
+
+## Release to production (manual)
+
+Only the owner can run `release.yml`. It is `workflow_dispatch` only.
+
+1. Check `docs/STATE.md`, that staging is green on the commit you want to ship, and that the on-call person (Abdullah) is available for 30 minutes (§10.6).
+2. Pick the version, for example `v0.1.0` (semver, a leading `v`).
+3. Run it:
+
+   ```bash
+   gh workflow run release.yml --ref main -f mode=release -f tag=v0.1.0 -f confirm=v0.1.0
+   ```
+
+   or Actions, Release, Run workflow from `main`: `mode` release, `tag` and `confirm` both `v0.1.0`.
+4. Job `gate` fails fast unless: the actor is `abdullahamir2308`, the run is from `main`, the tag looks like `v1.2.3`, and `confirm` equals `tag`. This is the software approval used while GitHub Pro is off (see below).
+5. Job `verify` checks that the commit is on `main`, that `ci.yml` and `deploy-staging.yml` succeeded for it, lists pending migrations, and enforces the contract rule (a `-- contract:` migration needs the previous release live 24 hours, §10.3). Read its summary.
+6. Job `deploy` (environment `production`) creates the tag, records the latest backup, applies migrations, deploys Edge Functions, builds web with production variables, deploys it without domains, runs the smoke tests against that URL, promotes it, then watches `/api/health` for 15 minutes. If the watch fails after promotion it rolls web back and opens a P1 issue. The database is fix-forward.
+7. On success it publishes the GitHub Release with generated notes. Note the previous tag as the rollback target.
+
+Production needs every credential; unlike staging it fails instead of skipping. Environment `production` holds: vars `SUPABASE_PROJECT_REF`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`, `PRODUCTION_URL`, `PRODUCTION_DOMAIN`; secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, optionally `VERCEL_AUTOMATION_BYPASS_SECRET`.
+
+NEXT_PUBLIC values are inlined at build time and differ per environment, so production is built with production variables from the same commit. It does not promote the staging build (this deviates from the wording of §7.4 step 5 and is intentional).
+
+## GitHub free plan: what is not enforced, and the manual steps for later
+
+On a private repository the free plan cannot do branch protection or required reviewers (the API answers 403). Until GitHub Pro is enabled:
+
+- `main` is protected only by discipline: never push to it, always PR, merge only when `CI passed` is green. CODEOWNERS routes review requests to Abdullah but does not block merges.
+- `release.yml` uses the software gate above. `environment: production` is still on the jobs, so enabling reviewers later adds a real approval without editing the workflow.
+- The Terraform resources exist but are off: `manage_github_branch_protection` and `manage_github_environment_protection` (default `false`).
+
+When Abdullah enables GitHub Pro, do either of the following.
+
+**Option A, Terraform:** in the HCP workspaces set `manage_github_branch_protection = true` (staging root only), `manage_github_environment_protection = true` and `github_reviewer_user_ids = [<numeric id of abdullahamir2308>]` (find it with `gh api users/abdullahamir2308 --jq .id`), then review and apply by hand (`infra/README.md`).
+
+**Option B, by hand in the GitHub UI:**
+
+1. Settings, Branches, Add branch ruleset (or classic rule) for `main`:
+   - Require a pull request before merging; required approvals 0 while Abdullah is the only maintainer (the author cannot approve their own PR), and tick Require review from Code Owners once a second reviewer exists.
+   - Require status checks to pass: add `CI passed`; require branches to be up to date.
+   - Require linear history; block force pushes; block deletions.
+2. Settings, Environments, `production`: Required reviewers add Abdullah; Deployment branches limit to `main`.
+3. Settings, Environments, `staging`: leave open, deployment branches `main`.
+4. Settings, Code security: enable Dependabot alerts (free) and, if GHAS is bought, dependency review and CodeQL (docs/ops.md §7.2 `security` row).
+
+Afterwards, keep the software gate: it is cheap and stops accidental runs.
+
+## Infrastructure changes
+
+Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dummy variables on every PR that touches `infra/`. Applying is done by Abdullah from HCP Terraform or his own shell, staging first, then production. No workflow and no session applies infrastructure.
+
+## Checklist (copy into the release PR or issue)
+
+- [ ] CI green on the tag commit; staging deploy and smoke green
+- [ ] migrations reviewed by Abdullah; none are destructive without `-- contract:` and 24h soak
+- [ ] feature flags set for anything user-visible
+- [ ] Abdullah on call for 30 minutes after release
+- [ ] rollback target noted (previous tag)
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `gate` fails with "only abdullahamir2308" | wrong account ran it | run it as the owner |
+| `gate` fails with "run from main" | picked a feature branch in the UI | choose `main` |
+| `verify` says no successful `deploy-staging.yml` for the SHA | staging deploy skipped (credentials missing) or failed | fix staging credentials, run Deploy staging on that commit |
+| `deploy` says missing production configuration | environment vars or secrets not set | set them (`infra/MANUAL.md`), rerun |
+| Staging deploy shows notices "skipped" | secrets not set yet | expected until `SUPABASE_ACCESS_TOKEN` and Vercel secrets are added |
+| `supabase db push` asks for a password | `SUPABASE_DB_PASSWORD` missing or wrong | re-set the environment secret |
+
+Unverified until the Vercel project exists (first staging run will confirm): `vercel deploy --target=staging` for a custom environment, the `--skip-domain` plus `promote` flow, `vercel rollback`, and filtering deployments by `meta-release`. Fix the workflow if the CLI behaves differently.
