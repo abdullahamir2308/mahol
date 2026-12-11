@@ -19,3 +19,15 @@ Context: Branch protection and environment required reviewers on a private repo 
 
 ## 2026-12-11 — Supabase staging on the Free plan, in the existing org
 Context: Abdullah's Supabase org ("abdullahamir2308's Org") already has one unrelated project (`linkedos`); the Free plan allows two active projects. Decision: create `mahol-staging` (ref `hhptefoldwnxcgdwmewy`, ap-south-1) on Free. The Supabase MCP in `.mcp.json` is scoped to this staging ref. Consequences: a production project needs Pro or a freed slot, so it is a Needs-from-Abdullah item. Owner: Orchestrator. Revisit: before the production deploy.
+
+## 2026-12-11 — What logged-out visitors can see of plans
+Context: S1 (landing preview) and S5 (`/p/[id]`, OG image) must work logged out, but audience rules (§3.5) must not leak gendered plans. Decision: base tables stay closed to anon. Two SECURITY DEFINER functions are added. `list_public_plan_previews` returns upcoming published `family` plans only. `get_public_plan` returns public fields for `family` plans. For `men_only`/`women_only` it returns only `{id, audience, restricted: true}` to anon and to signed-in users with no gender set, and nothing to signed-in users of the other gender. The meeting point is never public. The db agent proposed this stricter shape over the Orchestrator's first draft, which exposed city and time. Consequences: a shared women-only link shows "A plan for women. Sign in to see it." and its OG image is generic. Owner: Orchestrator (default; Abdullah may overrule). Revisit: Phase 2 privacy review.
+
+## 2026-12-11 — The Women's circles category is always women_only
+Context: the Day-1 category list includes Women's circles, and another audience would contradict it. Decision: a DB check/trigger forces `audience = women_only` for that category. Owner: Orchestrator (default). Revisit: if Abdullah wants mixed or family women's events.
+
+## 2026-12-11 — Tooling pins from W1.1
+Context: these came up while building the platform foundation (PR #4). Decision: ESLint is pinned to 9 because the plugins under `eslint-config-next` don't support 10. Playwright is pinned to 1.65.2 because pnpm 11's minimum-release-age guard blocks 1.66.0. Production builds from the release tag with production env vars instead of promoting the staging build (deviating from §7.4 step 5), because `NEXT_PUBLIC_*` values are inlined at build time. Owner: Orchestrator. Revisit: on Dependabot bumps.
+
+## 2026-12-11 — Supabase config is `config.jsonc`
+Context: the Supabase CLI 3.x writes `supabase/config.jsonc`, and CI was looking for `config.toml`, so the db job silently skipped. Decision: CI and deploy-staging accept either file. Owner: Orchestrator. Revisit: —
