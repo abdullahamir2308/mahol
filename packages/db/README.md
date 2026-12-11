@@ -1,0 +1,77 @@
+# @mahol/db
+
+Generated Supabase types and typed query helpers for Mahol. The schema lives in
+`supabase/migrations` (forward-only, expand/contract; see `docs/ops.md` §10.3).
+
+## Commands (run from `packages/db`, or `pnpm --filter @mahol/db <script>` from the root)
+
+| Script | What it does |
+|---|---|
+| `db:start` / `db:stop` | Start/stop the local Supabase stack (Docker). Applies migrations + `supabase/seed.sql`. |
+| `db:reset` | Recreate the local DB from migrations + seed. |
+| `db:test` | pgTAP suite in `supabase/tests` (`supabase test db`). |
+| `test` | Unit tests for the helpers (no DB needed). |
+| `test:integration` | Needs the local stack: 50-connection `join_plan` concurrency test + audience checks through the real Data API with test OTP sign-in. |
+| `gen:types` | Regenerate `src/database.types.ts` from the local DB. Commit the result. |
+| `typecheck` | `tsc --noEmit`. |
+| `lint` | Migration lint: destructive SQL needs a `-- contract:` header (until the shared ESLint config lands). |
+
+The Supabase CLI is the `supabase` devDependency here (no global install needed).
+
+### CI (wired by W1.1)
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @mahol/db db:start          # or: npx supabase@3.6.0 start (repo root)
+pnpm --filter @mahol/db db:test           # pgTAP
+pnpm --filter @mahol/db test:integration  # real concurrency + API audience checks
+pnpm --filter @mahol/db gen:types && git diff --exit-code packages/db/src/database.types.ts  # types are current
+```
+
+`test:integration` reads `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` if set, otherwise
+`supabase status`. It opens 51 Postgres connections (local default `max_connections` is 100).
+
+Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), `…04` (female host),
+`…05` (male host); code `123456`. No SMS is sent; other numbers fail locally.
+
+## Data contracts for the web app
+
+**Read paths (RLS-enforced; never use the service-role key in client code):**
+
+- `plans`: visible to the host, admins, and other signed-in users only if `status <> 'draft'` and
+  the audience matches their gender (`men_only` to male, `women_only` to female, `family` to all;
+  unknown gender sees family only). Anonymous users see nothing.
+  `spots_taken`, `waitlist_count` and the `published`/`full` status are maintained by the database.
+  `capacity` = spots for joiners (host excluded); `requested` and `approved` hold a spot.
+- `plan_private` (exact meeting point, maps link): host, approved members, admins only.
+- `plan_members`: your own row; the host sees all rows; approved members see the approved roster.
+- `public_profiles` (view): the only way to read other people's profiles. Applies `hide_from_men`
+  (row hidden from non-female viewers), `photo_visibility` (`avatar_path` null when not allowed),
+  hides banned users. No `gender`, `birth_year` or privacy flags. `profiles` is owner/admin only.
+
+**Writes:** `plans` and `plan_private` by the host (insert/update; delete drafts only). Membership
+changes only through RPCs; `plan_members` has no write grants.
+
+**RPCs** (wrappers in `src/rpc.ts`, errors mapped to `MaholDbError.code`):
+
+| RPC | Who | Result |
+|---|---|---|
+| `join_plan(p_plan_id)` | signed-in, active, gender + 18+ set | membership row: `approved` (open), `requested` (approval) or `waitlisted`. Idempotent. |
+| `decide_request(p_member_id, p_approve)` | host or admin | `approved` / `declined`; decline promotes the waitlist |
+| `cancel_membership(p_plan_id, p_reason?)` | the member | `cancelled`; frees a spot and promotes the waitlist |
+| `promote_waitlist(p_plan_id)` | host or admin | number promoted (use after raising capacity; not automatic) |
+
+Error codes (`src/errors.ts`): `not_authenticated`, `invalid_input`, `account_inactive`,
+`profile_incomplete`, `plan_not_found`, `member_not_found`, `membership_not_found`, `forbidden`,
+`already_host`, `plan_not_joinable`, `plan_started`, `join_not_allowed`, `invalid_state`,
+`member_not_eligible`, `host_cannot_leave`. A plan the caller may not see always yields
+`plan_not_found` (never "forbidden"), so hidden plans are indistinguishable from missing ones.
+
+Guard errors on direct writes: `protected_column`, `gender_locked` (gender can't be changed once
+set, except by an admin), `under_18`, `invalid_status`, `invalid_status_transition`,
+`starts_in_past`, `audience_locked` (after publishing), `capacity_below_taken`.
+
+**Helpers:** `discoverPlans(client, { cityId, categoryId?, from?, to?, cursor?, limit? })` returns
+`{ items, nextCursor }` ordered by `(starts_at, id)`; `getPlanDetail(client, planId, { viewerId })`
+returns `null` if hidden/missing, else plan, host, members (+ public profiles), `meetingPoint`
+(null unless allowed) and the viewer's membership.
