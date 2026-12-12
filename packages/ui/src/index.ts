@@ -3,6 +3,7 @@ export * from "../tokens";
 
 // Brand
 export { Mark, type MarkProps } from "./brand/mark";
+export { DotMotif, type DotMotifProps, type DotMotifStep } from "./brand/dot-motif";
 export { MARK, MARK_POSITIONS } from "./brand/geometry";
 
 // Components (P1, design.md 2.3)

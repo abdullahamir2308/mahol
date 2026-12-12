@@ -243,7 +243,25 @@
     "ctaHint": "Already have an account? The same button signs you in.",
     "previewsTitle": "Happening soon",
     "previewsEmpty": "New plans are added every week. Join to see them first.",
-    "safety": "Every plan is women-only, men-only or family. Only first names and initials are shown."
+    "safety": "Every plan is women-only, men-only or family. Only first names and initials are shown.",
+    "how": {
+      "title": "How it works",
+      "stepNumber": "Step {number}",
+      "find": {
+        "title": "Find a plan",
+        "body": "Browse small plans near you: a game, a trip, a meetup. Each one shows its open spots."
+      },
+      "request": {
+        "title": "Request a spot",
+        "body": "Ask to join with one tap. Some plans let you in straight away; others the host approves."
+      },
+      "show": {
+        "title": "Show up",
+        "body": "Get the meeting point once you're in, then meet people who like the same things."
+      }
+    },
+    "safetyTitle": "Women-only, men-only or family. First names only.",
+    "finalTitle": "There's a spot for you"
   },
   "locale": {
     "en": "English",

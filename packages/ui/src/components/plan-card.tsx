@@ -11,6 +11,9 @@ import { DateTile } from "./facts";
 import { Skeleton, SkeletonGroup } from "./skeleton";
 import { SpotsMeter } from "./spots-meter";
 
+/** Feature cards draw the dots meter up to this capacity (design.md 2.7.4: the meter must not push the price off the row). */
+const CARD_MAX_DOTS = 6;
+
 export type PlanStatus = "open" | "full" | "cancelled" | "past";
 
 export interface PlanCardStatusPill {
@@ -306,7 +309,14 @@ export function PlanCard({
           </div>
         ) : null}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3">
-          <SpotsMeter filled={shownFilled} total={capacity} labelMode="left" tone="accent" />
+          {/* Dots up to six places; bigger plans show the count only, so the price stays on the row. */}
+          <SpotsMeter
+            filled={shownFilled}
+            total={capacity}
+            labelMode="left"
+            tone="accent"
+            hideDots={capacity > CARD_MAX_DOTS}
+          />
           <span className="ms-auto text-meta font-semibold text-ink num">{cost}</span>
         </div>
         {actions ? <div className="relative z-10 flex flex-wrap gap-2 pt-1">{actions}</div> : null}
