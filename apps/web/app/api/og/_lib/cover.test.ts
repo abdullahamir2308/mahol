@@ -1,7 +1,7 @@
 import type { PublicPlan } from "@mahol/db";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
-import { loadOgCover, ogCoverSource } from "./cover";
+import { OG_MAX_INPUT_PIXELS, loadOgCover, ogCoverSource } from "./cover";
 
 const base = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -71,6 +71,61 @@ describe("loadOgCover", () => {
     );
     const jpeg = Buffer.from(url!.replace("data:image/jpeg;base64,", ""), "base64");
     expect(await sharp(jpeg).metadata()).toMatchObject({ format: "jpeg", width: 660, height: 630 });
+  });
+
+  it("re-encodes JPEG uploads (the iPhone fallback) too", async () => {
+    const jpg = await sharp({
+      create: { width: 800, height: 600, channels: 3, background: "#2233aa" },
+    })
+      .jpeg()
+      .toBuffer();
+    const url = await loadOgCover(
+      { kind: "upload", url: "http://s/x-800.jpg", color: null },
+      "http://o",
+      async () => new Response(new Uint8Array(jpg)),
+    );
+    const out = Buffer.from(url!.replace("data:image/jpeg;base64,", ""), "base64");
+    expect(await sharp(out).metadata()).toMatchObject({ width: 660, height: 630 });
+  });
+
+  it("refuses an upload with more pixels than a real variant (decompression bomb)", async () => {
+    const big = await sharp({
+      create: { width: 1700, height: 1200, channels: 3, background: "#ffffff" },
+    })
+      .webp({ quality: 1 })
+      .toBuffer();
+    expect(1700 * 1200).toBeGreaterThan(OG_MAX_INPUT_PIXELS);
+    expect(
+      await loadOgCover(
+        { kind: "upload", url: "http://s/x-800.webp", color: null },
+        "http://o",
+        async () => new Response(new Uint8Array(big)),
+      ),
+    ).toBeNull();
+  });
+
+  it("refuses uploads that aren't WebP or JPEG, and skips the fetch body over 2 MB", async () => {
+    const png = await sharp({
+      create: { width: 80, height: 60, channels: 3, background: "#000000" },
+    })
+      .png()
+      .toBuffer();
+    const upload = { kind: "upload", url: "http://s/x-800.webp", color: null } as const;
+    expect(
+      await loadOgCover(upload, "http://o", async () => new Response(new Uint8Array(png))),
+    ).toBeNull();
+    const arrayBuffer = vi.fn();
+    const huge = {
+      ok: true,
+      headers: new Headers({ "content-length": String(3 * 1024 * 1024) }),
+      body: { cancel: vi.fn(async () => {}) },
+      arrayBuffer,
+    } as unknown as Response;
+    expect(await loadOgCover(upload, "http://o", async () => huge)).toBeNull();
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    expect(
+      await loadOgCover(upload, "http://o", async () => new Response(new Uint8Array([1, 2, 3]))),
+    ).toBeNull();
   });
 
   it("returns null on a failed or thrown fetch", async () => {
