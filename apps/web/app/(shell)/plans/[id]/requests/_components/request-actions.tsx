@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Dialog, useToast } from "@mahol/ui";
+import { Button, Sheet, useToast } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -56,7 +56,7 @@ export function RequestActions({
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 sm:shrink-0">
       <Button
         loading={busy === "approve"}
         disabled={!canApprove || pending}
@@ -74,7 +74,8 @@ export function RequestActions({
       >
         {t("pending.decline")}
       </Button>
-      <Dialog
+      {/* Last-spot confirmation as a sheet (design.md 2.7.6 S7). */}
+      <Sheet
         open={confirming}
         onOpenChange={(open) => {
           if (!pending) setConfirming(open);

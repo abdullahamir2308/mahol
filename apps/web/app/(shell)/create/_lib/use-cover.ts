@@ -54,14 +54,24 @@ export function useCover({
   categorySlug: string | null;
   stored: StoredCover | null;
 }) {
-  const [value, setValue] = useState<CoverPickerValue>(() => initialValue(stored));
+  const [chosen, setValue] = useState<CoverPickerValue>(() => initialValue(stored));
   const [decoded, setDecoded] = useState<DecodedCover | null>(null);
   const [status, setStatus] = useState<CoverUploadStatus>(stored?.path ? "uploaded" : "idle");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<CoverUploadError | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [changed, setDirty] = useState(false);
   const decodedRef = useRef<DecodedCover | null>(null);
-  decodedRef.current = decoded;
+  useEffect(() => {
+    decodedRef.current = decoded;
+  }, [decoded]);
+  // A preset from another category no longer fits once the category changes: back to automatic.
+  const stale =
+    chosen.kind === "preset" && categorySlug !== null && !chosen.id.startsWith(`${categorySlug}/`);
+  const value: CoverPickerValue = useMemo(
+    () => (stale ? { kind: "auto" } : chosen),
+    [stale, chosen],
+  );
+  const dirty = changed || stale;
 
   useEffect(() => () => releaseCover(decodedRef.current), []);
 
@@ -93,14 +103,6 @@ export function useCover({
     const photo = autoLibraryPhoto(planId, categorySlug);
     return photo ? (library.find((item) => item.id === `${photo.slug}/${photo.n}`) ?? null) : null;
   }, [planId, categorySlug, library]);
-
-  // A preset from another category no longer fits once the category changes: back to automatic.
-  useEffect(() => {
-    if (value.kind === "preset" && categorySlug && !value.id.startsWith(`${categorySlug}/`)) {
-      setValue({ kind: "auto" });
-      setDirty(true);
-    }
-  }, [categorySlug, value]);
 
   const change = useCallback((next: CoverPickerValue) => {
     setValue((current) => {
@@ -178,6 +180,7 @@ export function useCover({
         const result = await setPlanCoverAction({ planId: savedPlanId, cover: choice });
         if (result.status !== "ok") throw new Error(result.code);
         if (value.kind === "upload") setStatus("uploaded");
+        setValue(value);
         setDirty(false);
         return true;
       } catch (e) {

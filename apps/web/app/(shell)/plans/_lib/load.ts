@@ -17,7 +17,7 @@ import type { Locale } from "@mahol/i18n";
 
 /** The columns of a plan a "My plans" card needs. */
 const COLUMNS =
-  "id, host_id, category_id, title, starts_at, ends_at, status, audience, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr" as const;
+  "id, host_id, category_id, title, starts_at, ends_at, status, audience, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr, cover_path, cover_preset, cover_color" as const;
 
 export interface MyPlan {
   id: string;
@@ -33,6 +33,9 @@ export interface MyPlan {
   spotsTaken: number;
   waitlistCount: number;
   costPerPersonPkr: number;
+  coverPath: string | null;
+  coverPreset: string | null;
+  coverColor: string | null;
 }
 
 interface PlanRow {
@@ -49,6 +52,9 @@ interface PlanRow {
   spots_taken: number;
   waitlist_count: number;
   cost_per_person_pkr: number;
+  cover_path?: string | null;
+  cover_preset?: string | null;
+  cover_color?: string | null;
 }
 
 export function toMyPlan(row: PlanRow): MyPlan {
@@ -66,6 +72,9 @@ export function toMyPlan(row: PlanRow): MyPlan {
     spotsTaken: row.spots_taken,
     waitlistCount: row.waitlist_count,
     costPerPersonPkr: row.cost_per_person_pkr,
+    coverPath: row.cover_path ?? null,
+    coverPreset: row.cover_preset ?? null,
+    coverColor: row.cover_color ?? null,
   };
 }
 

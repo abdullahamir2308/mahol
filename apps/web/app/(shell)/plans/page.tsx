@@ -39,8 +39,8 @@ export default async function PlansPage({
     loadMyPlans(supabase, user.id, locale, now),
     searchParams,
   ]);
-  const { buckets, pending, hosts, categories } = data;
-  const categoryName = new Map(categories.map((c) => [c.id, c.name] as const));
+  const { buckets, pending, categories } = data;
+  const categoryById = new Map(categories.map((c) => [c.id, c] as const));
 
   // ?tab= wins; otherwise open on whatever has something in it.
   const requested = TABS.find((tab) => tab === (Array.isArray(rawTab) ? rawTab[0] : rawTab));
@@ -60,7 +60,7 @@ export default async function PlansPage({
 
   return (
     <>
-      <h1 className="py-2 text-2xl font-bold">{t("title")}</h1>
+      <h1 className="pt-2 pb-4 text-title lg:pt-0">{t("title")}</h1>
       <NextIntlClientProvider messages={pickMessages(messages, ["ui", "myPlans"])}>
         <ToastProvider>
           <Tabs defaultValue={initial}>
@@ -75,6 +75,7 @@ export default async function PlansPage({
               <TabsContent key={tab} value={tab}>
                 {buckets[tab].length === 0 ? (
                   <EmptyState
+                    className="py-12"
                     title={t(`empty.${tab}.title`)}
                     description={t(`empty.${tab}.description`)}
                     action={
@@ -86,7 +87,7 @@ export default async function PlansPage({
                     }
                   />
                 ) : (
-                  <ul className="flex flex-col gap-6">
+                  <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {buckets[tab].map((entry) => (
                       <MyPlanItem
                         key={entry.plan.id}
@@ -94,8 +95,7 @@ export default async function PlansPage({
                         tab={tab}
                         membership={entry.membership}
                         pending={pending.get(entry.plan.id) ?? 0}
-                        host={hosts.get(entry.plan.hostId)}
-                        categoryName={categoryName.get(entry.plan.categoryId)}
+                        category={categoryById.get(entry.plan.categoryId)}
                         now={now}
                       />
                     ))}

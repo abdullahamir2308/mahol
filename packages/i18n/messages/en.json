@@ -283,7 +283,8 @@
       "status": {
         "requested": "Request sent",
         "approved": "You're going",
-        "waitlisted": "On the waitlist"
+        "waitlisted": "On the waitlist",
+        "hosting": "Hosting"
       }
     },
     "leave": {

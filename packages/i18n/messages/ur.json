@@ -283,7 +283,8 @@
       "status": {
         "requested": "درخواست بھیج دی گئی",
         "approved": "آپ جا رہے ہیں",
-        "waitlisted": "انتظار کی فہرست میں"
+        "waitlisted": "انتظار کی فہرست میں",
+        "hosting": "میزبان"
       }
     },
     "leave": {
