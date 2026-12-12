@@ -2,12 +2,13 @@
 
 Measured on a production build (`next build && next start`) with `apps/web/scripts/measure-bundle.mjs`: every script
 the route's HTML loads, gzip level 6, KiB (1 KiB = 1024 bytes). Brotli (what Vercel serves) is about 6% smaller.
-Budget: 150 KB for the shell and for Discover and the plan page (docs/design.md §2.7.4).
+Budget: the shell's initial JS stays at or under 150 KB (docs/design.md §2.7.4); docs/ops.md §8.6 allows 170 KB for Discover and the plan
+page. The W1.8 target was 150 KB for all three, so Discover and the plan page are still 7-10 KB over that target but inside ops.md.
 
 | Route | Before (gz) | After (gz) | After (brotli) | Limit enforced in CI (ratchet) |
 |---|---|---|---|---|
 | `/` landing (logged out) | 144.3 | 144.3 | 135.9 | 150 |
-| `/sign-in` | 266.8 | 156.1 | 147.3 | 162 |
+| `/sign-in` | 266.8 | 156.8 | 148.0 | 162 |
 | `/p/[id]` plan page | 165.5 | 156.6 | 147.8 | 162 |
 | `/discover` | 168.1 | 159.7 | 150.8 | 166 |
 | `/plans` | 183.0 | 174.5 | 165.2 | 181 |
