@@ -226,6 +226,11 @@ Dashboards: acquisition funnel (landing → OTP → onboarding → first join re
 
 Payments and booking fee on paid trips (JazzCash, Easypaisa, Raast), venue partnerships and booking, Host Pro, sponsored plans, iOS app, Play production release, mixed plans (city-flagged), live location in family share, verified tour operators and deposits, more categories (running/hiking, food and culture, arts and learning, volunteering), recommendations, communities with organisers, WhatsApp Business notifications, n8n ops automations (weekly city reports, host nudges).
 
+Security and scale follow-ups from the Phase 1 review:
+
+- Rate-limit `join_plan` / `cancel_membership` (a scraper can join open plans to read rosters).
+- `private.is_active_user` runs per plan row in the `plans` select policy; revisit for scale.
+
 ## 15. References (product source docs)
 
 - Research, concept and pitch: https://claude.ai/artifact/LSsDMBx2UkdWcdqy28YWqj

@@ -6,7 +6,7 @@
 --  3. name rules on direct profile updates.
 --  4. can_host_plan re-checked on publish and on city/category moves.
 begin;
-select plan(51);
+select plan(57);
 
 insert into public.cities (slug, name_en, name_ur, is_live) values ('review-town', 'Review Town', 'ریویو ٹاؤن', true);
 insert into public.cities (slug, name_en, name_ur, is_live) values ('closed-town', 'Closed Town', 'بند ٹاؤن', false);
@@ -24,6 +24,10 @@ select tests.create_user('viewer_f', 'female');
 select tests.create_user('hidden_f', 'female');
 select tests.create_user('admin', 'female', 'admin');
 select tests.create_user('drafter', 'female');
+select tests.create_user('member_ok', 'male');
+select tests.create_user('member_d', 'male');
+select tests.create_user('co_a', 'male');
+select tests.create_user('co_b', 'male');
 
 select tests.create_plan('Active host plan', 'host_ok', 'family', p_city_slug => 'review-town');
 select tests.create_plan('Banned host plan', 'host_banned', 'family', p_city_slug => 'review-town');
@@ -33,6 +37,11 @@ select tests.add_member('Banned host plan', 'member_m', 'approved');
 select tests.add_member('Banned host plan', 'member_m_two', 'approved');
 select tests.add_member('Suspended host plan', 'member_f', 'approved');
 select tests.add_member('Active host plan', 'hidden_f', 'requested');
+select tests.add_member('Active host plan', 'member_ok', 'approved');
+select tests.add_member('Deleted host plan', 'member_d', 'approved');
+select tests.create_plan('Co plan', 'host_ok', 'family', p_city_slug => 'review-town');
+select tests.add_member('Co plan', 'co_a', 'approved');
+select tests.add_member('Co plan', 'co_b', 'approved');
 
 update public.profiles set status = 'banned' where id = tests.user_id('host_banned');
 update public.profiles set status = 'suspended' where id = tests.user_id('host_susp');
@@ -61,6 +70,8 @@ select is((public.join_plan(tests.plan_id('Active host plan'))).status::text, 'r
   'control: join_plan works for an active host''s plan');
 
 select tests.authenticate_as_anon();
+select is((select count(*)::int from public.get_public_plan(tests.plan_id('Deleted host plan'))), 0,
+  'deleted host: get_public_plan returns nothing to anon');
 select is((select count(*)::int from public.get_public_plan(tests.plan_id('Banned host plan'))), 0,
   'banned host: get_public_plan returns nothing to anon (S5, OG image)');
 select is((select count(*)::int from public.get_public_plan(tests.plan_id('Suspended host plan'))), 0,
@@ -70,8 +81,8 @@ select is((select count(*)::int from public.get_public_plan(tests.plan_id('Activ
 select is(
   (select array_agg(title order by title) from public.list_public_plan_previews(
      (select id from public.cities where slug = 'review-town'), 10)),
-  array['Active host plan'],
-  'inactive hosts: landing previews list only the active host''s plan');
+  array['Active host plan', 'Co plan'],
+  'inactive hosts: landing previews list only the active host''s plans');
 
 select tests.authenticate_as('member_m');
 select is((select count(*)::int from public.plans where id = tests.plan_id('Banned host plan')), 0,
@@ -88,6 +99,9 @@ select is((public.cancel_membership(tests.plan_id('Banned host plan'), null)).st
 select tests.authenticate_as('member_f');
 select is((select count(*)::int from public.plan_private where plan_id = tests.plan_id('Suspended host plan')), 0,
   'suspended host: meeting point hidden from approved members');
+select tests.authenticate_as('member_d');
+select is((select count(*)::int from public.plan_private where plan_id = tests.plan_id('Deleted host plan')), 0,
+  'deleted host: meeting point hidden from approved members');
 
 select tests.authenticate_as('admin');
 select is((select count(*)::int from public.plans where id in (tests.plan_id('Banned host plan'), tests.plan_id('Suspended host plan'))), 2,
@@ -118,6 +132,18 @@ select is((select count(*)::int from public.get_public_profiles(array[tests.user
   'get_public_profiles: the host of a visible plan');
 select is((select count(*)::int from public.get_public_profiles(array[tests.user_id('host_banned')])), 0,
   'get_public_profiles: not a banned host');
+
+-- viewer has a pending request on 'Active host plan' (joined above); member_ok is approved there.
+select is((select count(*)::int from public.get_public_profiles(array[tests.user_id('member_ok')])), 0,
+  'get_public_profiles: a requester does not get the plan''s approved members');
+
+select tests.authenticate_as('co_a');
+select is((select count(*)::int from public.get_public_profiles(array[tests.user_id('co_b')])), 1,
+  'control: approved co-members see each other');
+select is((public.cancel_membership(tests.plan_id('Co plan'), null)).status::text, 'cancelled',
+  'co_a leaves the plan');
+select is((select count(*)::int from public.get_public_profiles(array[tests.user_id('co_b')])), 0,
+  'get_public_profiles: a member who cancelled loses the co-member relationship');
 
 select tests.authenticate_as('member_m_two');
 select is((select count(*)::int from public.get_public_profiles(array[tests.user_id('member_m')])), 0,

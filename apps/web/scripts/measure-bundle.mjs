@@ -7,6 +7,8 @@
  *
  * Usage (after `pnpm build` and `pnpm start`):
  *   node scripts/measure-bundle.mjs [--url http://localhost:3000] [--route /discover,/plans] [--budget 150]
+ * Signed-in routes (Discover, My plans, Create) need a session: pass `--cookie "<Cookie header>"` or set MEASURE_COOKIE.
+ * Measure a production server only (`next start`); `next dev` ships devtools and unminified React (>1 MB).
  * Exits 1 when the gzipped total of any route is above the budget (KB below means KiB = 1024 bytes, a
  * slightly conservative reading of the "150 KB gzipped" budget). Level-6 gzip, like most servers; Vercel
  * serves brotli, which is about 6% smaller (both are printed).
@@ -20,14 +22,23 @@ for (let i = 2; i < process.argv.length; i += 2) {
 const base = args.get("url") ?? "http://localhost:3000";
 const routes = (args.get("route") ?? "/discover").split(",");
 const budgetKb = Number(args.get("budget") ?? 150);
+const cookie = args.get("cookie") ?? process.env.MEASURE_COOKIE ?? "";
 const KB = 1024;
 
 const htmlRes = async (route) => {
   const res = await fetch(new URL(route, base), {
-    headers: { "accept-encoding": "identity", "user-agent": "mahol-bundle-check" },
+    headers: {
+      "accept-encoding": "identity",
+      "user-agent": "mahol-bundle-check",
+      ...(cookie ? { cookie } : {}),
+    },
     redirect: "follow",
   });
   if (!res.ok) throw new Error(`${route} responded ${res.status}`);
+  if (new URL(res.url).pathname !== route.split("?")[0])
+    throw new Error(
+      `${route} redirected to ${new URL(res.url).pathname} (no session, or the wrong one?)`,
+    );
   return res.text();
 };
 
@@ -82,4 +93,4 @@ for (const route of routes) {
     failed = true;
   }
 }
-process.exit(failed ? 1 : 0);
+process.exitCode = failed ? 1 : 0; // not process.exit(): on Windows it can crash Node while fetch handles close

@@ -18,6 +18,12 @@ Generated Supabase types and typed query helpers for Mahol. The schema lives in
 
 The Supabase CLI is the `supabase` devDependency here (no global install needed).
 
+**Writing migrations (lock safety, docs/ops.md §10.3):** put full-table scrubs (`UPDATE` over a
+whole table) and `ADD CONSTRAINT … NOT VALID` before any `ALTER POLICY` / `CREATE OR REPLACE` on
+the same table, or in their own migration, and `VALIDATE` in a separate one. Each migration is one
+transaction, so a scan that runs after an `ACCESS EXCLUSIVE` lock is taken holds that lock for the
+whole scan.
+
 ### CI (wired by W1.1)
 
 ```sh

@@ -4,11 +4,24 @@ import { supabaseCoverPatterns } from "./lib/covers/remote-patterns";
 import { withSentry } from "./sentry.build.config";
 
 // Locale comes from a cookie / Accept-Language (no /en or /ur URL prefix), see i18n/request.ts.
-const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
+const withNextIntl = createNextIntlPlugin({
+  requestConfig: "./i18n/request.ts",
+  experimental: {
+    messages: {
+      path: "../../packages/i18n/messages",
+      format: "json",
+      locales: "infer",
+      precompile: true,
+    },
+  },
+});
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Next 16.5 `next dev` writes a managed block into apps/web/AGENTS.md (and, with the upgrade reminders
+  // on, a second one). Agents here read CLAUDE.md and docs/, so both are off (docs: next-config-js/agentRules).
+  agentRules: false,
   // Workspace packages ship TypeScript source.
   transpilePackages: ["@mahol/ui", "@mahol/i18n"],
   images: {
@@ -18,6 +31,7 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 2_678_400,
   },
   experimental: {
+    agentUpgrade: false,
     // Import only the icons/components that are used from these barrels.
     optimizePackageImports: ["lucide-react", "@mahol/ui"],
   },

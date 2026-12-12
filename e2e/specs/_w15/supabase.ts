@@ -70,6 +70,13 @@ export interface Session {
 const CACHE_FILE = join(tmpdir(), "mahol-w15-e2e-sessions.json");
 const memory = new Map<string, Session>();
 
+/**
+ * Cache entries are per Supabase project AND phone. A key of only the phone number reused sessions
+ * minted by another local stack (other worktree, other port) or from before a `db reset`; the app then
+ * saw an unknown session and every spec bounced to /sign-in until the tokens expired (up to an hour).
+ */
+const cacheKey = (phone: string) => `${supabaseConfig().url}#${phone}`;
+
 type Stored = {
   cookies: SetCookie[];
   accessToken: string;
@@ -106,19 +113,20 @@ export async function signIn(user: UserKey): Promise<Session> {
   const phone = USERS[user];
   const soon = Date.now() / 1000 + 300;
 
-  const cached = memory.get(phone);
+  const key = cacheKey(phone);
+  const cached = memory.get(key);
   if (cached && cached.expiresAt > soon) return cached;
 
-  const stored = readStored()[phone];
+  const stored = readStored()[key];
   if (stored && stored.expiresAt > soon) {
     const session = await clientFor(stored, phone);
-    memory.set(phone, session);
+    memory.set(key, session);
     return session;
   }
 
-  const { url, key } = supabaseConfig();
+  const { url, key: publishableKey } = supabaseConfig();
   const captured: SetCookie[] = [];
-  const ssr = createServerClient(url, key, {
+  const ssr = createServerClient(url, publishableKey, {
     cookies: {
       getAll: () => [],
       setAll: (list) => {
@@ -149,12 +157,12 @@ export async function signIn(user: UserKey): Promise<Session> {
     expiresAt: session.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
   };
   try {
-    writeFileSync(CACHE_FILE, JSON.stringify({ ...readStored(), [phone]: entry }));
+    writeFileSync(CACHE_FILE, JSON.stringify({ ...readStored(), [key]: entry }));
   } catch {
     // A cache that can't be written only costs another sign-in.
   }
   const result = await clientFor(entry, phone);
-  memory.set(phone, result);
+  memory.set(key, result);
   return result;
 }
 
@@ -215,8 +223,11 @@ export async function createCity(admin: Session): Promise<TestCity> {
   return { id: data.id as string, slug, name };
 }
 
+/** What setup helpers need from a user: a client acting as them and their id (a fresh user has no cookies). */
+export type Actor = Pick<Session, "client" | "userId">;
+
 export interface PlanInput {
-  host: Session;
+  host: Actor;
   cityId: string;
   categoryId: string;
   title: string;
@@ -268,14 +279,14 @@ export async function createPlan(input: PlanInput): Promise<string> {
 }
 
 /** `join_plan` as the given user (used to set a plan up: fill it, put someone on the waitlist). */
-export async function joinAs(session: Session, planId: string) {
+export async function joinAs(session: Pick<Session, "client">, planId: string) {
   const { data, error } = await session.client.rpc("join_plan", { p_plan_id: planId });
   if (error) throw error;
   return data as { id: string; status: string };
 }
 
 /** `decide_request` as the host. */
-export async function decideAs(host: Session, memberId: string, approve: boolean) {
+export async function decideAs(host: Pick<Session, "client">, memberId: string, approve: boolean) {
   const { error } = await host.client.rpc("decide_request", {
     p_member_id: memberId,
     p_approve: approve,
