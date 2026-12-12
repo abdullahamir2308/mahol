@@ -150,3 +150,58 @@ test("an uploaded photo goes to the plan's folder in storage and becomes the cov
     new RegExp(`/storage/v1/object/public/plan-covers/${planId}/${key}-800\\.webp$`),
   );
 });
+
+test("WebKit fallback: without a WebP encoder the upload is stored as JPEG and still shown", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  // Safari (and every iPhone browser) returns a PNG from toBlob('image/webp'). Simulate that.
+  await context.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, quality) {
+      return original.call(this, cb, type === "image/webp" ? "image/png" : type, quality);
+    };
+  });
+  await loginInBrowser(context, await signIn("maleHost"), baseURL!);
+  const title = unique("E2E Cover JPEG");
+  titles.push(title);
+
+  await openCreate(page);
+  await stepHeading(page, "what");
+  await fillWhat(page, { category: "Travel & trips", title });
+  await page.getByRole("tab", { name: "Upload" }).click();
+  await page.getByLabel("Choose a photo").setInputFiles(PHOTO);
+  await expect(page.getByRole("img", { name: "Cover preview" })).toBeVisible();
+
+  await toReview(page);
+  await page.getByRole("button", { name: "Publish plan", exact: true }).click();
+  const planId = await planIdFromShareSheet(page);
+
+  const admin = adminClient();
+  const { data: stored } = await admin.from("plans").select("cover_path").eq("id", planId).single();
+  expect(stored?.cover_path).toMatch(new RegExp(`^${planId}/[A-Za-z0-9_-]+\\.jpg$`));
+  const key = stored!.cover_path!.split("/")[1]!.replace(/\.jpg$/, "");
+
+  const { data: objects } = await admin.storage.from("plan-covers").list(planId);
+  expect((objects ?? []).map((o) => [o.name, o.metadata?.mimetype]).sort()).toEqual([
+    [`${key}-1600.jpg`, "image/jpeg"],
+    [`${key}-800.jpg`, "image/jpeg"],
+  ]);
+
+  await page.goto(`/p/${planId}`);
+  await expect(page.locator("main img").first()).toHaveAttribute(
+    "src",
+    new RegExp(`/storage/v1/object/public/plan-covers/${planId}/${key}-800\\.jpg$`),
+  );
+  // The link preview converts the JPEG too: with the photo it is far heavier than the same card
+  // without one (the fallback when the cover can't be read).
+  const og = await page.request.get(`/api/og?plan=${planId}`);
+  expect(og.ok()).toBe(true);
+  await admin
+    .from("plans")
+    .update({ cover_path: `${planId}/missing-key-01.jpg` })
+    .eq("id", planId);
+  const plain = await page.request.get(`/api/og?plan=${planId}&v=missing`);
+  expect((await og.body()).length).toBeGreaterThan((await plain.body()).length * 2);
+});
