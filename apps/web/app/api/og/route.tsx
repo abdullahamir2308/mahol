@@ -8,6 +8,9 @@ import { createTranslator } from "next-intl";
 import { ImageResponse } from "next/og";
 import { OG_SIZE, OgCardView } from "./_components/og-card";
 import { buildOgCard, type OgText } from "./_lib/card";
+import { loadOgCover, ogCoverSource } from "./_lib/cover";
+import { color } from "@mahol/ui/tokens";
+import { categoryTintKey } from "@mahol/ui";
 
 // Reads the request URL and the database, so never prerendered. The CDN cache below does the caching.
 export const dynamic = "force-dynamic";
@@ -79,11 +82,28 @@ export const GET = withRequestContext("/api/og", async (request: Request) => {
     }
   }
 
-  const [{ text, brand }, logo] = await Promise.all([ogText(), loadLogo(url.origin)]);
+  const coverSource = ogCoverSource(plan, process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+  const [{ text, brand }, logo, cover] = await Promise.all([
+    ogText(),
+    loadLogo(url.origin),
+    loadOgCover(coverSource, url.origin),
+  ]);
   const card = buildOgCard(plan, text);
+  const tintKey = plan && !plan.restricted ? categoryTintKey(plan.category_slug) : null;
+  const tint = tintKey ? color.cat[tintKey] : color.sand;
 
-  return new ImageResponse(<OgCardView card={card} logo={logo} brand={brand} />, {
-    ...OG_SIZE,
-    headers: { "Cache-Control": plan && !failed ? CACHE_OK : CACHE_FALLBACK },
-  });
+  return new ImageResponse(
+    <OgCardView
+      card={card}
+      logo={logo}
+      brand={brand}
+      cover={cover}
+      tint={tint}
+      coverColor={coverSource?.color ?? null}
+    />,
+    {
+      ...OG_SIZE,
+      headers: { "Cache-Control": plan && !failed ? CACHE_OK : CACHE_FALLBACK },
+    },
+  );
 });
