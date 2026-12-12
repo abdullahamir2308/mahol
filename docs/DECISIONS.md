@@ -49,6 +49,13 @@ Context: findings from the PR #26 security review of the plan-covers bucket (doc
 - Signed upload URLs stay valid for about 2 hours. A host who is suspended, or whose plan is cancelled, after getting one can still upload to it in that window, but can no longer link it: setting `cover_path` goes through RLS and the `plans_before_update` trigger.
 Consequences: an unlinked object can stay in storage. A pg_cron sweep of unreferenced objects is a follow-up. Owner: Orchestrator (Abdullah may overrule). Revisit: Phase 2 security review, or when reports of cover abuse arrive.
 
+## 2026-12-12 — Photo-led visual direction v2 approved
+Context: Abdullah asked for a more visual UI with a photo for every plan, better than Luma, Airbnb Experiences, Meetup, Playo and Timeleft (docs/design.md §2.7, PR #26). Decision, approved by Abdullah on 12 Dec 2026:
+- Visual direction v2 (§2.7) is the design baseline.
+- The curated cover library (35 activity photos, no identifiable faces, under the Unsplash License; credits in `apps/web/public/covers/CREDITS.md`) is approved as imagery beyond `brand/`. New library photos must follow the same rules and be added to CREDITS.
+- The six category tints (§2.7.4) are approved as brand tokens. The accent stays reserved for spots and actions.
+Consequences: CLAUDE.md's "imagery only from brand/" rule now also covers the curated library. Follow-ups: stepped onboarding, a pg_cron sweep of unreferenced covers, bundle trimming. Owner: Abdullah.
+
 ## 2026-12-12 — Banned hosts' plans disappear; profiles need a plan connection (W1.8)
 Context: Phase 1 security review findings on the database. Decision:
 - When a host is banned, suspended or deleted, their plans disappear for everyone else: Discover, `/p/[id]`, the OG image and the landing previews show nothing ("This plan isn't available"), joining answers `plan_not_found`, and members lose the meeting point and the roster. Members can still leave. Admins still see the plans, and reinstating the host brings them back. Plans are not cancelled automatically.
