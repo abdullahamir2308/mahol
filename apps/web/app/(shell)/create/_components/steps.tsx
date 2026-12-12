@@ -10,12 +10,15 @@ import {
   type PlanErrors,
 } from "@mahol/core";
 import {
+  CategoryIcon,
   Chip,
   ChipGroup,
+  CoverPicker,
   CostSplit,
   DateTimePicker,
   Input,
   Select,
+  type CoverPickerProps,
   type SelectOption,
 } from "@mahol/ui";
 import { Mars, Users, Venus } from "lucide-react";
@@ -38,6 +41,8 @@ export interface StepProps {
   slug: string | null;
   audienceLocked: boolean;
   spotsTaken: number;
+  /** Step 1's cover picker, wired to the form's cover state. */
+  cover: Omit<CoverPickerProps, "categorySlug" | "id">;
 }
 
 /** Digits only: "1 0" and "10," both read as 10; empty is null. */
@@ -55,8 +60,8 @@ function Stack({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-6">{children}</div>;
 }
 
-/** Step 1: what kind of plan, its title, details and skill level. */
-export function StepWhat({ values, errors, set, setCategory, categories }: StepProps) {
+/** Step 1 "Cover & title": what kind of plan, its photo, title, details and skill level. */
+export function StepWhat({ values, errors, set, setCategory, categories, cover, slug }: StepProps) {
   const t = useTranslations("create.what");
   const skill = useTranslations("plan.skill");
   const text = useErrorText();
@@ -68,12 +73,19 @@ export function StepWhat({ values, errors, set, setCategory, categories }: StepP
           label={t("category")}
           selectionMode="single"
           allowDeselect={false}
-          options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          options={categories.map((c) => ({
+            value: c.id,
+            label: c.name,
+            icon: <CategoryIcon slug={c.slug} className="size-4" />,
+          }))}
           value={values.categoryId ? [values.categoryId] : []}
           onValueChange={([id]) => {
             if (id) setCategory(id);
           }}
         />
+      </FieldGroup>
+      <FieldGroup id="plan-cover" legend={t("cover")}>
+        <CoverPicker {...cover} categorySlug={slug} />
       </FieldGroup>
       <Input
         id="plan-title"

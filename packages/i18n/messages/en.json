@@ -43,7 +43,7 @@
       "next": "Next"
     },
     "steps": {
-      "what": "What",
+      "what": "Cover and title",
       "when": "When and where",
       "spots": "Spots and cost",
       "audience": "Who can join",
@@ -55,7 +55,8 @@
       "titleHint": "A short name people will recognise, like Sunday cricket in F-9.",
       "description": "Details",
       "descriptionHint": "What will you do, and what should people bring? Only people who sign in can read this.",
-      "skill": "Skill level"
+      "skill": "Skill level",
+      "cover": "Cover photo"
     },
     "when": {
       "city": "City",
@@ -172,6 +173,16 @@
       "save_failed": "We couldn't save your plan. Please try again.",
       "network": "No connection. Check your internet and try again.",
       "not_authenticated": "Please sign in again to continue."
+    },
+    "cover": {
+      "failedSaved": "Your plan is saved, but the photo didn't upload.",
+      "retry": "Try the photo again",
+      "skip": "Continue without it"
+    },
+    "preview": {
+      "label": "Live preview",
+      "og": "How the link looks on WhatsApp",
+      "untitled": "Your plan title"
     }
   },
   "discover": {

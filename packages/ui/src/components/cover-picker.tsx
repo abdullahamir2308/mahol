@@ -191,9 +191,9 @@ export function CoverPicker({
         className="aspect-[4/3] w-full"
       />
       {badge ? (
-        <span className="absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-pill bg-canvas px-2 py-0.5 text-caption text-ink">
+        <span className="absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-tile bg-canvas px-2 py-0.5 text-center text-caption leading-tight text-ink">
           <Sparkles aria-hidden="true" className="size-3.5" />
-          <span className="truncate">{badge}</span>
+          <span className="line-clamp-2 break-words">{badge}</span>
         </span>
       ) : null}
       {selected ? (

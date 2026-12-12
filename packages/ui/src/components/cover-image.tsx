@@ -16,6 +16,8 @@ export interface CoverSource {
   /** Intrinsic size of `src`, so the browser reserves the box and nothing shifts. */
   width: number;
   height: number;
+  /** CSS object-position (physical percentages), for a host's not-yet-uploaded crop preview. Default centred. */
+  position?: { x: number; y: number };
 }
 
 export interface CoverImageProps {
@@ -94,6 +96,11 @@ export function CoverImage({
             setLoading(false);
             setFailedSrc(src);
           }}
+          style={
+            image.position
+              ? { objectPosition: `${image.position.x}% ${image.position.y}%` }
+              : undefined
+          }
           className={cn(
             "absolute inset-0 size-full object-cover",
             !priority && "fade-image",

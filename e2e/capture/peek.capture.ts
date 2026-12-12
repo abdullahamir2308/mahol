@@ -19,8 +19,16 @@ test("peek", async ({ browser, baseURL }) => {
     ]);
   }
   const page = await context.newPage();
+  page.on("console", (msg) => {
+    if (msg.type() === "error" || msg.type() === "warning") console.log(`[${msg.type()}]`, msg.text().slice(0, 400));
+  });
+  page.on("pageerror", (err) => console.log("[pageerror]", err.message.slice(0, 400)));
   await page.goto(process.env.PEEK_PATH ?? "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
+  for (const name of (process.env.PEEK_CLICK ?? "").split("|").filter(Boolean)) {
+    await page.getByRole("button", { name, exact: true }).first().click();
+    await page.waitForTimeout(500);
+  }
   await page.screenshot({
     path: process.env.PEEK_OUT ?? "peek.png",
     fullPage: process.env.PEEK_FULL === "1",
