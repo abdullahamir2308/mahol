@@ -17,8 +17,12 @@ const H = 1200;
 export const COVER_SIZES = {
   /** Discover / landing feature card: one column on mobile, 2–3 columns on desktop. */
   card: "(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw",
-  /** Plan page hero: full width on mobile, the main column on desktop. */
-  hero: "(min-width: 1024px) 720px, 100vw",
+  /**
+   * Plan page hero: full width on mobile, the main column on desktop. Phones above 2.5x density
+   * are capped near 2x (the 800w variant, about 45 KB instead of 130 KB): the hero is the LCP on
+   * slow 4G, and 2x is already sharp at that size.
+   */
+  hero: "(min-width: 1024px) 720px, (min-resolution: 2.5dppx) 72vw, 100vw",
   /** 64px thumbnail in compact rows. */
   thumb: "64px",
   /** Cover picker tiles. */
