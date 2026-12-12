@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
+    "lighthouse": "node scripts/lighthouse.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@lhci/cli": "0.17.0",
     "@mahol/config": "workspace:*",
     "@playwright/test": "1.65.2",
     "@supabase/ssr": "0.12.7",

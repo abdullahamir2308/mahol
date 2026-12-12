@@ -20,3 +20,6 @@ supabase/.branches/
 .DS_Store
 .claude/settings.local.json
 .claude/worktrees/
+
+# Lighthouse CI output (e2e/lighthouse/run.mjs)
+.lighthouseci/
