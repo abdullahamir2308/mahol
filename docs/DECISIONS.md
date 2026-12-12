@@ -41,3 +41,10 @@ Context: findings from the PR #16 review. Decision:
 - 18+ is self-declared (§1.3). A user can set `is_18_confirmed` on their own row. There is no ID check at MVP.
 - Auth tokens are JS-readable cookies, because OTP verify runs in the browser (@supabase/ssr default). In production they're set `Secure`, and a strict CSP is a Phase 2 hardening item.
 Owner: Orchestrator (Abdullah may overrule). Revisit: Phase 2 security review.
+
+## 2026-12-12 — Accepted risks for plan covers (accepted by design)
+Context: findings from the PR #26 security review of the plan-covers bucket (docs/design.md §2.7.4). Decision:
+- Covers of gendered (`men_only`, `women_only`) plans are public-read for anyone who has the unguessable object URL. The URL is never returned for a restricted plan (the public functions null the cover fields), but a URL that was shared on is readable by anyone, as with any public bucket.
+- Uploads aren't moderated before they're published. Admins can delete any cover (storage RLS), and plans can be reported.
+- Signed upload URLs stay valid for about 2 hours. A host who is suspended, or whose plan is cancelled, after getting one can still upload to it in that window, but can no longer link it: setting `cover_path` goes through RLS and the `plans_before_update` trigger.
+Consequences: an unlinked object can stay in storage. A pg_cron sweep of unreferenced objects is a follow-up. Owner: Orchestrator (Abdullah may overrule). Revisit: Phase 2 security review, or when reports of cover abuse arrive.
