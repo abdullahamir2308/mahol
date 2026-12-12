@@ -145,6 +145,9 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      # Sentry source maps (docs/runbooks/oncall.md). Not secret. The token is passed to the build step only.
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -162,6 +165,20 @@ jobs:
             [ -n "${!name}" ] || missing="$missing $name"
           done
           [ -z "$missing" ] || { echo "::error title=Missing production configuration::$missing"; exit 1; }
+
+      # Unlike the credentials above, Sentry is optional: without it the build is unchanged and the
+      # release goes out, with minified production stack traces. The upload itself happens inside
+      # `vercel build` (apps/web/sentry.build.config.ts).
+      - name: Sentry source maps (optional)
+        env:
+          # A boolean, so the token itself is not exposed to this step.
+          SENTRY_TOKEN_SET: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+        run: |
+          if [ "$SENTRY_TOKEN_SET" != true ]; then
+            echo "::notice title=Sentry source maps skipped::secret SENTRY_AUTH_TOKEN is not set in the production environment, so stack traces stay minified. Add it with the variables SENTRY_ORG and SENTRY_PROJECT to enable the upload."
+          elif [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "::notice title=Sentry source maps skipped::variable SENTRY_ORG or SENTRY_PROJECT is not set in the production environment."
+          fi
 
       - name: Create the tag
         run: |
@@ -200,6 +217,11 @@ jobs:
         id: web
         env:
           GIT_COMMIT_SHA: ${{ env.SHA }}
+          # Read by `next build` inside `vercel build` (UNVERIFIED until the first run: relies on the
+          # Vercel CLI passing this step's environment to the build). An empty token means no upload.
+          # The release name is the commit SHA, not the tag, so it matches /api/health and Sentry events.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_RELEASE: ${{ env.SHA }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
           vercel pull --yes --environment=production

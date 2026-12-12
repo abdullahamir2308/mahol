@@ -24,13 +24,20 @@ module "vercel" {
   git_repository = "${var.github_owner}/${var.github_repository}"
   domain         = var.domain
 
-  env_vars = {
-    NEXT_PUBLIC_SUPABASE_URL             = module.supabase.api_url
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = var.supabase_publishable_key
-    NEXT_PUBLIC_SUPABASE_ANON_KEY        = var.supabase_anon_key
-    NEXT_PUBLIC_SITE_URL                 = var.base_url
-    APP_ENV                              = "staging"
-  }
+  env_vars = merge(
+    {
+      NEXT_PUBLIC_SUPABASE_URL             = module.supabase.api_url
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = var.supabase_publishable_key
+      NEXT_PUBLIC_SUPABASE_ANON_KEY        = var.supabase_anon_key
+      NEXT_PUBLIC_SITE_URL                 = var.base_url
+      APP_ENV                              = "staging"
+      NEXT_PUBLIC_APP_ENV                  = "staging" # the browser's copy of APP_ENV (Sentry environment tag)
+    },
+    # Observability. Left out while the account does not exist: the app then disables the service.
+    var.sentry_dsn == null ? {} : { NEXT_PUBLIC_SENTRY_DSN = var.sentry_dsn },
+    var.posthog_key == null ? {} : { NEXT_PUBLIC_POSTHOG_KEY = var.posthog_key },
+    var.posthog_host == null ? {} : { NEXT_PUBLIC_POSTHOG_HOST = var.posthog_host },
+  )
 
   secret_env_vars = {
     SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
@@ -45,6 +52,9 @@ module "monitoring" {
   base_url                = var.base_url
   check_frequency_seconds = 180
   alert_by_call           = false
+
+  plan_page_path = var.canary_plan_id == null ? null : "/p/${var.canary_plan_id}"
+  sign_in_path   = var.sign_in_path
 }
 
 module "github" {
@@ -67,13 +77,19 @@ module "github" {
     },
     var.vercel_team == null ? {} : { VERCEL_ORG_ID = var.vercel_team },
     var.domain == null ? {} : { STAGING_DOMAIN = var.domain },
+    # Source map upload: deploy-staging.yml skips it with a notice while these are unset.
+    var.sentry_organization == null ? {} : { SENTRY_ORG = var.sentry_organization },
+    var.sentry_project == null ? {} : { SENTRY_PROJECT = var.sentry_project },
   )
 
-  environment_secrets = {
-    SUPABASE_DB_PASSWORD      = var.supabase_database_password
-    SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
-    SUPABASE_SECRET_KEY       = var.supabase_secret_key
-  }
+  environment_secrets = merge(
+    {
+      SUPABASE_DB_PASSWORD      = var.supabase_database_password
+      SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
+      SUPABASE_SECRET_KEY       = var.supabase_secret_key
+    },
+    var.sentry_ci_auth_token == null ? {} : { SENTRY_AUTH_TOKEN = var.sentry_ci_auth_token },
+  )
 
   manage_environment_protection = var.manage_github_environment_protection
   reviewer_user_ids             = var.github_reviewer_user_ids
