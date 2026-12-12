@@ -4,7 +4,17 @@ import { supabaseCoverPatterns } from "./lib/covers/remote-patterns";
 import { withSentry } from "./sentry.build.config";
 
 // Locale comes from a cookie / Accept-Language (no /en or /ur URL prefix), see i18n/request.ts.
-const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
+const withNextIntl = createNextIntlPlugin({
+  requestConfig: "./i18n/request.ts",
+  experimental: {
+    messages: {
+      path: "../../packages/i18n/messages",
+      format: "json",
+      locales: "infer",
+      precompile: true,
+    },
+  },
+});
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

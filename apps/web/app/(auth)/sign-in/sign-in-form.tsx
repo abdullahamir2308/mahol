@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPkPhone, nationalPhoneSchema, otpSchema, pkNationalToE164 } from "@mahol/core";
+import { formatPkPhone, isNationalPhone, isOtpCode, pkNationalToE164 } from "@mahol/core";
 import { Button, OtpInput, PhoneInput } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -12,9 +12,28 @@ import {
 } from "../../../lib/auth-errors";
 import { identify, track } from "../../../lib/analytics";
 import { continuePath } from "../../../lib/auth-paths";
-import { createSupabaseBrowserClient } from "../../../lib/supabase/client";
+// Type only: the module itself is loaded on demand (see loadBrowserClient).
+import type { createSupabaseBrowserClient } from "../../../lib/supabase/client";
 
 type Step = "phone" | "otp";
+
+/**
+ * The Supabase browser client (auth, realtime, storage: about 55 KB gzipped) is not needed to paint
+ * this page, so it is loaded after the page is interactive and shared by every call. A failed load
+ * (offline) is retried on the next call, and surfaces as a normal network error to the caller.
+ */
+type BrowserClient = ReturnType<typeof createSupabaseBrowserClient>;
+let browserClient: Promise<BrowserClient> | undefined;
+function loadBrowserClient(): Promise<BrowserClient> {
+  browserClient ??= import("../../../lib/supabase/client").then(
+    (module) => module.createSupabaseBrowserClient(),
+    (error: unknown) => {
+      browserClient = undefined;
+      throw error;
+    },
+  );
+  return browserClient;
+}
 
 const ltr = (chunks: ReactNode) => <bdi dir="ltr">{chunks}</bdi>;
 
@@ -54,6 +73,13 @@ export function SignInForm({
 
   const secondsLeft = resendSecondsLeft(sentAt, now);
 
+  // Fetch the Supabase client shortly after the page is interactive, so the first tap on "Send code"
+  // does not wait for it. It stays off the critical path (first paint, LCP, TBT).
+  useEffect(() => {
+    const id = window.setTimeout(() => void loadBrowserClient().catch(() => undefined), 1200);
+    return () => window.clearTimeout(id);
+  }, []);
+
   // Resend timer: tick once a second while it runs.
   useEffect(() => {
     if (step !== "otp" || secondsLeft <= 0) return;
@@ -67,7 +93,8 @@ export function SignInForm({
       return false;
     }
     try {
-      const { error: authError } = await createSupabaseBrowserClient().auth.signInWithOtp({
+      const supabase = await loadBrowserClient();
+      const { error: authError } = await supabase.auth.signInWithOtp({
         phone: e164,
         // `locale` seeds profiles.locale for brand-new users (handle_new_user trigger).
         options: { channel: "sms", shouldCreateUser: allowSignup, data: { locale } },
@@ -90,12 +117,11 @@ export function SignInForm({
   async function onSubmitPhone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy.current) return;
-    const parsed = nationalPhoneSchema.safeParse(national);
-    if (!parsed.success) {
+    if (!isNationalPhone(national)) {
       setError("invalid_phone");
       return;
     }
-    const e164 = pkNationalToE164(parsed.data);
+    const e164 = pkNationalToE164(national);
     busy.current = true;
     setPending(true);
     setError(null);
@@ -113,7 +139,7 @@ export function SignInForm({
 
   async function verify(token: string) {
     if (busy.current || redirecting) return;
-    if (!otpSchema.safeParse(token).success) {
+    if (!isOtpCode(token)) {
       setError("invalid_code");
       return;
     }
@@ -125,7 +151,8 @@ export function SignInForm({
     setPending(true);
     setError(null);
     try {
-      const { data, error: authError } = await createSupabaseBrowserClient().auth.verifyOtp({
+      const supabase = await loadBrowserClient();
+      const { data, error: authError } = await supabase.auth.verifyOtp({
         phone,
         token,
         type: "sms",

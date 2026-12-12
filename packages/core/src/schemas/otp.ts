@@ -1,13 +1,14 @@
 import { z } from "zod";
+import { OTP_PATTERN } from "./plain";
 import { phoneSchema } from "./phone";
 
-/** Length of the SMS code (Supabase Auth default, also used by Twilio Verify). */
-export const OTP_LENGTH = 6;
+// OTP_LENGTH and the pattern live in ./plain (no zod) for client code; re-exported to keep the API.
+export { OTP_LENGTH } from "./plain";
 
 /** The one-time code a user types: exactly six ASCII digits. */
 export const otpSchema = z
   .string({ error: "invalid_code_format" })
-  .regex(/^\d{6}$/, { error: "invalid_code_format" });
+  .regex(OTP_PATTERN, { error: "invalid_code_format" });
 
 export const requestOtpSchema = z.object({ phone: phoneSchema });
 
