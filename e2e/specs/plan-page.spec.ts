@@ -23,10 +23,10 @@ import {
 test.skip(!SUPABASE_ENABLED, SKIP_REASON);
 test.describe.configure({ mode: "serial" });
 
-const SECRET_DESCRIPTION = "E2E-secret-description-only-for-signed-in";
-const SECRET_MEETING = "E2E-secret-meeting-gate-7";
-const SECRET_MAPS = "https://maps.example.com/e2e-secret-pin";
-const SECRET_WOMEN_AREA = "E2E-secret-women-area";
+const PRIVATE_DESCRIPTION = "E2E-private-description-only-for-signed-in";
+const PRIVATE_MEETING = "E2E-private-meeting-gate-7";
+const PRIVATE_MAPS = "https://maps.example.com/e2e-private-pin";
+const PRIVATE_WOMEN_AREA = "E2E-private-women-area";
 const TITLE = unique("E2E Hiking");
 const WOMEN_TITLE = unique("E2E Women");
 const MEN_TITLE = unique("E2E Men");
@@ -59,9 +59,9 @@ test.beforeAll(async () => {
     joinMode: "approval",
     capacity: 6,
     costPkr: 500,
-    description: SECRET_DESCRIPTION,
-    meetingPoint: SECRET_MEETING,
-    mapsUrl: SECRET_MAPS,
+    description: PRIVATE_DESCRIPTION,
+    meetingPoint: PRIVATE_MEETING,
+    mapsUrl: PRIVATE_MAPS,
   });
   ids.open = await createPlan({
     ...base,
@@ -69,8 +69,8 @@ test.beforeAll(async () => {
     title: unique("E2E Open"),
     startsAt: daysFromNow(4, 2),
     joinMode: "open",
-    meetingPoint: SECRET_MEETING,
-    mapsUrl: SECRET_MAPS,
+    meetingPoint: PRIVATE_MEETING,
+    mapsUrl: PRIVATE_MAPS,
   });
   // Capacity 1, already taken by the male user: the female user can only join the waitlist.
   ids.full = await createPlan({
@@ -93,7 +93,7 @@ test.beforeAll(async () => {
     ...base,
     host: femaleHost,
     title: WOMEN_TITLE,
-    area: SECRET_WOMEN_AREA,
+    area: PRIVATE_WOMEN_AREA,
     startsAt: daysFromNow(3, 4),
     audience: "women_only",
   });
@@ -149,8 +149,8 @@ test.describe("logged out", () => {
 
     // Members-only data is absent from what the server sent, not just hidden by CSS.
     const html = await (await request.get(planUrl(ids.approval))).text();
-    for (const secret of [SECRET_DESCRIPTION, SECRET_MEETING, SECRET_MAPS]) {
-      expect(html).not.toContain(secret);
+    for (const hidden of [PRIVATE_DESCRIPTION, PRIVATE_MEETING, PRIVATE_MAPS]) {
+      expect(html).not.toContain(hidden);
     }
     await expect(
       page.getByText("The exact meeting point is shared with people who are going."),
@@ -185,7 +185,7 @@ test.describe("logged out", () => {
 
     const html = await (await request.get(planUrl(ids.women))).text();
     expect(html).not.toContain(WOMEN_TITLE);
-    expect(html).not.toContain(SECRET_WOMEN_AREA);
+    expect(html).not.toContain(PRIVATE_WOMEN_AREA);
   });
 
   test("a men-only plan shows 'A plan for men. Sign in to see it.'", async ({ page }) => {
@@ -252,15 +252,15 @@ test.describe("link previews (Open Graph)", () => {
 
     // And nothing private made it into any tag.
     const all = [...(await metaTags(request, planUrl(ids.approval))).tags.values()].join("\n");
-    for (const secret of [SECRET_DESCRIPTION, SECRET_MEETING, SECRET_MAPS]) {
-      expect(all).not.toContain(secret);
+    for (const hidden of [PRIVATE_DESCRIPTION, PRIVATE_MEETING, PRIVATE_MAPS]) {
+      expect(all).not.toContain(hidden);
     }
   });
 
   test("a restricted plan gets generic tags and exactly the generic image", async ({ request }) => {
     const { tags } = await metaTags(request, planUrl(ids.women));
     expect(tags.get("og:title")).toBe("A plan on Mahol");
-    expect(tags.get("og:description")).not.toContain(SECRET_WOMEN_AREA);
+    expect(tags.get("og:description")).not.toContain(PRIVATE_WOMEN_AREA);
     expect(tags.get("robots")).toContain("noindex");
 
     const restricted = await request.get(`/api/og?plan=${ids.women}`);
@@ -302,7 +302,7 @@ test.describe("audience rules (a different viewer, the same link)", () => {
     expect(res?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "This plan isn't available" })).toBeVisible();
     await expect(page.getByText(WOMEN_TITLE)).toHaveCount(0);
-    await expect(page.getByText(SECRET_WOMEN_AREA)).toHaveCount(0);
+    await expect(page.getByText(PRIVATE_WOMEN_AREA)).toHaveCount(0);
     const forbidden = await page.locator("main").innerText();
 
     await page.goto(planUrl("00000000-0000-4000-8000-00000000dead"));
@@ -326,7 +326,7 @@ test.describe("audience rules (a different viewer, the same link)", () => {
     await loginInBrowser(context, female, baseURL!);
     await page.goto(planUrl(ids.women));
     await expect(page.getByRole("heading", { level: 1, name: WOMEN_TITLE })).toBeVisible();
-    await expect(page.getByText(SECRET_WOMEN_AREA)).toBeVisible();
+    await expect(page.getByText(PRIVATE_WOMEN_AREA)).toBeVisible();
   });
 });
 
@@ -341,8 +341,8 @@ test.describe("joining", () => {
     await page.goto(planUrl(ids.approval));
     await hydrated(page.getByRole("button", { name: "Request to join" }));
     // Signed in: description is visible, the meeting point is locked, host name carries the initial.
-    await expect(page.getByText(SECRET_DESCRIPTION)).toBeVisible();
-    await expect(page.getByText(SECRET_MEETING)).toHaveCount(0);
+    await expect(page.getByText(PRIVATE_DESCRIPTION)).toBeVisible();
+    await expect(page.getByText(PRIVATE_MEETING)).toHaveCount(0);
     await expect(page.getByText(/^Hosted by [A-Za-z]+ [A-Z]\.$/)).toBeVisible();
 
     await page.getByRole("button", { name: "Request to join" }).click();
@@ -354,7 +354,7 @@ test.describe("joining", () => {
     // Reload: the state comes from the database, not from the page.
     await page.reload();
     await expect(page.locator("[data-join-state]")).toHaveAttribute("data-join-state", "requested");
-    await expect(page.getByText(SECRET_MEETING)).toHaveCount(0);
+    await expect(page.getByText(PRIVATE_MEETING)).toHaveCount(0);
 
     // The host approves (as the host, through the RPC): the member now sees the exact meeting point.
     const mine = await joinAs(female, ids.approval); // idempotent: returns the existing membership
@@ -362,10 +362,10 @@ test.describe("joining", () => {
     await decideAs(maleHost, mine.id, true);
     await page.reload();
     await expect(page.locator("[data-join-state]")).toHaveAttribute("data-join-state", "approved");
-    await expect(page.getByText(SECRET_MEETING)).toBeVisible();
+    await expect(page.getByText(PRIVATE_MEETING)).toBeVisible();
     await expect(page.getByRole("link", { name: "Open in Maps" })).toHaveAttribute(
       "href",
-      SECRET_MAPS,
+      PRIVATE_MAPS,
     );
     await expect(page.getByRole("heading", { name: "Who's going" })).toBeVisible();
   });
@@ -376,7 +376,7 @@ test.describe("joining", () => {
     await page.getByRole("button", { name: "Join", exact: true }).click();
     await expect(page.locator("[data-join-state]")).toHaveAttribute("data-join-state", "approved");
     await expect(page.locator("[data-join-state]")).toContainText("You're going");
-    await expect(page.getByText(SECRET_MEETING)).toBeVisible();
+    await expect(page.getByText(PRIVATE_MEETING)).toBeVisible();
   });
 
   test("full plan: offers the waitlist and shows 'You're on the waitlist'", async ({ page }) => {
@@ -415,7 +415,7 @@ test.describe("joining", () => {
     await loginInBrowser(context, maleHost, baseURL!);
     await page.goto(planUrl(ids.approval));
     await expect(page.getByText("You're hosting this plan.")).toBeVisible();
-    await expect(page.getByText(SECRET_MEETING)).toBeVisible();
+    await expect(page.getByText(PRIVATE_MEETING)).toBeVisible();
     await expect(page.getByRole("img", { name: /1 person going/ })).toBeVisible(); // the approved member
     await expect(page.getByRole("button", { name: /join/i })).toHaveCount(0);
   });

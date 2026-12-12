@@ -31,8 +31,8 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
   let categories: { id: string; slug: string }[] = [];
   const planIds: string[] = [];
   const ids = { family: "", women: "", men: "", open: "", full: "" };
-  const SECRET_MEETING = "IT-secret-gate";
-  const SECRET_DESC = "IT-secret-description";
+  const PRIVATE_MEETING = "IT-private-gate";
+  const PRIVATE_DESC = "IT-private-description";
   const TITLE_WOMEN = unique("IT Women");
 
   beforeAll(async () => {
@@ -51,15 +51,15 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
       ...base,
       title: unique("IT Family"),
       startsAt: daysFromNow(3),
-      meetingPoint: SECRET_MEETING,
-      description: SECRET_DESC,
+      meetingPoint: PRIVATE_MEETING,
+      description: PRIVATE_DESC,
     });
     ids.women = await insertPlan(femaleHost, {
       ...base,
       title: TITLE_WOMEN,
       startsAt: daysFromNow(3, 1),
       audience: "women_only",
-      meetingPoint: SECRET_MEETING,
+      meetingPoint: PRIVATE_MEETING,
     });
     ids.men = await insertPlan(maleHost, {
       ...base,
@@ -72,7 +72,7 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
       title: unique("IT Open"),
       startsAt: daysFromNow(3, 3),
       joinMode: "open",
-      meetingPoint: SECRET_MEETING,
+      meetingPoint: PRIVATE_MEETING,
     });
     ids.full = await insertPlan(maleHost, {
       ...base,
@@ -98,8 +98,8 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
       expect(data.meeting).toBeNull();
       expect(data.people).toEqual([]);
       expect(data.view.host.name).toMatch(/^[A-Za-z]+$/); // first name only
-      expect(JSON.stringify(data)).not.toContain(SECRET_MEETING);
-      expect(JSON.stringify(data)).not.toContain(SECRET_DESC);
+      expect(JSON.stringify(data)).not.toContain(PRIVATE_MEETING);
+      expect(JSON.stringify(data)).not.toContain(PRIVATE_DESC);
     });
 
     it("logged out: gendered plans are 'restricted' with nothing else, a missing plan is unavailable", async () => {
@@ -131,7 +131,7 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
       const data = await loadPlanPage(male.client, male.id, ids.family, "en");
       expect(data.kind).toBe("plan");
       if (data.kind !== "plan") return;
-      expect(data.view.description).toBe(SECRET_DESC);
+      expect(data.view.description).toBe(PRIVATE_DESC);
       expect(data.view.host.name).toMatch(/^[A-Za-z]+ [A-Z]\.$/); // first name + initial
       expect(data.meeting).toBeNull();
       expect(data.viewer).toMatchObject({ signedIn: true, isHost: false, membership: null });
@@ -145,7 +145,7 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
     it("the host sees the meeting point and is flagged as host", async () => {
       const data = await loadPlanPage(maleHost.client, maleHost.id, ids.family, "en");
       expect(data.kind === "plan" && data.viewer.isHost).toBe(true);
-      expect(data.kind === "plan" && data.meeting?.text).toBe(SECRET_MEETING);
+      expect(data.kind === "plan" && data.meeting?.text).toBe(PRIVATE_MEETING);
     });
 
     it("Urdu readers get the Urdu category and city names", async () => {
@@ -167,7 +167,7 @@ describe.skipIf(!INTEGRATION)("plan page and Discover data (local Supabase)", ()
       // Now a member: the page shows the meeting point.
       const data = await loadPlanPage(female.client, female.id, ids.open, "en");
       expect(data.kind === "plan" && data.viewer.membership).toBe("approved");
-      expect(data.kind === "plan" && data.meeting?.text).toBe(SECRET_MEETING);
+      expect(data.kind === "plan" && data.meeting?.text).toBe(PRIVATE_MEETING);
       expect(data.kind === "plan" && data.people.length).toBe(1);
     });
 
