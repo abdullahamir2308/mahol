@@ -6,7 +6,6 @@
 export const AUTH_ERROR_CODES = [
   "invalid_phone",
   "invalid_code",
-  "expired",
   "rate_limited",
   "network",
   "sms_failed",
@@ -15,12 +14,6 @@ export const AUTH_ERROR_CODES = [
 ] as const;
 
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
-
-/**
- * How long an SMS code stays valid. Supabase Auth answers `otp_expired` both for a wrong code and
- * for an old one, so the client tells them apart by the time since the code was sent.
- */
-export const OTP_TTL_SECONDS = 60;
 
 /** Seconds before "Send a new code" is enabled again. */
 export const RESEND_COOLDOWN_SECONDS = 60;
@@ -34,10 +27,6 @@ interface ErrorLike {
 
 export interface AuthErrorContext {
   step: "request" | "verify";
-  /** Epoch ms when the code was (last) sent. */
-  sentAt?: number | null;
-  /** Epoch ms, injectable for tests. */
-  now?: number;
 }
 
 export function authErrorCode(error: unknown, context: AuthErrorContext): AuthErrorCode {
@@ -70,6 +59,10 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
     return "rate_limited";
   }
 
+  // Messages from our Before User Created hook (private.hook_before_user_created).
+  if (message === "signup_closed") return "signup_closed";
+  if (message === "invalid_phone") return "invalid_phone";
+
   if (context.step === "request") {
     if (code === "validation_failed" || message.includes("invalid phone")) return "invalid_phone";
     // shouldCreateUser: false (public_signup off) and the number has no account yet.
@@ -78,11 +71,10 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
     return "unknown";
   }
 
-  // Verify step.
+  // Verify step. Supabase Auth answers otp_expired for a wrong code AND for an old one, and the
+  // code lifetime differs per environment, so one message covers both ("wrong or expired").
   if (code === "otp_expired" || status === 403 || code === "validation_failed") {
-    const now = context.now ?? Date.now();
-    const age = context.sentAt ? (now - context.sentAt) / 1000 : 0;
-    return age > OTP_TTL_SECONDS ? "expired" : "invalid_code";
+    return "invalid_code";
   }
   return "unknown";
 }

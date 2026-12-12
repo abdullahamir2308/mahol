@@ -150,6 +150,8 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' "$RUNNER_TEMP/sb.json")"
             echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(jq -r '.PUBLISHABLE_KEY // .ANON_KEY' "$RUNNER_TEMP/sb.json")"
             echo "E2E_SUPABASE_ADMIN_KEY=$admin"
+            # Turns on the Supabase-backed specs and integration tests (W1.5) that skip without it.
+            echo "E2E_SUPABASE=1"
           } >> "$GITHUB_ENV"
       # NEXT_PUBLIC_* values are inlined at build time, so this job builds against the local stack
       # (the build job's artifact has no Supabase URL) and re-checks that bundle.
@@ -159,6 +161,8 @@ jobs:
           GIT_COMMIT_SHA: ${{ github.sha }}
       - name: No service-role key in client bundles (local-Supabase build)
         run: pnpm ci:check-bundle
+      - name: Web integration tests against local Supabase
+        run: pnpm --filter @mahol/web test
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright

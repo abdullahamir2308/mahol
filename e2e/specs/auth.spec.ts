@@ -18,7 +18,7 @@ import {
   TEST_USERS,
   type FreshUser,
 } from "../fixtures/auth";
-import { adminClient, findPublicFamilyPlanId, localSupabase } from "../fixtures/supabase";
+import { adminClient, findPublicFamilyPlan, localSupabase } from "../fixtures/supabase";
 
 type Catalog = {
   brand: { name: string };
@@ -27,6 +27,7 @@ type Catalog = {
     signIn: { otpHeading: string };
   };
   onboarding: { under18Title: string; under18Body: string };
+  plan: { join: { signIn: string } };
 };
 const messagesDir = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -44,16 +45,21 @@ test.describe("auth and onboarding", () => {
   test("new user: shared plan link -> sign up -> onboarding -> back on the same plan", async ({
     page,
   }) => {
-    const planPath = `/p/${await findPublicFamilyPlanId()}`;
+    const plan = await findPublicFamilyPlan();
+    const planPath = `/p/${plan.id}`;
+    const planHeading = page.getByRole("heading", { level: 1, name: plan.title });
     // A reserved test number with no account yet: the whole flow below is real (no faked calls).
     const { phone, national } = await claimFreshSignupPhone();
     try {
-      // The shared link opens without signing in (no redirect to /sign-in).
+      // The shared link opens the real plan page without signing in.
       await page.goto(planPath);
       expect(pathOf(page)).toBe(planPath);
+      await expect(planHeading).toBeVisible();
 
-      // "Join" sends the visitor to sign-in with the plan as the return URL.
-      await page.goto(signInUrl(planPath));
+      // "Sign in to join" sends the visitor to sign-in with the plan as the return URL.
+      await page.getByRole("link", { name: en.plan.join.signIn }).click();
+      await page.waitForURL((url) => url.pathname === "/sign-in");
+      expect(new URL(page.url()).searchParams.get("next")).toBe(planPath);
       await requestCodeViaUi(page, national);
       await expect(page.locator("#main form")).toContainText(
         withBrand(en.auth.signIn.otpHeading, en),
@@ -69,6 +75,9 @@ test.describe("auth and onboarding", () => {
         gender: "female",
       });
       await page.waitForURL((url) => url.pathname === planPath, { timeout: 20_000 });
+      // Back on the same plan, now signed in: the page offers a real join action.
+      await expect(planHeading).toBeVisible();
+      await expect(page.getByRole("link", { name: en.plan.join.signIn })).toHaveCount(0);
 
       // The sign-in created a brand-new account, now onboarded.
       const userId = await findUserIdByPhone(phone);

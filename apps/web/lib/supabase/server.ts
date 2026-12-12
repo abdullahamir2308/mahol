@@ -1,7 +1,7 @@
 import type { Database } from "@mahol/db";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { supabasePublicEnv } from "./env";
+import { supabaseCookieOptions, supabasePublicEnv } from "./env";
 
 /**
  * Supabase client for Server Components, Server Actions and Route Handlers, acting as the
@@ -12,6 +12,7 @@ export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
   const { url, key } = supabasePublicEnv();
   return createServerClient<Database>(url, key, {
+    cookieOptions: supabaseCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

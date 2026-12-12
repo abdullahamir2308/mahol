@@ -67,7 +67,12 @@ export async function signInUser(user: UserKey): Promise<TestUser> {
   if (hit) return { client: clientFor(hit.accessToken), id: hit.userId };
 
   const anon = createClient<Database>(url(), key(), { auth: { persistSession: false } });
-  const sent = await anon.auth.signInWithOtp({ phone });
+  // The local Auth allows one code per phone every 5 s, and other specs sign in as the same users.
+  let sent = await anon.auth.signInWithOtp({ phone });
+  for (let attempt = 1; sent.error?.status === 429 && attempt < 6; attempt++) {
+    await new Promise((r) => setTimeout(r, 5_500));
+    sent = await anon.auth.signInWithOtp({ phone });
+  }
   if (sent.error) throw sent.error;
   const { data, error } = await anon.auth.verifyOtp({ phone, token: "123456", type: "sms" });
   if (error || !data.session) throw error ?? new Error("no session");

@@ -5,7 +5,6 @@ import {
   AUTH_ERROR_CODES,
   authErrorCode,
   formatCountdown,
-  OTP_TTL_SECONDS,
   RESEND_COOLDOWN_SECONDS,
   resendSecondsLeft,
 } from "./auth-errors";
@@ -69,19 +68,24 @@ describe("authErrorCode", () => {
     ).toBe("signup_closed");
   });
 
-  it("tells a wrong code from an expired one by the time since sending", () => {
+  it("uses one wrong-or-expired message for a rejected code", () => {
     const err = apiError(403, "otp_expired", "Token has expired or is invalid");
-    expect(authErrorCode(err, { step: "verify", sentAt: T0, now: T0 + 10_000 })).toBe(
-      "invalid_code",
-    );
-    expect(
-      authErrorCode(err, {
-        step: "verify",
-        sentAt: T0,
-        now: T0 + (OTP_TTL_SECONDS + 1) * 1000,
-      }),
-    ).toBe("expired");
     expect(authErrorCode(err, { step: "verify" })).toBe("invalid_code");
+    expect(en.auth.errors.invalid_code).toMatch(/wrong or has expired/);
+  });
+
+  it("maps the Before User Created hook rejections", () => {
+    // What Supabase Auth returns when private.hook_before_user_created rejects a new account.
+    const closed = { name: "AuthApiError", status: 403, code: "unknown", message: "signup_closed" };
+    const badPhone = {
+      name: "AuthApiError",
+      status: 400,
+      code: "unknown",
+      message: "invalid_phone",
+    };
+    expect(authErrorCode(closed, { step: "request" })).toBe("signup_closed");
+    expect(authErrorCode(closed, { step: "verify" })).toBe("signup_closed");
+    expect(authErrorCode(badPhone, { step: "request" })).toBe("invalid_phone");
   });
 
   it("falls back to unknown", () => {

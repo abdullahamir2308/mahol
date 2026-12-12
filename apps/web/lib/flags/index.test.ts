@@ -71,6 +71,18 @@ describe("with PostHog configured", () => {
     });
   });
 
+  it("can skip the flag-called event (gate checks)", async () => {
+    posthog.isFeatureEnabled.mockResolvedValue(true);
+    await isFeatureEnabled("public_signup", UUID, {
+      properties: { city: "lahore", phone: "+923001234567" },
+      sendEvents: false,
+    });
+    expect(posthog.isFeatureEnabled).toHaveBeenCalledWith("public_signup", UUID, {
+      personProperties: { city: "lahore" },
+      sendFeatureFlagEvents: false,
+    });
+  });
+
   it("falls back to the default when PostHog does not know the flag", async () => {
     posthog.isFeatureEnabled.mockResolvedValue(undefined);
     await expect(isFeatureEnabled("public_signup", UUID)).resolves.toBe(false);

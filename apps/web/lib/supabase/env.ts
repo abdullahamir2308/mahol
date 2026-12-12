@@ -14,3 +14,16 @@ export function supabasePublicEnv(): { url: string; key: string } {
   }
   return { url, key };
 }
+
+/**
+ * Cookie options for the Supabase auth cookies: `Secure` in production builds (HTTPS only).
+ * Browsers treat http://localhost as secure, so local `next start` and e2e still work.
+ */
+export function supabaseCookieOptions(): { secure: boolean } {
+  return {
+    secure:
+      process.env.NODE_ENV === "production" ||
+      process.env.NEXT_PUBLIC_APP_ENV === "production" ||
+      process.env.APP_ENV === "production",
+  };
+}

@@ -130,7 +130,12 @@ export async function signIn(user: UserKey): Promise<Session> {
       },
     },
   });
-  const sent = await ssr.auth.signInWithOtp({ phone });
+  // The local Auth allows one code per phone every 5 s, and other specs sign in as the same users.
+  let sent = await ssr.auth.signInWithOtp({ phone });
+  for (let attempt = 1; sent.error?.status === 429 && attempt < 6; attempt++) {
+    await new Promise((r) => setTimeout(r, 5_500));
+    sent = await ssr.auth.signInWithOtp({ phone });
+  }
   if (sent.error) throw sent.error;
   const verified = await ssr.auth.verifyOtp({ phone, token: TEST_OTP, type: "sms" });
   if (verified.error || !verified.data.session) throw verified.error ?? new Error("no session");

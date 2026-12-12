@@ -1,8 +1,12 @@
+import { readdirSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   continuePath,
   isOnboardingPath,
   isPublicPath,
+  SELF_GUARDING_API_ROUTES,
   onboardingPath,
   signInPath,
 } from "./auth-paths";
@@ -74,5 +78,25 @@ describe("isProfileOnboarded", () => {
     expect(isProfileOnboarded({ ...done, gender: null })).toBe(false);
     expect(isProfileOnboarded({ ...done, is_18_confirmed: false })).toBe(false);
     expect(isProfileOnboarded({ ...done, city_id: null })).toBe(false);
+  });
+});
+
+describe("/api routes are public, so each one must guard itself", () => {
+  const apiDir = join(dirname(fileURLToPath(import.meta.url)), "../app/api");
+  const routes = (readdirSync(apiDir, { recursive: true }) as string[])
+    .filter((file) => /(^|[\\/])route\.tsx?$/.test(file))
+    .map((file) => "/api/" + relative(".", dirname(file)).split(sep).join("/"));
+
+  it("finds the route handlers", () => {
+    expect(routes).toContain("/api/health");
+  });
+
+  it.each(routes)("%s is on the self-guarding allowlist", (route) => {
+    const allowed = SELF_GUARDING_API_ROUTES.some((entry) =>
+      entry.endsWith("/*") ? route.startsWith(entry.slice(0, -1)) : route === entry,
+    );
+    expect(allowed, `${route}: add it to SELF_GUARDING_API_ROUTES once it guards itself`).toBe(
+      true,
+    );
   });
 });

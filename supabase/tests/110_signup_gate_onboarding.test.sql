@@ -1,6 +1,6 @@
 -- Sign-up gate (Before User Created hook, app_settings, signup_invites) and complete_onboarding.
 begin;
-select plan(37);
+select plan(38);
 
 -- Fixtures: a live category with four interests (independent of seed.sql) and users.
 insert into public.categories (slug, name_en, name_ur, sort, is_live)

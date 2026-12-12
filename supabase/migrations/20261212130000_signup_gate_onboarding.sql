@@ -48,11 +48,15 @@ create policy app_settings_admin_update on public.app_settings
 create table public.signup_invites (
   phone text primary key check (phone ~ '^\+923[0-9]{9}$'),
   invited_by uuid references public.profiles (id) on delete set null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 comment on table public.signup_invites is
   'Phones (E.164, +923XXXXXXXXX) allowed to create an account while public_signup is off.';
+
+create trigger signup_invites_set_updated_at before update on public.signup_invites
+  for each row execute function private.set_updated_at();
 
 alter table public.signup_invites enable row level security;
 revoke all on public.signup_invites from anon, authenticated;

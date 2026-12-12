@@ -9,6 +9,12 @@ import { isFeatureEnabled } from "../../../lib/flags";
 import { AuthFrame } from "../_components/auth-frame";
 import { SignInForm } from "./sign-in-form";
 
+/**
+ * Visitors have no stable id before signing in, so the gate is evaluated for one fixed id (the flag
+ * is on/off per environment in Phase 1). No `$feature_flag_called` events are sent for it.
+ */
+const SIGNUP_GATE_DISTINCT_ID = "signup-gate";
+
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("auth.signIn"))("title") };
 }
@@ -25,12 +31,13 @@ export default async function SignInPage({
   // Already signed in: skip straight to onboarding or the destination.
   if (await getSessionUser()) redirect(continuePath(next));
 
-  // Invite-only unless `public_signup` is on: existing accounts can always sign in. Visitors have
-  // no stable id yet, so a random one is used (the flag is on/off per environment in Phase 1).
+  // Invite-only unless `public_signup` is on: existing accounts can always sign in. This only
+  // shapes the UI; the database hook is the real gate (both must be on to open sign-up).
+  // Fails closed (false) when PostHog is missing or slow.
   const [messages, locale, allowSignup] = await Promise.all([
     getMessages(),
     getLocale(),
-    isFeatureEnabled("public_signup", crypto.randomUUID()),
+    isFeatureEnabled("public_signup", SIGNUP_GATE_DISTINCT_ID, { sendEvents: false }),
   ]);
   return (
     <AuthFrame>

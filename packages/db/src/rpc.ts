@@ -51,3 +51,35 @@ export async function promoteWaitlist(client: MaholClient, planId: string): Prom
   if (!isUuid(planId)) throw invalid("planId must be a uuid");
   return unwrap(await client.rpc("promote_waitlist", { p_plan_id: planId }));
 }
+
+export interface CompleteOnboardingArgs {
+  firstName: string;
+  lastInitial: string;
+  gender: "male" | "female";
+  isAdult: boolean;
+  cityId: string;
+  interestIds: readonly string[];
+  locale: "en" | "ur";
+}
+
+/**
+ * S3 onboarding for the signed-in user in one transaction (profile + interests). Validate with
+ * `onboardingSchema` from @mahol/core first; the database checks the same rules again.
+ * Errors: `under_18`, `gender_locked`, `invalid_input` (details = first_name | last_initial |
+ * gender | city | interests | locale), `not_authenticated`, `account_inactive`.
+ */
+export async function completeOnboarding(
+  client: MaholClient,
+  args: CompleteOnboardingArgs,
+): Promise<void> {
+  const { error } = await client.rpc("complete_onboarding", {
+    p_first_name: args.firstName,
+    p_last_initial: args.lastInitial,
+    p_gender: args.gender,
+    p_is_adult: args.isAdult,
+    p_city_id: args.cityId,
+    p_interest_ids: [...args.interestIds],
+    p_locale: args.locale,
+  });
+  if (error) throw toMaholDbError(error);
+}

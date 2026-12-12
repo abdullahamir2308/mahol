@@ -131,7 +131,7 @@ export function SignInForm({
         type: "sms",
       });
       if (authError) {
-        setError(authErrorCode(authError, { step: "verify", sentAt }));
+        setError(authErrorCode(authError, { step: "verify" }));
         setCode("");
         busy.current = false;
         setPending(false);
@@ -141,7 +141,7 @@ export function SignInForm({
       // Supabase user id only: never the phone number (docs/00-overview.md §13).
       if (data.user) identify(data.user.id);
     } catch (err) {
-      setError(authErrorCode(err, { step: "verify", sentAt }));
+      setError(authErrorCode(err, { step: "verify" }));
       busy.current = false;
       setPending(false);
       return;

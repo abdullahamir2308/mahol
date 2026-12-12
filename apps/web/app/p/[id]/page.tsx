@@ -1,4 +1,5 @@
 import type { PlanViewSource } from "@/lib/analytics";
+import { getSessionUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
 import { CURRENCY } from "@mahol/i18n";
@@ -80,11 +81,7 @@ export default async function PlanPage({ params, searchParams }: PageProps) {
   if (!uuidSchema.safeParse(id).success) notFound();
 
   const locale = await getLocale();
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  // TODO(W1.4): read the session through getSessionUser() from "@/lib/auth" once it is on main.
+  const [supabase, user] = await Promise.all([createSupabaseServerClient(), getSessionUser()]);
 
   const data = await loadPlanPage(supabase, user?.id ?? null, id, locale);
   if (data.kind === "unavailable") notFound();

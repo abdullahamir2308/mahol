@@ -8,6 +8,9 @@
 -- Also: 06 ambassador; 08 and 14 hide_from_men; 10, 11, 16, 17 verified hosts.
 -- 60 plans across categories, audiences, cities and dates (a few drafts and completed ones).
 
+-- Sign-up is open locally and in CI (the migration default is closed; production never runs seed).
+update public.app_settings set public_signup = true;
+
 -- Users ---------------------------------------------------------------------------------------
 insert into auth.users (
   instance_id, id, aud, role, phone, phone_confirmed_at,

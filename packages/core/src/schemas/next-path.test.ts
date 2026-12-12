@@ -28,6 +28,8 @@ describe("safeNextPath", () => {
     "/\\evil.example",
     "/\\/evil.example",
     "\\\\evil.example",
+    "/.//evil.example",
+    "/a/..//evil.example",
     "/p/1\n",
     "/p/1\t",
     " /plans",
@@ -66,5 +68,8 @@ describe("safeNextPath", () => {
   it("keeps encoded slashes encoded (they stay a path, not a host)", () => {
     expect(safeNextPath("/%2F%2Fevil.example")).toBe("/%2F%2Fevil.example");
     expect(safeNextPath("/%0A/x")).toBe("/%0A/x");
+    // An encoded backslash stays encoded: browsers never turn it into a host.
+    expect(safeNextPath("/%5Cevil")).toBe("/%5Cevil");
+    expect(safeNextPath("/%5Cevil")).not.toMatch(/^\/\\/);
   });
 });

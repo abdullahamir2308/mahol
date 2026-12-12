@@ -52,9 +52,18 @@ export function localSupabase(): LocalSupabase {
   return cached;
 }
 
-/** Admin client for setup and cleanup in tests only. */
+/** The admin key may only ever be used against the local stack (never staging or production). */
+export function assertLocal(url: string): void {
+  const host = new URL(url).hostname;
+  if (host !== "127.0.0.1" && host !== "localhost") {
+    throw new Error(`e2e admin client refused: ${host} is not a local Supabase stack`);
+  }
+}
+
+/** Admin client for setup and cleanup in tests only. Refuses anything but a local stack. */
 export function adminClient(): SupabaseClient {
   const { url, adminKey } = localSupabase();
+  assertLocal(url);
   return createClient(url, adminKey, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
@@ -66,8 +75,8 @@ export function anonClient(): SupabaseClient {
   });
 }
 
-/** A published family plan id that logged-out visitors can open at /p/<id>. */
-export async function findPublicFamilyPlanId(): Promise<string> {
+/** A published family plan that logged-out visitors can open at /p/<id>. */
+export async function findPublicFamilyPlan(): Promise<{ id: string; title: string }> {
   const anon = anonClient();
   const { data: cities, error } = await anon.from("cities").select("id").eq("is_live", true);
   if (error) throw error;
@@ -76,8 +85,13 @@ export async function findPublicFamilyPlanId(): Promise<string> {
       p_city_id: city.id,
       p_limit: 1,
     });
-    const id = (data as { id: string }[] | null)?.[0]?.id;
-    if (id) return id;
+    const plan = (data as { id: string; title: string }[] | null)?.[0];
+    if (plan) return { id: plan.id, title: plan.title };
   }
   throw new Error("No published family plan in the seed; run `supabase db reset` locally.");
+}
+
+/** Id of a published family plan (see findPublicFamilyPlan). */
+export async function findPublicFamilyPlanId(): Promise<string> {
+  return (await findPublicFamilyPlan()).id;
 }

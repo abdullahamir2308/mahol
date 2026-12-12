@@ -364,6 +364,16 @@
     //   }
     // },
 
+    // Mahol: every new account must have a +923XXXXXXXXX mobile, and sign-up must be open
+    // (app_settings.public_signup) or the phone invited (signup_invites). Hosted projects need the
+    // same hook configured (docs/runbooks/deploy.md, "Opening public sign-up").
+    "hook": {
+      "before_user_created": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/private/hook_before_user_created"
+      }
+    },
+
     // Multi-factor-authentication is available to Supabase Pro plan.
     "mfa": {
       // Control how many MFA factors can be enrolled at once per user.

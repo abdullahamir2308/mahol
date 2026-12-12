@@ -43,3 +43,23 @@ export function toOnboardingErrors(raw: Partial<Record<string, string>>): Onboar
   }
   return out;
 }
+
+const DB_FIELD: Record<string, [keyof OnboardingErrors, OnboardingErrorCode]> = {
+  first_name: ["firstName", "first_name_invalid"],
+  last_initial: ["lastInitial", "last_initial_invalid"],
+  gender: ["gender", "gender_required"],
+  city: ["cityId", "city_required"],
+  interests: ["interestIds", "interests_min"],
+  locale: ["locale", "language_required"],
+};
+
+/** Maps a `complete_onboarding` error (code + details) to form errors. */
+export function onboardingErrorsFromDb(code: string, details: string | null): OnboardingErrors {
+  if (code === "under_18") return { isAdult: "under_18" };
+  if (code === "gender_locked") return { gender: "gender_locked" };
+  if (code === "invalid_input" && details && DB_FIELD[details]) {
+    const [field, error] = DB_FIELD[details];
+    return { [field]: error };
+  }
+  return { form: "save_failed" };
+}

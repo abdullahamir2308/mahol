@@ -76,6 +76,12 @@ Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_pri
 - The `PublicPlan` type is a union narrowed on `restricted`. Generated RPC types mark every column
   non-null, so use the helper types, not `Database['public']['Functions']`.
 
+**Sign-up gate (W1.4):** `app_settings` (one row; `public_signup` defaults to false, seed.sql
+opens it locally/CI) and `signup_invites` (phone allowlist) are admin-only. The Auth "Before User
+Created" hook `private.hook_before_user_created` rejects any new account without a `+923XXXXXXXXX`
+phone (`invalid_phone`, 400) and, unless sign-up is open or the phone is invited, with
+`signup_closed` (403). Clients see the message text in the Auth error.
+
 **Writes:** `plans` and `plan_private` by the host (insert/update; delete drafts only). Membership
 changes only through RPCs; `plan_members` has no write grants.
 
@@ -87,6 +93,7 @@ changes only through RPCs; `plan_members` has no write grants.
 | `decide_request(p_member_id, p_approve)` | host or admin | `approved` / `declined`; decline promotes the waitlist. Approving after `starts_at` → `plan_started` |
 | `cancel_membership(p_plan_id, p_reason?)` | the member | `cancelled`; frees a spot and promotes the waitlist |
 | `promote_waitlist(p_plan_id)` | host or admin | number promoted (use after raising capacity; not automatic) |
+| `complete_onboarding(p_first_name, p_last_initial, p_gender, p_is_adult, p_city_id, p_interest_ids, p_locale)` → `completeOnboarding(client, args)` | the signed-in user (own row only) | S3 in one transaction: profile + interests (3..20, live categories). `under_18`, `gender_locked`, `invalid_input` (details = field) |
 
 Error codes (`src/errors.ts`): `not_authenticated`, `invalid_input`, `account_inactive`,
 `profile_incomplete`, `plan_not_found`, `member_not_found`, `membership_not_found`, `forbidden`,

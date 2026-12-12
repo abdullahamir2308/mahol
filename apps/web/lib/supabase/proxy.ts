@@ -1,7 +1,7 @@
 import type { Database } from "@mahol/db";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import type { NextRequest, NextResponse } from "next/server";
-import { supabasePublicEnv } from "./env";
+import { supabaseCookieOptions, supabasePublicEnv } from "./env";
 
 interface PendingCookie {
   name: string;
@@ -23,6 +23,7 @@ export async function updateSession(request: NextRequest) {
   let cacheHeaders: Record<string, string> = {};
 
   const supabase = createServerClient<Database>(url, key, {
+    cookieOptions: supabaseCookieOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll();
