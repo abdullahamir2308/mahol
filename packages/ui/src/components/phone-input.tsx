@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { InputHTMLAttributes, Ref } from "react";
 import { cn } from "../lib/cn";
@@ -18,14 +19,34 @@ export interface PhoneInputProps
   value: string;
   /** Called with the normalised national number. Pasting "+92 300 1234567" or "0300-1234567" works. */
   onValueChange: (national: string) => void;
-  /** Default "+92" (Pakistan). */
+  /** Dial code of the selected country, e.g. "+92" (the default, Pakistan). */
   countryCode?: string;
+  /** Longest national number for the selected country (default 10, Pakistan). */
+  maxDigits?: number;
+  /**
+   * Countries to choose from. With two or more, the prefix becomes a country picker (a native
+   * select behind the dial code); with one or none it stays a fixed prefix.
+   */
+  countries?: readonly PhoneInputCountry[];
+  /** Called with the `value` of the chosen entry in `countries`. */
+  onCountryChange?: (value: string) => void;
+  /** `value` of the selected entry in `countries`. */
+  country?: string;
   loading?: boolean;
   ref?: Ref<HTMLInputElement>;
 }
 
+export interface PhoneInputCountry {
+  /** Stable id, e.g. the ISO code "PK". */
+  value: string;
+  /** Shown in the picker list, e.g. "Pakistan". */
+  label: string;
+  /** e.g. "+92" */
+  dialCode: string;
+}
+
 /**
- * Phone field with a fixed "+92" prefix. Numbers are always left-to-right (even in Urdu), and the
+ * Phone field with a "+92" prefix (or a country picker when `countries` has two or more entries). Numbers are always left-to-right (even in Urdu), and the
  * prefix sits at the start edge. Combine with `toE164()` from "@mahol/ui/lib/phone" when submitting.
  */
 export function PhoneInput({
@@ -38,6 +59,10 @@ export function PhoneInput({
   value,
   onValueChange,
   countryCode = PK_COUNTRY_CODE,
+  maxDigits = 10,
+  countries,
+  onCountryChange,
+  country,
   loading = false,
   required,
   ref,
@@ -47,6 +72,7 @@ export function PhoneInput({
   const t = useTranslations("ui.phone");
   const ids = useFieldIds(id);
   const prefixId = `${ids.inputId}-prefix`;
+  const picker = countries && countries.length > 1 ? countries : null;
   return (
     <FieldShell
       ids={ids}
@@ -63,14 +89,40 @@ export function PhoneInput({
           "flex items-stretch overflow-hidden focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent",
         )}
       >
-        <span
-          id={prefixId}
-          dir="ltr"
-          className="flex min-h-11 items-center border-e border-line bg-sand px-3 text-base font-medium text-ink"
-        >
-          <span className="sr-only">{t("countryCode")} </span>
-          {countryCode}
-        </span>
+        {picker ? (
+          <span className="relative flex border-e border-line bg-sand">
+            <span
+              id={prefixId}
+              dir="ltr"
+              aria-hidden="true"
+              className="flex min-h-11 items-center gap-1 ps-3 pe-2 text-base font-medium text-ink"
+            >
+              {countryCode}
+              <ChevronDown size={16} aria-hidden="true" className="text-muted" />
+            </span>
+            <select
+              aria-label={t("countryCode")}
+              value={country}
+              onChange={(e) => onCountryChange?.(e.target.value)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            >
+              {picker.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {`${c.label} (\u2066${c.dialCode}\u2069)`}
+                </option>
+              ))}
+            </select>
+          </span>
+        ) : (
+          <span
+            id={prefixId}
+            dir="ltr"
+            className="flex min-h-11 items-center border-e border-line bg-sand px-3 text-base font-medium text-ink"
+          >
+            <span className="sr-only">{t("countryCode")} </span>
+            {countryCode}
+          </span>
+        )}
         <input
           ref={ref}
           id={ids.inputId}
@@ -85,9 +137,11 @@ export function PhoneInput({
           aria-describedby={ids.describedBy(
             hint,
             error,
-            [prefixId, describedByProp].filter(Boolean).join(" "),
+            [picker ? null : prefixId, describedByProp].filter(Boolean).join(" "),
           )}
-          onChange={(e) => onValueChange(normalizeNationalNumber(e.target.value, countryCode))}
+          onChange={(e) =>
+            onValueChange(normalizeNationalNumber(e.target.value, countryCode, maxDigits))
+          }
           className={cn(
             controlText,
             "min-w-0 flex-1 bg-transparent text-start focus-visible:outline-none",

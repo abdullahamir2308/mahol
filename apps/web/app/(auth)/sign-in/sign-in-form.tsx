@@ -1,7 +1,14 @@
 "use client";
 
-import { formatPkPhone, nationalPhoneSchema, otpSchema, pkNationalToE164 } from "@mahol/core";
-import { Button, OtpInput, PhoneInput } from "@mahol/ui";
+import {
+  dialCode,
+  formatPhone,
+  nationalPhoneSchemaFor,
+  nationalToE164,
+  otpSchema,
+  type PhoneCountry,
+} from "@mahol/core";
+import { Button, OtpInput, PhoneInput, type PhoneInputCountry } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -12,6 +19,7 @@ import {
 } from "../../../lib/auth-errors";
 import { identify, track } from "../../../lib/analytics";
 import { continuePath } from "../../../lib/auth-paths";
+import { phoneCountryText, type AuthTextSource } from "../../../lib/phone-country-text";
 import { createSupabaseBrowserClient } from "../../../lib/supabase/client";
 
 type Step = "phone" | "otp";
@@ -23,7 +31,7 @@ function offline(): boolean {
 }
 
 /**
- * S2: phone (+92) -> 6-digit SMS code -> /auth/continue?next=... (onboarding or the destination).
+ * S2: phone (enabled countries, +92 only today) -> 6-digit SMS code -> /auth/continue?next=... (onboarding or the destination).
  * OTP calls go from the browser straight to Supabase Auth, so Auth's per-IP limits apply per user,
  * and the session is stored in cookies (@supabase/ssr) for the server to read.
  */
@@ -31,16 +39,22 @@ export function SignInForm({
   next,
   locale,
   allowSignup,
+  countries,
 }: {
   next: string;
   locale: string;
   /** Server-evaluated `public_signup` flag. Off = only existing accounts get a code. */
   allowSignup: boolean;
+  /** Enabled sign-in countries (database config), in display order. At least one. */
+  countries: readonly PhoneCountry[];
 }) {
   const t = useTranslations("auth");
   const brand = useTranslations("brand")("name");
+  // Country strings are looked up by keys that come from the database.
+  const countryText = (c: PhoneCountry) => phoneCountryText(t as unknown as AuthTextSource, c);
 
   const [step, setStep] = useState<Step>("phone");
+  const [iso, setIso] = useState(countries[0]?.isoCode ?? "");
   const [national, setNational] = useState("");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -53,6 +67,7 @@ export function SignInForm({
   const busy = useRef(false);
 
   const secondsLeft = resendSecondsLeft(sentAt, now);
+  const country = countries.find((c) => c.isoCode === iso) ?? countries[0];
 
   // Resend timer: tick once a second while it runs.
   useEffect(() => {
@@ -90,12 +105,12 @@ export function SignInForm({
   async function onSubmitPhone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy.current) return;
-    const parsed = nationalPhoneSchema.safeParse(national);
-    if (!parsed.success) {
+    const parsed = country ? nationalPhoneSchemaFor(country).safeParse(national) : null;
+    if (!country || !parsed?.success) {
       setError("invalid_phone");
       return;
     }
-    const e164 = pkNationalToE164(parsed.data);
+    const e164 = nationalToE164(country, parsed.data);
     busy.current = true;
     setPending(true);
     setError(null);
@@ -173,7 +188,20 @@ export function SignInForm({
     setStatus("");
   }
 
-  const errorText = error ? t(`errors.${error}`, { brand }) : undefined;
+  const text = country ? countryText(country) : null;
+  const errorText = !error
+    ? undefined
+    : error === "invalid_phone" && text
+      ? text.invalid
+      : t(`errors.${error}`, { brand });
+  const picker: PhoneInputCountry[] | undefined =
+    countries.length > 1
+      ? countries.map((c) => ({
+          value: c.isoCode,
+          label: countryText(c).name,
+          dialCode: dialCode(c),
+        }))
+      : undefined;
 
   if (step === "phone") {
     return (
@@ -185,7 +213,18 @@ export function SignInForm({
         <PhoneInput
           name="phone"
           label={t("signIn.phoneLabel")}
-          hint={t("signIn.phoneHint")}
+          hint={text?.hint ?? t("signIn.phoneHint")}
+          countryCode={country ? dialCode(country) : undefined}
+          maxDigits={country?.nationalMaxDigits}
+          countries={picker}
+          country={iso}
+          onCountryChange={(value) => {
+            const chosen = countries.find((c) => c.isoCode === value);
+            if (!chosen) return;
+            setIso(chosen.isoCode);
+            setNational((current) => current.slice(0, chosen.nationalMaxDigits));
+            if (error) setError(null);
+          }}
           value={national}
           onValueChange={(value) => {
             setNational(value);
@@ -215,7 +254,7 @@ export function SignInForm({
       <div className="flex flex-col gap-2">
         <h1 className="text-title">{t("signIn.otpHeading")}</h1>
         <p className="text-body text-muted">
-          {t.rich("signIn.sentTo", { phone: formatPkPhone(phone), ltr })}
+          {t.rich("signIn.sentTo", { phone: formatPhone(phone, countries), ltr })}
         </p>
       </div>
       <OtpInput

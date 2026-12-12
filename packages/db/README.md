@@ -90,9 +90,21 @@ Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_pri
 
 **Sign-up gate (W1.4):** `app_settings` (one row; `public_signup` defaults to false, seed.sql
 opens it locally/CI) and `signup_invites` (phone allowlist) are admin-only. The Auth "Before User
-Created" hook `private.hook_before_user_created` rejects any new account without a `+923XXXXXXXXX`
-phone (`invalid_phone`, 400) and, unless sign-up is open or the phone is invited, with
-`signup_closed` (403). Clients see the message text in the Auth error.
+Created" hook `private.hook_before_user_created` rejects any new account whose phone is not from an
+enabled country (`invalid_phone`, 400) and, unless sign-up is open or the phone is invited, with
+`signup_closed` (403). Clients see the message text in the Auth error. Invites must be E.164 and
+from an enabled country (trigger, `invalid_phone` 23514).
+
+**Phone countries (W1.8):** `allowed_phone_countries` is config, not code: one row per country
+(`iso_code`, `calling_code` digits, `name_key` = catalog key `auth.countries.<name_key>`,
+`national_pattern` anchored regex or null, `national_max_digits`, `enabled`, `sort`). Seeded with
+Pakistan enabled (`92`, `^3[0-9]{9}$`, 10). Admin-only (RLS). `list_phone_countries()` →
+`listPhoneCountries(client)` (anon + authenticated) returns only enabled rows, in `sort` order;
+parse with `parsePhoneCountries` from @mahol/core. `private.phone_is_allowed(phone)` is the one
+check used by both Auth hooks and the invites trigger. `private.hook_send_sms` (Send SMS hook,
+local/CI only; see docs/runbooks/deploy.md "Auth hooks") refuses SMS to numbers outside the enabled
+countries, including phone changes (`new_phone`). Keep patterns to syntax Postgres and JavaScript
+share: the web app reuses them for instant validation.
 
 **Writes:** `plans` and `plan_private` by the host (insert/update; delete drafts only). Membership
 changes only through RPCs; `plan_members` has no write grants.
@@ -105,6 +117,7 @@ changes only through RPCs; `plan_members` has no write grants.
 | `decide_request(p_member_id, p_approve)` | host or admin | `approved` / `declined`; decline promotes the waitlist. Approving after `starts_at` → `plan_started` |
 | `cancel_membership(p_plan_id, p_reason?)` | the member | `cancelled`; frees a spot and promotes the waitlist |
 | `promote_waitlist(p_plan_id)` | host or admin | number promoted (use after raising capacity; not automatic) |
+| `list_phone_countries()` → `listPhoneCountries(client)` | anyone (anon too) | enabled sign-in countries: `iso_code`, `calling_code`, `name_key`, `national_pattern`, `national_max_digits` |
 | `complete_onboarding(p_first_name, p_last_initial, p_gender, p_is_adult, p_city_id, p_interest_ids, p_locale)` → `completeOnboarding(client, args)` | the signed-in user (own row only) | S3 in one transaction: profile + interests (3..20, live categories). `under_18`, `gender_locked`, `invalid_input` (details = field) |
 
 Error codes (`src/errors.ts`): `not_authenticated`, `invalid_input`, `account_inactive`,

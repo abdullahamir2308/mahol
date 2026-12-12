@@ -364,13 +364,19 @@
     //   }
     // },
 
-    // Mahol: every new account must have a +923XXXXXXXXX mobile, and sign-up must be open
-    // (app_settings.public_signup) or the phone invited (signup_invites). Hosted projects need the
-    // same hook configured (docs/runbooks/deploy.md, "Opening public sign-up").
+    // Mahol: every new account must have a mobile from an enabled country
+    // (public.allowed_phone_countries; Pakistan only today), and sign-up must be open
+    // (app_settings.public_signup) or the phone invited (signup_invites). send_sms refuses any SMS
+    // (sign-in, sign-up, phone change) to a number outside the enabled countries; test_otp numbers
+    // never reach it. Hosted projects: docs/runbooks/deploy.md, "Auth hooks".
     "hook": {
       "before_user_created": {
         "enabled": true,
         "uri": "pg-functions://postgres/private/hook_before_user_created"
+      },
+      "send_sms": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/private/hook_send_sms"
       }
     },
 
