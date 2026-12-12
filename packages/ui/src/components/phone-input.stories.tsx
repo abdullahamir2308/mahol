@@ -68,3 +68,26 @@ export const LongText: Story = () => (
     </Urdu>
   </Frame>
 );
+
+const PICKER = [
+  { value: "PK", label: "Pakistan", dialCode: "+92", maxDigits: 10 },
+  { value: "AE", label: "United Arab Emirates", dialCode: "+971", maxDigits: 9 },
+];
+
+/** Shown only when two or more countries are enabled in the database. */
+export const CountryPicker: Story = () => {
+  const [iso, setIso] = useState("PK");
+  const selected = PICKER.find((c) => c.value === iso) ?? PICKER[0]!;
+  return (
+    <Frame>
+      <Controlled
+        countries={PICKER}
+        country={iso}
+        onCountryChange={setIso}
+        countryCode={selected.dialCode}
+        maxDigits={selected.maxDigits}
+        hint="Mobile number, without the leading 0"
+      />
+    </Frame>
+  );
+};

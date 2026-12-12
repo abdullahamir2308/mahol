@@ -75,11 +75,23 @@ Afterwards, keep the software gate: it is cheap and stops accidental runs.
 
 Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dummy variables on every PR that touches `infra/`. Applying is done by Abdullah from HCP Terraform or his own shell, staging first, then production. No workflow and no session applies infrastructure.
 
+## Auth hooks (each hosted project)
+
+`supabase/config.jsonc` wires two Auth hooks for local and CI only. Staging and production need them set up by hand (or Terraform) before the first deploy:
+
+1. **Before User Created** → Postgres function `private.hook_before_user_created` (Dashboard → Authentication → Hooks). Rejects new accounts whose phone isn't from an enabled country, and enforces invite-only sign-up.
+2. **Send SMS** refuses an SMS (sign-in, sign-up or phone change via `PUT /auth/v1/user`) to a number outside the enabled countries. Without it, a signed-in user can make Auth text any country (SMS pumping). The policy is the Postgres function `private.hook_send_sms`, but a Postgres hook can't deliver SMS, so **don't point a hosted project's Send SMS hook at it** (every SMS would silently stop). Hosted projects need an HTTP Send SMS hook (an Edge Function that applies the same check and then sends through Twilio). That function is a follow-up, not built yet. Until it exists:
+   - set **Twilio Geo Permissions to Pakistan only** (Twilio Console → Messaging/Verify → Geo permissions) as soon as the Twilio account exists. This is the provider-side block, and it is required anyway;
+   - keep the Auth SMS rate limit low (Dashboard → Authentication → Rate limits);
+   - when a country is enabled in `allowed_phone_countries`, add it to Twilio Geo Permissions in the same change.
+
+Enabling a country is a data change by an admin: `update public.allowed_phone_countries set enabled = true where iso_code = 'AE';` (insert the row first if it is missing, with its `national_pattern` and `national_max_digits`). Add `auth.countries.<name_key>` strings to both catalogs first; until then the sign-in page shows the ISO code and a generic hint.
+
 ## Opening public sign-up
 
 Sign-up is invite-only by default, and two switches control it. **Flip both** to open it, and both to close it again:
 
-1. **Database (the real gate):** as an admin, set `update public.app_settings set public_signup = true;`. The Auth "Before User Created" hook (`private.hook_before_user_created`) then accepts any `+923XXXXXXXXX` number. While it is off, only phones listed in `public.signup_invites` can create an account. Each hosted project must have the hook enabled (Dashboard → Authentication → Hooks → Before User Created → Postgres function `private.hook_before_user_created`). `supabase/config.jsonc` only configures it for local and CI.
+1. **Database (the real gate):** as an admin, set `update public.app_settings set public_signup = true;`. The Auth "Before User Created" hook (`private.hook_before_user_created`) then accepts any mobile number from an enabled country (`public.allowed_phone_countries`, Pakistan only today; see "Auth hooks"). While it is off, only phones listed in `public.signup_invites` can create an account. Each hosted project must have the hook enabled (Dashboard → Authentication → Hooks → Before User Created → Postgres function `private.hook_before_user_created`). `supabase/config.jsonc` only configures it for local and CI.
 2. **PostHog flag `public_signup`** (UI only): turn it on in that environment's PostHog project. While it is off, the sign-in page doesn't offer account creation and shows "invite-only" for unknown numbers.
 
 Opening only the flag gives "invite-only" errors from the hook. Opening only the database leaves the UI closed. Check afterwards by signing in on staging with a number that has no account.
