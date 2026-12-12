@@ -191,10 +191,19 @@ export function CoverPicker({
         className="aspect-[4/3] w-full"
       />
       {badge ? (
-        <span className="absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-tile bg-canvas px-2 py-0.5 text-center text-caption leading-tight text-ink">
-          <Sparkles aria-hidden="true" className="size-3.5" />
-          <span className="line-clamp-2 break-words">{badge}</span>
-        </span>
+        <>
+          {/* Icon in the corner and the label in a full-width strip, so "Choose for me" stays on
+              one line in a third of a 390px screen. */}
+          <span
+            aria-hidden="true"
+            className="absolute start-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-pill bg-canvas text-ink"
+          >
+            <Sparkles className="size-3.5" />
+          </span>
+          <span className="absolute inset-x-0 bottom-0 truncate bg-canvas px-1 py-0.5 text-center text-caption text-ink">
+            {badge}
+          </span>
+        </>
       ) : null}
       {selected ? (
         <span
