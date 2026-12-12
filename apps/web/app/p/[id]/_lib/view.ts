@@ -1,10 +1,4 @@
-import type {
-  JoinMode,
-  PlanAudience,
-  PlanDetail,
-  PlanStatus,
-  PublicPlanFull,
-} from "@mahol/db";
+import type { JoinMode, PlanAudience, PlanDetail, PlanStatus, PublicPlanFull } from "@mahol/db";
 import type { Locale } from "@mahol/i18n";
 import { displayName } from "./display";
 
@@ -20,6 +14,8 @@ export interface PlanView {
   title: string;
   audience: PlanAudience;
   categoryName: string;
+  /** For analytics only (slugs are not personal data). */
+  categorySlug: string;
   cityName: string;
   areaName: string | null;
   startsAt: string;
@@ -45,6 +41,7 @@ export function fromPublicPlan(plan: PublicPlanFull, locale: Locale): PlanView {
     title: plan.title,
     audience: plan.audience,
     categoryName: pick({ en: plan.category_name_en, ur: plan.category_name_ur }, locale),
+    categorySlug: plan.category_slug,
     cityName: pick({ en: plan.city_name_en, ur: plan.city_name_ur }, locale),
     areaName: plan.area_name,
     startsAt: plan.starts_at,
@@ -69,7 +66,7 @@ export function fromPublicPlan(plan: PublicPlanFull, locale: Locale): PlanView {
 
 export function fromPlanDetail(
   detail: PlanDetail,
-  names: { category: string; city: string },
+  names: { category: string; categorySlug: string; city: string },
 ): PlanView {
   const { plan } = detail;
   return {
@@ -77,6 +74,7 @@ export function fromPlanDetail(
     title: plan.title,
     audience: plan.audience,
     categoryName: names.category,
+    categorySlug: names.categorySlug,
     cityName: names.city,
     areaName: plan.area_name,
     startsAt: plan.starts_at,

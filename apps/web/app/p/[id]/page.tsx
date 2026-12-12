@@ -1,3 +1,4 @@
+import type { PlanViewSource } from "@/lib/analytics";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
 import { CURRENCY } from "@mahol/i18n";
@@ -19,6 +20,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { JoinPanel, type JoinLabels } from "./_components/join-panel";
 import { ShareActions } from "./_components/share-actions";
+import { TrackPlanView } from "./_components/track-plan-view";
 import { getAnonPublicPlan } from "./_lib/anon";
 import { toCardAudience } from "./_lib/display";
 import { deriveJoinView, signInHref } from "./_lib/join";
@@ -26,10 +28,12 @@ import { loadPlanPage, type PlanPageData } from "./_lib/load";
 import { buildPlanMetadata } from "./_lib/meta";
 import { planPath, siteOrigin } from "./_lib/origin";
 import { whatsappHref } from "./_lib/share";
+import { planViewSource } from "./_lib/source";
 import { spotsLeft } from "./_lib/view";
 import { getWhenFormatter } from "./_lib/when";
 
 type Params = { params: Promise<{ id: string }> };
+type PageProps = Params & { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
@@ -60,7 +64,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       describe: (p) =>
         t("description", {
           category: locale === "ur" ? p.category_name_ur : p.category_name_en,
-          when: when.when(new Date(p.starts_at)),
+          when: when.when(new Date(p.starts_at), "short", true),
           place: [p.area_name, locale === "ur" ? p.city_name_ur : p.city_name_en]
             .filter(Boolean)
             .join(", "),
@@ -70,7 +74,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   });
 }
 
-export default async function PlanPage({ params }: Params) {
+export default async function PlanPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   // Anything that isn't a plan id is "not available" (same page as a plan the viewer may not see).
   if (!uuidSchema.safeParse(id).success) notFound();
@@ -85,8 +89,7 @@ export default async function PlanPage({ params }: Params) {
   const data = await loadPlanPage(supabase, user?.id ?? null, id, locale);
   if (data.kind === "unavailable") notFound();
   if (data.kind === "restricted") return <RestrictedPlan planId={id} data={data} />;
-  // TODO(analytics): plan_viewed { plan_id, signed_in }
-  return <PlanDetails planId={id} data={data} />;
+  return <PlanDetails planId={id} data={data} source={planViewSource((await searchParams).src)} />;
 }
 
 async function RestrictedPlan({
@@ -101,11 +104,7 @@ async function RestrictedPlan({
     <EmptyState
       headingLevel={1}
       title={
-        data.signedIn
-          ? t("finishProfile")
-          : data.audience === "women_only"
-            ? t("women")
-            : t("men")
+        data.signedIn ? t("finishProfile") : data.audience === "women_only" ? t("women") : t("men")
       }
       action={
         data.signedIn ? (
@@ -122,7 +121,15 @@ async function RestrictedPlan({
   );
 }
 
-function Detail({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function Detail({
+  icon,
+  label,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <li className="flex items-start gap-3 text-base text-ink">
       <span aria-hidden="true" className="mt-0.5 shrink-0 text-muted">
@@ -137,9 +144,11 @@ function Detail({ icon, label, children }: { icon: ReactNode; label: string; chi
 async function PlanDetails({
   planId,
   data,
+  source,
 }: {
   planId: string;
   data: Extract<PlanPageData, { kind: "plan" }>;
+  source: PlanViewSource;
 }) {
   const { view, viewer, people, goingTotal, meeting } = data;
   const [t, ui, share, brand, format, whenFmt, origin] = await Promise.all([
@@ -183,11 +192,23 @@ async function PlanDetails({
     sending: t("join.sending"),
     hosting: t("join.hosting"),
     state: {
-      approved: { title: t("join.state.approved.title"), description: t("join.state.approved.description") },
-      requested: { title: t("join.state.requested.title"), description: t("join.state.requested.description") },
-      waitlisted: { title: t("join.state.waitlisted.title"), description: t("join.state.waitlisted.description") },
+      approved: {
+        title: t("join.state.approved.title"),
+        description: t("join.state.approved.description"),
+      },
+      requested: {
+        title: t("join.state.requested.title"),
+        description: t("join.state.requested.description"),
+      },
+      waitlisted: {
+        title: t("join.state.waitlisted.title"),
+        description: t("join.state.waitlisted.description"),
+      },
       full: { title: t("join.state.full.title"), description: t("join.state.full.description") },
-      declined: { title: t("join.state.declined.title"), description: t("join.state.declined.description") },
+      declined: {
+        title: t("join.state.declined.title"),
+        description: t("join.state.declined.description"),
+      },
     },
     closed: {
       cancelled: t("closed.cancelled"),
@@ -210,6 +231,12 @@ async function PlanDetails({
 
   return (
     <article className="flex flex-col gap-6 py-4">
+      <TrackPlanView
+        planId={planId}
+        category={view.categorySlug}
+        audience={view.audience}
+        source={source}
+      />
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <AudienceBadge audience={toCardAudience(view.audience)} />
@@ -238,7 +265,10 @@ async function PlanDetails({
         ) : null}
       </ul>
 
-      <SpotsMeter filled={view.status === "full" ? view.capacity : view.spotsTaken} total={view.capacity} />
+      <SpotsMeter
+        filled={view.status === "full" ? view.capacity : view.spotsTaken}
+        total={view.capacity}
+      />
 
       <section aria-label={t("join.label")}>
         <JoinPanel
@@ -310,7 +340,10 @@ async function PlanDetails({
         </section>
       ) : null}
 
-      <section aria-label={share("title")} className="flex flex-col gap-3 border-t border-line pt-6">
+      <section
+        aria-label={share("title")}
+        className="flex flex-col gap-3 border-t border-line pt-6"
+      >
         <h2 className="text-lg font-bold">{share("title")}</h2>
         <ShareActions
           url={url}

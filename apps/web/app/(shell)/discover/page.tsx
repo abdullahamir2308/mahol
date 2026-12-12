@@ -1,3 +1,4 @@
+import { logger } from "@/lib/log";
 import { pickMessages } from "@mahol/i18n";
 import { buttonClassName, EmptyState, PlanCardSkeleton } from "@mahol/ui";
 import type { Metadata } from "next";
@@ -101,7 +102,7 @@ async function Results({
   try {
     page = await loadPlansPage(supabase, context, filters, null);
   } catch (error) {
-    console.error("discover: loading plans failed", error);
+    logger.error("discover: loading plans failed", { error });
     const ui = await getTranslations("ui.emptyState");
     return (
       <EmptyState

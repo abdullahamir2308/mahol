@@ -36,7 +36,8 @@ export function buildPlanMetadata(input: {
   const description = restricted ? text.genericDescription : text.describe(plan);
 
   return {
-    title,
+    // The generic title already names the brand; the layout template would add it twice.
+    title: restricted ? { absolute: title } : title,
     description,
     alternates: { canonical: url },
     // A restricted plan's existence is not something search engines should list.

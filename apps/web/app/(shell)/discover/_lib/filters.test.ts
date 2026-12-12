@@ -19,7 +19,10 @@ describe("parseDiscoverFilters", () => {
       when: "weekend",
       date: null,
     });
-    expect(parseDiscoverFilters({ date: "2026-12-20" })).toEqual({ ...NO_FILTERS, date: "2026-12-20" });
+    expect(parseDiscoverFilters({ date: "2026-12-20" })).toEqual({
+      ...NO_FILTERS,
+      date: "2026-12-20",
+    });
   });
 
   it("returns no filters for an empty query", () => {
@@ -74,7 +77,10 @@ describe("serializeFilters / discoverHref", () => {
 describe("withFilter / clearFilters / hasActiveFilters", () => {
   it("choosing a preset clears the date and the other way round", () => {
     const withDate = withFilter(NO_FILTERS, { date: "2026-12-20" });
-    expect(withFilter(withDate, { when: "weekend" })).toMatchObject({ when: "weekend", date: null });
+    expect(withFilter(withDate, { when: "weekend" })).toMatchObject({
+      when: "weekend",
+      date: null,
+    });
     const withPreset = withFilter(NO_FILTERS, { when: "weekend" });
     expect(withFilter(withPreset, { date: "2026-12-20" })).toMatchObject({
       when: null,

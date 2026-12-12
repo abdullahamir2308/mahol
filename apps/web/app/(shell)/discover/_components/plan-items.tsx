@@ -25,7 +25,7 @@ export function PlanItems({
       {plans.map((plan) => (
         <li key={plan.id}>
           <PlanCard
-            href={`/p/${plan.id}`}
+            href={`/p/${plan.id}?src=discover`}
             linkAs={Link}
             headingLevel={2}
             title={plan.title}

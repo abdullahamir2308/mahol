@@ -44,18 +44,21 @@ async function refName(
   table: "cities" | "categories",
   id: string,
   locale: Locale,
-): Promise<string> {
+): Promise<{ name: string; slug: string }> {
   const { data, error } = await client
     .from(table)
-    .select("name_en, name_ur")
+    .select("slug, name_en, name_ur")
     .eq("id", id)
     .maybeSingle();
   if (error) throw toMaholDbError(error);
-  if (!data) return "";
-  return locale === "ur" ? data.name_ur : data.name_en;
+  if (!data) return { name: "", slug: "" };
+  return { name: locale === "ur" ? data.name_ur : data.name_en, slug: data.slug };
 }
 
-function fromDetail(detail: PlanDetail, names: { category: string; city: string }): PlanPageData {
+function fromDetail(
+  detail: PlanDetail,
+  names: { category: string; categorySlug: string; city: string },
+): PlanPageData {
   const view = fromPlanDetail(detail, names);
   const membership = detail.viewerMembership?.status ?? null;
   const isHost = detail.isHost;
@@ -103,7 +106,11 @@ export async function loadPlanPage(
         refName(client, "categories", detail.plan.category_id, locale),
         refName(client, "cities", detail.plan.city_id, locale),
       ]);
-      return fromDetail(detail, { category, city });
+      return fromDetail(detail, {
+        category: category.name,
+        categorySlug: category.slug,
+        city: city.name,
+      });
     }
   }
 

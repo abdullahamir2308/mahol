@@ -1,0 +1,89 @@
+import { getAnonPublicPlan } from "@/app/p/[id]/_lib/anon";
+import { logger, withRequestContext } from "@/lib/log";
+import { uuidSchema } from "@mahol/core";
+import type { PublicPlan } from "@mahol/db";
+import { loadMessages } from "@mahol/i18n/messages";
+import { TIME_ZONE } from "@mahol/i18n";
+import { createTranslator } from "next-intl";
+import { ImageResponse } from "next/og";
+import { OG_SIZE, OgCardView } from "./_components/og-card";
+import { buildOgCard, type OgText } from "./_lib/card";
+
+// Reads the request URL and the database, so never prerendered. The CDN cache below does the caching.
+export const dynamic = "force-dynamic";
+
+const CACHE_OK = "public, max-age=300, s-maxage=300, stale-while-revalidate=3600";
+const CACHE_FALLBACK = "public, max-age=60, s-maxage=60";
+
+const DAY = { weekday: "short", day: "numeric", month: "short", timeZone: TIME_ZONE } as const;
+const TIME = { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE } as const;
+
+/** The brand lockup from /public, fetched once per server instance. Null when it can't be loaded. */
+let logoCache: Promise<string | null> | undefined;
+function loadLogo(origin: string): Promise<string | null> {
+  logoCache ??= fetch(new URL("/brand/lockup-en.png", origin))
+    .then(async (res) => {
+      if (!res.ok) return null;
+      return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+    })
+    .catch(() => null);
+  return logoCache.then((logo) => {
+    if (logo === null) logoCache = undefined; // try again next time
+    return logo;
+  });
+}
+
+async function ogText(): Promise<{ text: OgText; brand: string }> {
+  const messages = await loadMessages("en");
+  const share = createTranslator({ locale: "en", messages, namespace: "share.og" });
+  const ui = createTranslator({ locale: "en", messages, namespace: "ui" });
+  const card = createTranslator({ locale: "en", messages, namespace: "ui.planCard" });
+  const day = new Intl.DateTimeFormat("en-US", DAY);
+  const time = new Intl.DateTimeFormat("en-US", TIME);
+  const money = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "PKR",
+    maximumFractionDigits: 0,
+  });
+  return {
+    brand: createTranslator({ locale: "en", messages, namespace: "brand" })("name"),
+    text: {
+      genericTitle: share("genericTitle"),
+      genericSubtitle: share("genericSubtitle"),
+      full: share("full"),
+      free: card("free"),
+      spotsLeft: (count) => share("spotsLeft", { count }),
+      when: (date) => ui("dateAndTime", { date: day.format(date), time: time.format(date) }),
+      cost: (pkr) => card("perPerson", { amount: money.format(pkr) }),
+    },
+  };
+}
+
+/**
+ * Link-preview image for a plan: GET /api/og?plan=<id>. Always the LOGGED-OUT view (no cookies are read),
+ * so WhatsApp, Instagram and a signed-in user see the same thing and nothing private can leak into it.
+ * Restricted (women-only / men-only), missing and malformed ids all get the same generic Mahol card.
+ */
+export const GET = withRequestContext("/api/og", async (request: Request) => {
+  const url = new URL(request.url);
+  const id = url.searchParams.get("plan");
+
+  let plan: PublicPlan | null = null;
+  let failed = false;
+  if (id !== null && uuidSchema.safeParse(id).success) {
+    try {
+      plan = await getAnonPublicPlan(id);
+    } catch (error) {
+      failed = true;
+      logger.error("og: loading plan failed", { error });
+    }
+  }
+
+  const [{ text, brand }, logo] = await Promise.all([ogText(), loadLogo(url.origin)]);
+  const card = buildOgCard(plan, text);
+
+  return new ImageResponse(<OgCardView card={card} logo={logo} brand={brand} />, {
+    ...OG_SIZE,
+    headers: { "Cache-Control": plan && !failed ? CACHE_OK : CACHE_FALLBACK },
+  });
+});

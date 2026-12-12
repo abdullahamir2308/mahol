@@ -9,8 +9,10 @@ export async function getWhenFormatter() {
     getTranslations("ui"),
     getTranslations("plan"),
   ]);
-  const time = (date: Date) =>
-    isolateLtr(format.dateTime(date, { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE }));
+  const time = (date: Date, plain = false) => {
+    const text = format.dateTime(date, { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE });
+    return plain ? text : isolateLtr(text);
+  };
   const day = (date: Date, style: "short" | "long") =>
     format.dateTime(
       date,
@@ -19,8 +21,9 @@ export async function getWhenFormatter() {
         : { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE },
     );
 
-  const when = (date: Date, style: "short" | "long" = "short") =>
-    ui("dateAndTime", { date: day(date, style), time: time(date) });
+  /** `plain`: no bidi marks, for metadata and link previews (plain text, not rendered by us). */
+  const when = (date: Date, style: "short" | "long" = "short", plain = false) =>
+    ui("dateAndTime", { date: day(date, style), time: time(date, plain) });
 
   /** "Sunday, December 20, 2026, 6:00 PM to 9:00 PM"; multi-day plans show both dates. */
   const range = (start: Date, end: Date | null) => {

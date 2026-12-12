@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@/lib/analytics";
 import { Button, buttonClassName, useToast } from "@mahol/ui";
 import { Copy, MessageCircle, Share2 } from "lucide-react";
 import { useSyncExternalStore } from "react";
@@ -14,7 +15,8 @@ export interface ShareLabels {
 }
 
 const noopSubscribe = () => () => {};
-const canNativeShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
+const canNativeShare = () =>
+  typeof navigator !== "undefined" && typeof navigator.share === "function";
 
 /**
  * Share row: WhatsApp first (the link people actually use in Pakistan), then copy-link with a toast, and
@@ -40,7 +42,7 @@ export function ShareActions({
   const nativeShare = useSyncExternalStore(noopSubscribe, canNativeShare, () => false);
 
   async function copy() {
-    // TODO(analytics): share_clicked { channel: "copy" }
+    track("plan_shared", { channel: "copy_link" });
     try {
       await navigator.clipboard.writeText(url);
       toast({ title: labels.copied, tone: "success" });
@@ -50,7 +52,7 @@ export function ShareActions({
   }
 
   async function share() {
-    // TODO(analytics): share_clicked { channel: "native" }
+    track("plan_shared", { channel: "native_share" });
     try {
       await navigator.share({ title, text: message, url });
     } catch {
@@ -64,7 +66,7 @@ export function ShareActions({
         href={whatsappHref}
         target="_blank"
         rel="noopener noreferrer"
-        // TODO(analytics): share_clicked { channel: "whatsapp" } (a link, so track on click)
+        onClick={() => track("plan_shared", { channel: "whatsapp" })}
         className={buttonClassName({ size: "lg", fullWidth: true })}
       >
         <MessageCircle aria-hidden="true" className="size-5" />

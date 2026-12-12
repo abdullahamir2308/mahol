@@ -28,7 +28,15 @@ export interface JoinLabels {
 
 const IDLE: JoinActionState = { status: "idle" };
 
-function Notice({ icon, title, children }: { icon: ReactNode; title?: string; children?: ReactNode }) {
+function Notice({
+  icon,
+  title,
+  children,
+}: {
+  icon: ReactNode;
+  title?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex gap-3 rounded-card border border-line bg-surface p-4">
       <span aria-hidden="true" className="mt-0.5 shrink-0 text-ink">
@@ -62,7 +70,8 @@ export function JoinPanel({
   const { toast } = useToast();
 
   useEffect(() => {
-    if (state.status === "done") toast({ title: labels.state[state.member].title, tone: "success" });
+    if (state.status === "done")
+      toast({ title: labels.state[state.member].title, tone: "success" });
     // `labels` is a fresh object each render; the outcome alone should trigger the toast.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, toast]);
