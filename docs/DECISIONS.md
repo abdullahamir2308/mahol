@@ -31,3 +31,13 @@ Context: these came up while building the platform foundation (PR #4). Decision:
 
 ## 2026-12-11 — Supabase config is `config.jsonc`
 Context: the Supabase CLI 3.x writes `supabase/config.jsonc`, and CI was looking for `config.toml`, so the db job silently skipped. Decision: CI and deploy-staging accept either file. Owner: Orchestrator. Revisit: —
+
+## 2026-12-12 — Invite-only sign-up is enforced in Supabase, not only in the UI
+Context: the PR #16 review found the `public_signup` PostHog flag gated only the UI. Direct calls to Supabase Auth could create accounts and send SMS to any country. Decision: a Before User Created auth hook rejects non-Pakistani numbers always, and rejects new accounts unless the DB setting `app_settings.public_signup` is true or the phone is in `signup_invites`. Opening sign-up means flipping both the DB setting and the PostHog flag (runbook: deploy.md). Owner: Orchestrator. Revisit: public launch.
+
+## 2026-12-12 — Accepted risks for the closed beta (auth)
+Context: findings from the PR #16 review. Decision:
+- Phone enumeration. While sign-up is closed, the sign-in flow reveals whether a number has an account. Accepted for the closed beta, and it goes away once sign-up opens. Mitigation in P2: Turnstile on OTP requests and per-IP limits.
+- 18+ is self-declared (§1.3). A user can set `is_18_confirmed` on their own row. There is no ID check at MVP.
+- Auth tokens are JS-readable cookies, because OTP verify runs in the browser (@supabase/ssr default). In production they're set `Secure`, and a strict CSP is a Phase 2 hardening item.
+Owner: Orchestrator (Abdullah may overrule). Revisit: Phase 2 security review.
