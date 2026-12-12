@@ -18,7 +18,7 @@ Budget: 150 KB for the shell and for Discover and the plan page (docs/design.md 
 
 1. `/sign-in` -105 to -111 KB: the Supabase browser client (auth, realtime, storage, postgrest, about 55 KB gz) is loaded
    on demand (warmed 1.2 s after the page is interactive, so the first tap does not wait), and the form no longer imports
-   zod (about 27 KB gz): `@mahol/core` has new zod-free helpers (`isNationalPhone`, `isOtpCode`, ...) built from the same
+   zod (about 27 KB gz): `@mahol/core` has zod-free helpers (`isValidNationalNumber`, `nationalToE164`, `isOtpCode`, ...; country-driven, in `schemas/plain.ts`) built from the same
    patterns as the zod schemas, and `sideEffects: false` lets the bundler drop what a page does not use.
 2. All routes with a `NextIntlClientProvider` -8 to -9 KB: next-intl `experimental.messages.precompile` compiles ICU messages
    at build time, so the ICU parser (`@formatjs/icu-messageformat-parser`, about 10 KB gz) is no longer shipped.

@@ -9,6 +9,7 @@ import { ImageResponse } from "next/og";
 import { OG_SIZE, OgCardView } from "./_components/og-card";
 import { buildOgCard, type OgText } from "./_lib/card";
 import { loadOgCover, ogCoverSource } from "./_lib/cover";
+import { ogAssetOrigin } from "./_lib/asset-origin";
 import { color } from "@mahol/ui/tokens";
 import { categoryTintKey } from "@mahol/ui";
 
@@ -21,17 +22,22 @@ const CACHE_FALLBACK = "public, max-age=60, s-maxage=60";
 const DAY = { weekday: "short", day: "numeric", month: "short", timeZone: TIME_ZONE } as const;
 const TIME = { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE } as const;
 
-/** The brand lockup from /public, fetched once per server instance. Null when it can't be loaded. */
-let logoCache: Promise<string | null> | undefined;
-function loadLogo(origin: string): Promise<string | null> {
-  logoCache ??= fetch(new URL("/brand/lockup-en.png", origin))
-    .then(async (res) => {
-      if (!res.ok) return null;
-      return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
-    })
-    .catch(() => null);
-  return logoCache.then((logo) => {
-    if (logo === null) logoCache = undefined; // try again next time
+/** The brand lockup from /public, fetched once per server instance and origin. Null when it can't be loaded. */
+const logoCache = new Map<string, Promise<string | null>>();
+function loadLogo(origin: string | null): Promise<string | null> {
+  if (!origin) return Promise.resolve(null);
+  let pending = logoCache.get(origin);
+  if (!pending) {
+    pending = fetch(new URL("/brand/lockup-en.png", origin))
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+      })
+      .catch(() => null);
+    logoCache.set(origin, pending);
+  }
+  return pending.then((logo) => {
+    if (logo === null) logoCache.delete(origin); // try again next time
     return logo;
   });
 }
@@ -83,10 +89,18 @@ export const GET = withRequestContext("/api/og", async (request: Request) => {
   }
 
   const coverSource = ogCoverSource(plan, process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+  const assetOrigin = ogAssetOrigin({
+    siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+    vercelUrl: process.env.VERCEL_URL,
+    requestOrigin: url.origin,
+  });
   const [{ text, brand }, logo, cover] = await Promise.all([
     ogText(),
-    loadLogo(url.origin),
-    loadOgCover(coverSource, url.origin),
+    loadLogo(assetOrigin),
+    // Library covers are static assets on our own origin; uploads use the Supabase URL in coverSource.
+    coverSource?.kind === "library" && !assetOrigin
+      ? Promise.resolve(null)
+      : loadOgCover(coverSource, assetOrigin ?? url.origin),
   ]);
   const card = buildOgCard(plan, text);
   const tintKey = plan && !plan.restricted ? categoryTintKey(plan.category_slug) : null;

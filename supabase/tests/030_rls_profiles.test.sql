@@ -1,7 +1,7 @@
 -- RLS for profiles, user_interests and the public_profiles view (hide_from_men, photo_visibility).
 -- Roles: owner, other male user, other female user, anon, admin (+ unknown-gender user).
 begin;
-select plan(54);
+select plan(68);
 
 select tests.create_user('owner', 'female');
 select tests.create_user('male', 'male');
@@ -96,64 +96,97 @@ select tests.clear_authentication();
 select is((select bio from public.profiles where id = tests.user_id('owner')), 'Hello', 'profiles: denied updates left the row unchanged');
 update public.profiles set gender = null, is_18_confirmed = false, birth_year = null where id = tests.user_id('nogender');
 
--- ======================================== public_profiles =====================================
+-- ======================================== get_public_profiles =================================
+-- Relationships (finding: the public_profiles view let any onboarded user scrape every profile):
+--   male hosts a family plan that owner, hidden, banned, p_everyone, p_women and p_nobody requested;
+--   female hosts a women_only plan that hidden, p_women, p_members and p_nobody requested;
+--   male and p_members are approved together in 'Shared plan' (host: host).
+select tests.clear_authentication();
+select tests.create_plan('Male plan', 'male', 'family');
+select tests.add_member('Male plan', k, 'requested')
+from unnest(array['owner', 'hidden', 'banned', 'p_everyone', 'p_women', 'p_nobody']) as k;
+select tests.create_plan('Female plan', 'female', 'women_only');
+select tests.add_member('Female plan', k, 'requested')
+from unnest(array['hidden', 'p_women', 'p_members', 'p_nobody']) as k;
+
+create function tests.pp_count(p_keys text[])
+returns integer language sql set search_path = '' as $$
+  select count(*)::int from public.get_public_profiles(
+    array(select tests.user_id(k) from unnest(p_keys) as k));
+$$;
+create function tests.pp_avatar(p_key text)
+returns text language sql set search_path = '' as $$
+  select avatar_path from public.get_public_profiles(array[tests.user_id(p_key)]);
+$$;
+grant execute on all functions in schema tests to anon, authenticated;
+
 select tests.authenticate_as_anon();
-select throws_ok($$ select * from public.public_profiles $$, '42501', null, 'public_profiles: anon has no access');
+select throws_ok($$ select * from public.public_profiles $$, '42501', null, 'public_profiles view: anon has no access');
+select throws_ok($$ select * from public.get_public_profiles(array[gen_random_uuid()]) $$, '42501', null,
+  'get_public_profiles: anon cannot call it');
 
 select tests.authenticate_as('male');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('owner')), 1,
-  'public_profiles: male user sees a normal female profile');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('hidden')), 0,
-  'public_profiles: hide_from_men hides the profile from a male user');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('banned')), 0,
-  'public_profiles: banned users are hidden');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_everyone')), 'avatars/e.webp',
-  'public_profiles: photo everyone -> visible to a male user');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_women')), null,
-  'public_profiles: photo women -> hidden from a male user');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_members')), 'avatars/m.webp',
-  'public_profiles: photo members -> visible to a fellow approved member');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_nobody')), null,
-  'public_profiles: photo nobody -> hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('p_nobody')), 1,
-  'public_profiles: photo nobody still returns the profile (without the photo)');
+select throws_ok($$ select * from public.public_profiles $$, '42501', null,
+  'public_profiles view: signed-in users can no longer select it (no scraping)');
+select is(tests.pp_count(array['owner']), 1, 'get_public_profiles: host sees a requester of their plan');
+select is(tests.pp_count(array['hidden']), 0, 'get_public_profiles: hide_from_men hides a requester from a male host');
+select is(tests.pp_count(array['banned']), 0, 'get_public_profiles: banned users are hidden');
+select is(tests.pp_avatar('p_everyone'), 'avatars/e.webp', 'get_public_profiles: photo everyone -> visible to a male user');
+select is(tests.pp_avatar('p_women'), null, 'get_public_profiles: photo women -> hidden from a male user');
+select is(tests.pp_avatar('p_members'), 'avatars/m.webp', 'get_public_profiles: photo members -> visible to a fellow approved member');
+select is(tests.pp_avatar('p_nobody'), null, 'get_public_profiles: photo nobody -> hidden');
+select is(tests.pp_count(array['p_nobody']), 1, 'get_public_profiles: photo nobody still returns the profile (without the photo)');
+select is(tests.pp_count(array['host']), 1, 'get_public_profiles: the host of a plan the viewer can see');
+select is(tests.pp_count(array['female']), 0, 'get_public_profiles: not the host of a plan the viewer cannot see (women_only)');
+select is(tests.pp_count(array['female', 'nogender', 'admin']), 0, 'get_public_profiles: unrelated users return nothing');
 
 select tests.authenticate_as('female');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('hidden')), 1,
-  'public_profiles: hide_from_men profile is visible to a female user');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_women')), 'avatars/w.webp',
-  'public_profiles: photo women -> visible to a female user');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_members')), null,
-  'public_profiles: photo members -> hidden from a non-member');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_nobody')), null,
-  'public_profiles: photo nobody -> hidden from a female user');
+select is(tests.pp_count(array['hidden']), 1, 'get_public_profiles: hide_from_men requester is visible to a female host');
+select is(tests.pp_avatar('p_women'), 'avatars/w.webp', 'get_public_profiles: photo women -> visible to a female user');
+select is(tests.pp_avatar('p_members'), null, 'get_public_profiles: photo members -> hidden from a non-member');
+select is(tests.pp_avatar('p_nobody'), null, 'get_public_profiles: photo nobody -> hidden from a female user');
+select is(tests.pp_count(array['owner', 'p_everyone']), 0, 'get_public_profiles: female sees nothing of unrelated users');
+select is(tests.pp_count(array['male']), 1, 'get_public_profiles: host of a family plan is visible to a woman');
+
+select tests.authenticate_as('owner');
+select is(tests.pp_count(array['male']), 1, 'get_public_profiles: a requester sees the host');
+select is(tests.pp_count(array['p_everyone', 'p_nobody']), 0,
+  'get_public_profiles: requesters do not see each other (only the approved roster does)');
 
 select tests.authenticate_as('nogender');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('hidden')), 0,
-  'public_profiles: hide_from_men also hides from users whose gender is unknown');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_women')), null,
-  'public_profiles: photo women -> hidden from unknown gender');
+select is(tests.pp_count(array['hidden', 'owner', 'male']), 0, 'get_public_profiles: a viewer who has not onboarded sees nothing');
+select is(tests.pp_avatar('p_women'), null, 'get_public_profiles: photo women -> hidden from unknown gender');
 
 select tests.authenticate_as('hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('hidden')), 1,
-  'public_profiles: a hidden user sees themself');
+select is(tests.pp_count(array['hidden']), 1, 'get_public_profiles: a hidden user sees themself');
 select tests.authenticate_as('p_nobody');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_nobody')), 'avatars/n.webp',
-  'public_profiles: owner always sees own photo');
+select is(tests.pp_avatar('p_nobody'), 'avatars/n.webp', 'get_public_profiles: owner always sees own photo');
 
 select tests.authenticate_as('admin');
-select is((select count(*)::int from public.public_profiles where id in (tests.user_id('hidden'), tests.user_id('banned'))), 1,
-  'public_profiles: admin sees hide_from_men profiles; banned rows are hidden from everyone (use profiles)');
-select is((select avatar_path from public.public_profiles where id = tests.user_id('p_nobody')), 'avatars/n.webp',
-  'public_profiles: admin sees every photo');
+select is(tests.pp_count(array['hidden', 'banned']), 1,
+  'get_public_profiles: admin sees hide_from_men profiles; banned rows are hidden from everyone (use profiles)');
+select is(tests.pp_avatar('p_nobody'), 'avatars/n.webp', 'get_public_profiles: admin sees every photo');
 
 select tests.authenticate_as('male');
-select throws_ok($$ update public.public_profiles set bio = 'x' $$, '55000', null, 'public_profiles: read-only for users');
+select throws_ok($$ select * from public.get_public_profiles(array(select gen_random_uuid() from generate_series(1, 51))) $$,
+  '22023', 'invalid_input', 'get_public_profiles: at most 50 ids');
+select throws_ok($$ select * from public.get_public_profiles(null) $$, '22023', 'invalid_input',
+  'get_public_profiles: ids are required');
+select is((select count(*)::int from public.get_public_profiles('{}')), 0, 'get_public_profiles: empty list -> nothing');
+select throws_ok($$ update public.public_profiles set bio = 'x' $$, '55000', null, 'public_profiles view: read-only');
 
 select tests.clear_authentication();
 select hasnt_column('public', 'public_profiles', 'gender', 'public_profiles does not expose gender');
 select hasnt_column('public', 'public_profiles', 'birth_year', 'public_profiles does not expose birth_year');
 select hasnt_column('public', 'public_profiles', 'hide_from_men', 'public_profiles does not expose privacy flags');
+select is(
+  (select p.proargnames::text[] from pg_proc p where p.oid = 'public.get_public_profiles(uuid[])'::regprocedure),
+  array['p_ids', 'id', 'first_name', 'last_initial', 'city_id', 'bio', 'avatar_path', 'is_verified_host', 'reliability_score'],
+  'get_public_profiles returns only public columns (no gender, birth year or privacy flags)');
+select ok(
+  (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p
+    where p.oid = 'public.get_public_profiles(uuid[])'::regprocedure),
+  'get_public_profiles is SECURITY DEFINER with an empty search_path');
 
 -- ======================================== user_interests ======================================
 select tests.authenticate_as('owner');

@@ -36,6 +36,9 @@ export function planFailureFromDb(error: unknown): PlanFailure {
       return { status: "error", code: "plan_not_found" };
     case "not_authenticated":
       return { status: "error", code: "not_authenticated" };
+    case "host_not_allowed":
+      // Publishing a draft or moving a plan re-runs the host rules (18+, audience, live city and category).
+      return { status: "error", code: "not_allowed" };
     case "unknown":
       // 42501 on an insert means a row-level security policy said no (can_host_plan): the audience
       // does not match the host's gender, the city or category is not live, or the account is inactive.

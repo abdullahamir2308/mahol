@@ -68,13 +68,13 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 |---|---|---|---|---|
 | `SUPABASE_PROJECT_REF` | var | yes | yes | migrations, functions |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | yes | reference copies for builds and tests |
-| `SUPABASE_ACCESS_TOKEN` | secret | **not set yet** | yes | `supabase link`, `db push`, backups API |
+| `SUPABASE_ACCESS_TOKEN` | secret | yes | yes | `supabase link`, `db push`, backups API |
 | `SUPABASE_DB_PASSWORD` | secret | yes | yes | `db push` |
 | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | yes | server-side tests (never client) |
-| `VERCEL_TOKEN` | secret | not set yet | yes | deploys |
-| `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | after Terraform | yes | deploys |
+| `VERCEL_TOKEN` | secret | **set by Abdullah** (`gh secret set VERCEL_TOKEN --env staging`) | yes | deploys |
+| `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | yes (project `mahol-staging`) | yes (project `mahol`, on Pro) | deploys |
 | `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | optional | optional | smoke tests through Vercel Deployment Protection |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | yes | optional | smoke tests through Vercel Deployment Protection |
 | `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` (vars) | | optional | optional | Sentry source map upload during `vercel build`; skipped with a notice when unset (`oncall.md`) |
 | `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |
 
@@ -107,3 +107,6 @@ Give it `lint`, `typecheck` and `test` scripts and Turborepo picks it up (a pack
 - `tsconfig.json`: `{ "extends": "../../tsconfig.base.json" }` (or `@mahol/config/tsconfig/library.json`).
 - `vitest.config.mts`: `defineConfig(vitestPreset({ environment: "node" }))` from `@mahol/config/vitest`. The preset sets `passWithNoTests`.
 - Generated files named `*.generated.*` or `database.types.ts` are ignored by ESLint and Prettier.
+
+## Staging on Vercel Hobby
+Staging is a separate Vercel project, `mahol-staging` (region bom1, Node 24, preview deployments off), created 12 Dec 2026. Hobby has no custom environments, so the project's **production** target is staging: `deploy-staging.yml` runs `vercel deploy --prebuilt --prod` against it, and `https://mahol-staging.vercel.app` is the staging URL. The real production app is a different project (`mahol`, on Pro) with its own `VERCEL_PROJECT_ID` in the `production` GitHub Environment, so a staging deploy can never touch it. Vercel Authentication protects every staging URL (only the account owner can open them); CI's smoke tests pass with `VERCEL_AUTOMATION_BYPASS_SECRET`. The project has no Git connection: only CI deploys it. Env vars (production target): the staging Supabase URL and keys, `NEXT_PUBLIC_APP_ENV=staging`, `NEXT_PUBLIC_SITE_URL`, `LOG_HASH_SALT`.

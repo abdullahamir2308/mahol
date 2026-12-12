@@ -31,7 +31,7 @@ export const getSessionUser = cache(async (): Promise<User | null> => {
 
 /**
  * The signed-in user's own `profiles` row (owner-only via RLS), or null when logged out.
- * Use this for one's own data: `public_profiles` returns nothing for users who haven't onboarded.
+ * Use this for one's own data: `get_public_profiles` returns nothing for users who haven't onboarded.
  */
 export const getMyProfile = cache(async (): Promise<MyProfile | null> => {
   const user = await getSessionUser();

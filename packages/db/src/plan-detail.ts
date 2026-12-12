@@ -4,24 +4,34 @@ import { toMaholDbError } from "./errors";
 export const PLAN_DETAIL_COLUMNS =
   "id, host_id, category_id, city_id, title, description, starts_at, ends_at, is_multi_day, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr, cost_note, audience, join_mode, skill_level, status, cover_path, cover_preset, cover_color, created_at, updated_at" as const;
 
-export const PUBLIC_PROFILE_COLUMNS =
-  "id, first_name, last_initial, city_id, bio, avatar_path, is_verified_host, reliability_score" as const;
-
 const MEMBER_COLUMNS = "id, plan_id, user_id, role, status, requested_at, decided_at" as const;
 
+/** `get_public_profiles` takes at most this many ids per call. */
+export const PUBLIC_PROFILES_BATCH = 50;
+
 /**
- * Batch-load public profiles. Users hidden from the viewer (hide_from_men, banned, deleted) are
- * simply absent from the result: render them as an anonymous member.
+ * Batch-load public profiles through the `get_public_profiles` RPC (the `public_profiles` view is
+ * not readable by clients). It only returns people the viewer has a relationship with (self, hosts
+ * of plans they can see, approved co-members, people on their own plans) and applies each
+ * person's privacy (hide_from_men, photo rules). Anyone else, banned or deleted is simply absent
+ * from the result: render "This profile isn't available" or an anonymous member.
  */
 export async function getPublicProfiles(client: MaholClient, userIds: readonly string[]) {
   const ids = [...new Set(userIds)].filter(isUuid);
-  if (ids.length === 0) return new Map<string, PublicProfile>();
-  const { data, error } = await client
-    .from("public_profiles")
-    .select(PUBLIC_PROFILE_COLUMNS)
-    .in("id", ids);
-  if (error) throw toMaholDbError(error);
-  return new Map((data ?? []).map((p) => [p.id, p] as const));
+  const profiles = new Map<string, PublicProfile>();
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += PUBLIC_PROFILES_BATCH) {
+    batches.push(ids.slice(i, i + PUBLIC_PROFILES_BATCH));
+  }
+  const results = await Promise.all(
+    batches.map((batch) => client.rpc("get_public_profiles", { p_ids: batch })),
+  );
+  for (const { data, error } of results) {
+    if (error) throw toMaholDbError(error);
+    // Generated RPC types mark every column non-null; the function can return nulls (avatar_path, bio…).
+    for (const p of (data ?? []) as PublicProfile[]) profiles.set(p.id, p);
+  }
+  return profiles;
 }
 
 export type PublicProfile = {
