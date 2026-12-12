@@ -107,14 +107,15 @@ jobs:
         if: steps.plan.outputs.functions == 'true'
         run: .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
 
-      # UNVERIFIED until the Vercel project exists: the staging target is a Vercel custom
-      # environment (docs/runbooks/ci-cd.md). Check `vercel deploy --target=staging` on first run.
+      # Staging is its own Vercel project, `mahol-staging` (Hobby plan: no custom environments), and its
+      # production target IS staging. The real production app is a separate project on Pro
+      # (docs/DECISIONS.md, 2026-12-12). So `--prod` below deploys staging, never the live app.
       - name: Remember the current staging deployment (for rollback)
         id: previous
         if: steps.plan.outputs.vercel == 'true'
         run: |
           previous="$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \
-            "https://api.vercel.com/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_ORG_ID&target=staging&state=READY&limit=1" \
+            "https://api.vercel.com/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_ORG_ID&target=production&state=READY&limit=1" \
             | jq -r '.deployments[0].url // empty' || true)"
           echo "url=$previous" >> "$GITHUB_OUTPUT"
 
@@ -129,9 +130,9 @@ jobs:
           SENTRY_RELEASE: ${{ env.SHA }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
-          vercel pull --yes --environment=staging
-          vercel build --target=staging
-          url="$(vercel deploy --prebuilt --target=staging --env GIT_COMMIT_SHA="$SHA")"
+          vercel pull --yes --environment=production
+          vercel build --prod
+          url="$(vercel deploy --prebuilt --prod --env GIT_COMMIT_SHA="$SHA")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
 
