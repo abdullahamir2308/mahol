@@ -59,7 +59,9 @@ describe("paths", () => {
 
   it("isCoverPathOf: only this plan's folder and a plain key", () => {
     expect(isCoverPathOf(PLAN, `${PLAN}/test-upload-key-0001`)).toBe(true);
-    expect(isCoverPathOf(PLAN, `00000000-0000-0000-0000-000000000000/test-upload-key-0001`)).toBe(false);
+    expect(isCoverPathOf(PLAN, `00000000-0000-0000-0000-000000000000/test-upload-key-0001`)).toBe(
+      false,
+    );
     expect(isCoverPathOf(PLAN, `${PLAN}/a/b`)).toBe(false);
     expect(isCoverPathOf(PLAN, null)).toBe(false);
   });
