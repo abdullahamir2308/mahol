@@ -179,8 +179,8 @@ export function SignInForm({
     return (
       <form noValidate onSubmit={onSubmitPhone} className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold">{t("signIn.heading")}</h1>
-          <p className="text-base text-muted">{t("signIn.intro")}</p>
+          <h1 className="text-title">{t("signIn.heading")}</h1>
+          <p className="text-body text-muted">{t("signIn.intro")}</p>
         </div>
         <PhoneInput
           name="phone"
@@ -213,8 +213,8 @@ export function SignInForm({
       className="flex flex-col gap-6"
     >
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold">{t("signIn.otpHeading")}</h1>
-        <p className="text-base text-muted">
+        <h1 className="text-title">{t("signIn.otpHeading")}</h1>
+        <p className="text-body text-muted">
           {t.rich("signIn.sentTo", { phone: formatPkPhone(phone), ltr })}
         </p>
       </div>

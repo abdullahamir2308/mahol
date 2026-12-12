@@ -436,7 +436,8 @@
     "notifications": {
       "title": "اطلاعات",
       "emptyTitle": "کوئی نئی بات نہیں",
-      "emptyDescription": "درخواستیں، منظوریاں اور یاد دہانیاں یہاں نظر آئیں گی۔"
+      "emptyDescription": "درخواستیں، منظوریاں اور یاد دہانیاں یہاں نظر آئیں گی۔",
+      "emptyAction": "پلان ڈھونڈیں"
     },
     "profile": {
       "title": "پروفائل",

@@ -436,7 +436,8 @@
     "notifications": {
       "title": "Notifications",
       "emptyTitle": "Nothing new",
-      "emptyDescription": "Requests, approvals and reminders will show up here."
+      "emptyDescription": "Requests, approvals and reminders will show up here.",
+      "emptyAction": "Find a plan"
     },
     "profile": {
       "title": "Profile",

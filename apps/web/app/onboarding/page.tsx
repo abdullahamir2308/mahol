@@ -35,7 +35,9 @@ export default async function OnboardingPage({
     // RLS returns only interests of live categories (interests_select_live_category).
     supabase
       .from("interests")
-      .select("id, name_en, name_ur, sort, category:categories!inner(id, name_en, name_ur, sort)"),
+      .select(
+        "id, name_en, name_ur, sort, category:categories!inner(id, slug, name_en, name_ur, sort)",
+      ),
     supabase.from("user_interests").select("interest_id").eq("user_id", user.id),
   ]);
   if (citiesRes.error || interestsRes.error) {
@@ -50,6 +52,7 @@ export default async function OnboardingPage({
     const category = row.category;
     const group = groups.get(category.id) ?? {
       id: category.id,
+      slug: category.slug,
       label: ur ? category.name_ur : category.name_en,
       sort: category.sort,
       options: [],
