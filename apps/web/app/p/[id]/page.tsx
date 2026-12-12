@@ -274,6 +274,7 @@ async function PlanDetails({
       coverColor: view.cover.color,
     },
     COVER_SIZES.hero,
+    { presized: true },
   );
   const filled = view.status === "full" ? view.capacity : view.spotsTaken;
   const stats = [

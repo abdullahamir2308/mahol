@@ -7,6 +7,20 @@ beforeEach(() => vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co
 afterEach(() => vi.unstubAllEnvs());
 
 describe("coverSource", () => {
+  it("the hero uses the library's pre-sized WebP variants (no optimiser on the LCP path)", () => {
+    const src = coverSource(
+      { kind: "library", slug: "sports", n: 2, color: "#000000", alt: "", auto: false },
+      COVER_SIZES.hero,
+      { presized: true },
+    );
+    expect(src).toEqual({
+      src: "/covers/sports/2-800.webp",
+      srcSet: "/covers/sports/2-800.webp 800w, /covers/sports/2-1600.webp 1600w",
+      width: 1600,
+      height: 1200,
+    });
+  });
+
   it("library photos go through the Next image optimiser with a responsive srcSet", () => {
     const src = coverSource(
       { kind: "library", slug: "sports", n: 2, color: "#112233", alt: "x", auto: true },

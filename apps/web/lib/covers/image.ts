@@ -31,11 +31,21 @@ function supabaseUrl(): string {
 
 /**
  * `src`/`srcSet` for a resolved cover. Library photos go through Next's image optimiser (static
- * files); uploads are already pre-sized, so they are served straight from the public bucket with
+ * files), except with `presized` (the plan hero), which uses their pre-sized variants; uploads are already pre-sized, so they are served straight from the public bucket with
  * a srcSet of their two variants (Supabase transformations need the Pro plan; §2.7.4).
  */
-export function coverSource(cover: ResolvedCover, sizes: string): CoverSource | null {
+export function coverSource(
+  cover: ResolvedCover,
+  sizes: string,
+  opts: { presized?: boolean } = {},
+): CoverSource | null {
   if (cover.kind === "none") return null;
+  if (cover.kind === "library" && opts.presized) {
+    // The LCP hero: the library's own WebP variants, straight from the static files (immutable
+    // cache), so the first view never waits for the optimiser to encode a size.
+    const url = (w: CoverVariantWidth) => libraryVariantPath(cover.slug, cover.n, w);
+    return { src: url(800), srcSet: `${url(800)} 800w, ${url(1600)} 1600w`, width: W, height: H };
+  }
   if (cover.kind === "upload") {
     const url = (w: CoverVariantWidth) => uploadVariantUrl(supabaseUrl(), cover.base, w);
     return {
@@ -59,11 +69,12 @@ export function coverSource(cover: ResolvedCover, sizes: string): CoverSource | 
 export function planCover(
   plan: CoverFields,
   sizes: string,
+  opts: { presized?: boolean } = {},
 ): { cover: CoverSource | null; color: string | null; resolved: ResolvedCover } {
   const resolved = resolveCover(plan);
   return {
     resolved,
-    cover: coverSource(resolved, sizes),
+    cover: coverSource(resolved, sizes, opts),
     color: resolved.kind === "none" ? null : resolved.color,
   };
 }
