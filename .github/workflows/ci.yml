@@ -34,6 +34,13 @@ jobs:
         run: pnpm typecheck
       - name: Lint workflow files (actionlint)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+      # Without --remote, `supabase db push` targets a local database even after `supabase link`.
+      - name: Hosted db push must pass --remote
+        run: |
+          if grep -rn 'db push' .github/workflows | grep -v -- '--remote' | grep -v '^\S*:\s*#' | grep -v 'skip '; then
+            echo "::error::Every hosted 'supabase db push' needs --remote (see docs/runbooks/deploy.md)."
+            exit 1
+          fi
 
   secrets:
     name: gitleaks

@@ -19,7 +19,7 @@ Nothing deploys to production from a Claude session or from any other workflow. 
 
 | Step | Needs (GitHub Environment `staging`) | Skipped when |
 |---|---|---|
-| Migrations (`supabase db push`) | var `SUPABASE_PROJECT_REF`, secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and `supabase/config.toml` in the repo | any is missing |
+| Migrations (`supabase db push`) | var `SUPABASE_PROJECT_REF`, secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and `supabase/config.jsonc` in the repo | any is missing |
 | Edge Functions | the above plus `supabase/functions/*` | no functions |
 | Web (Vercel) + smoke tests | secret `VERCEL_TOKEN`, vars `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | any is missing |
 
@@ -101,6 +101,7 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 | `verify` says no successful `deploy-staging.yml` for the SHA | staging deploy skipped (credentials missing) or failed | fix staging credentials, run Deploy staging on that commit |
 | `deploy` says missing production configuration | environment vars or secrets not set | set them (`infra/MANUAL.md`), rerun |
 | Staging deploy shows notices "skipped" | secrets not set yet | expected until `SUPABASE_ACCESS_TOKEN` and Vercel secrets are added |
+| `db push` says `connect ECONNREFUSED 127.0.0.1:54322` | the command ran without `--remote`, so the CLI aimed at a local database; keep `--remote` after `supabase link` |
 | `supabase db push` asks for a password | `SUPABASE_DB_PASSWORD` missing or wrong | re-set the environment secret |
 
 Unverified until the Vercel project exists (first staging run will confirm): `vercel deploy --target=staging` for a custom environment, the `--skip-domain` plus `promote` flow, `vercel rollback`, and filtering deployments by `meta-release`. Fix the workflow if the CLI behaves differently.

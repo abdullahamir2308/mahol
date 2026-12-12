@@ -99,7 +99,7 @@ jobs:
         if: steps.plan.outputs.migrate == 'true'
         run: |
           .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
-          .github/scripts/supabase.sh db push --yes
+          .github/scripts/supabase.sh db push --remote --yes
 
       - name: Deploy Edge Functions to staging
         if: steps.plan.outputs.functions == 'true'
