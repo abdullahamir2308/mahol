@@ -13,7 +13,7 @@ export { buttonClassName, type ButtonSize, type ButtonVariant } from "./componen
 export { IconButton, type IconButtonProps } from "./components/icon-button";
 export { FieldShell, useFieldIds, type FieldProps } from "./components/field";
 export { Input, type InputProps } from "./components/input";
-export { PhoneInput, type PhoneInputProps } from "./components/phone-input";
+export { PhoneInput, type PhoneInputCountry, type PhoneInputProps } from "./components/phone-input";
 export { OtpInput, type OtpInputProps } from "./components/otp-input";
 export { Select, type SelectOption, type SelectProps } from "./components/select";
 export {
