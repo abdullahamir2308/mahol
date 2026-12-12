@@ -11,7 +11,8 @@
     "test": "vitest run",
     "icons": "node scripts/generate-icons.mts",
     "offline": "node scripts/build-offline.mts",
-    "size": "node scripts/measure-bundle.mjs"
+    "size": "node scripts/measure-bundle.mjs",
+    "covers": "node scripts/build-covers.mts"
   },
   "dependencies": {
     "@mahol/core": "workspace:*",
