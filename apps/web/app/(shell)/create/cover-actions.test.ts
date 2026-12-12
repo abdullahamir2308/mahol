@@ -1,3 +1,4 @@
+import { COVER_UPLOADS_PER_HOUR } from "@mahol/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabase, type FakeResult, type RecordedCall } from "../plans/_lib/fake-supabase";
 
@@ -24,8 +25,7 @@ vi.mock("@/lib/covers/storage", () => ({
   removeStaleCovers: mocks.remove,
 }));
 
-const { COVER_UPLOADS_PER_HOUR, createCoverUploadAction, setPlanCoverAction } =
-  await import("./cover-actions");
+const { createCoverUploadAction, setPlanCoverAction } = await import("./cover-actions");
 
 function host(plan: Record<string, unknown> | null = { id: PLAN, host_id: HOST, status: "draft" }) {
   const db = fakeSupabase((call: RecordedCall): FakeResult | undefined => {

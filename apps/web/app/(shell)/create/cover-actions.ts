@@ -6,6 +6,7 @@ import { logger, withActionContext } from "@/lib/log";
 import { createRateLimiter } from "@/lib/rate-limit";
 import {
   COVER_BUCKET,
+  COVER_UPLOADS_PER_HOUR,
   COVER_VARIANT_WIDTHS,
   coverBasePath,
   coverObjectName,
@@ -33,8 +34,6 @@ export type CreateCoverUploadResult =
         | "failed";
     };
 
-/** Upload URLs per user per hour (each upload takes one; a host rarely needs more than a few). */
-export const COVER_UPLOADS_PER_HOUR = 20;
 const uploadLimiter = createRateLimiter(COVER_UPLOADS_PER_HOUR, 60 * 60 * 1000);
 
 /**

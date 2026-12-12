@@ -41,6 +41,8 @@ export const COVER_INPUT_TYPES = [
   "image/heic",
   "image/heif",
 ] as const;
+/** Signed upload URLs per user per hour (each upload takes one; a host rarely needs more than a few). */
+export const COVER_UPLOADS_PER_HOUR = 20;
 /** Refuse absurd inputs before decoding (a phone photo is 2–12 MB). */
 export const COVER_INPUT_MAX_BYTES = 25 * 1024 * 1024;
 
