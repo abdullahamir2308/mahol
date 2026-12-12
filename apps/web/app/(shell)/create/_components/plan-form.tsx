@@ -394,6 +394,7 @@ function ShareSheet({
           message={share.message}
           whatsappHref={share.whatsappHref}
           labels={{
+            title: tShare("title"),
             whatsapp: tShare("whatsapp"),
             copy: tShare("copy"),
             copied: tShare("copied"),

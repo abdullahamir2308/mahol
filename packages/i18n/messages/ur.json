@@ -176,7 +176,7 @@
   },
   "discover": {
     "title": "دریافت",
-    "heading": "{city} میں پلان",
+    "heading": "<picker>{city}</picker> میں پلان",
     "filters": {
       "label": "پلان فلٹر کریں",
       "city": "شہر",
@@ -187,7 +187,12 @@
       "date": "یا کوئی دن چنیں",
       "dateHint": "اس دن شروع ہونے والے پلان",
       "clear": "فلٹر ہٹائیں",
-      "updating": "پلان اپڈیٹ ہو رہے ہیں"
+      "updating": "پلان اپڈیٹ ہو رہے ہیں",
+      "anyTime": "کسی بھی وقت",
+      "pickDay": "دن چنیں",
+      "daySheet": "کسی دن کے پلان",
+      "anyDay": "کوئی بھی دن",
+      "showDay": "پلان دکھائیں"
     },
     "list": {
       "label": "پلان",
@@ -203,6 +208,21 @@
       "filteredDescription": "کوئی اور دن یا زمرہ آزمائیں، یا خود پلان بنائیں۔",
       "host": "پلان بنائیں",
       "clear": "فلٹر ہٹائیں"
+    },
+    "headingWeekend": "<picker>{city}</picker> میں اس ہفتے کے آخر",
+    "headingNextWeek": "<picker>{city}</picker> میں اگلے ہفتے",
+    "headingDate": "<picker>{city}</picker> میں {date}",
+    "cityPicker": {
+      "title": "شہر چنیں",
+      "hint": "شہر بدلیں"
+    },
+    "fillingFast": {
+      "title": "جلد بھر رہے ہیں",
+      "description": "صرف ایک یا دو جگہیں باقی"
+    },
+    "day": {
+      "today": "آج · {weekday}",
+      "tomorrow": "کل · {weekday}"
     }
   },
   "landing": {
@@ -356,7 +376,8 @@
       "plans": "میرے پلان",
       "create": "پلان بنائیں",
       "notifications": "اطلاعات",
-      "profile": "پروفائل"
+      "profile": "پروفائل",
+      "account": "اکاؤنٹ"
     }
   },
   "pages": {
@@ -483,6 +504,33 @@
         "plan_started": "یہ پلان شروع ہو چکا ہے۔",
         "join_not_allowed": "آپ اس پلان میں شامل نہیں ہو سکتے۔",
         "generic": "کچھ گڑبڑ ہو گئی۔ دوبارہ کوشش کریں۔"
+      }
+    },
+    "back": "واپس",
+    "hostRole": "میزبان",
+    "facts": {
+      "exactLater": "صحیح جگہ شامل ہونے کے بعد بتائی جائے گی"
+    },
+    "stats": {
+      "spotsLeft": "باقی جگہیں",
+      "perPerson": "فی کس",
+      "level": "سطح"
+    },
+    "know": {
+      "title": "جاننے کی باتیں",
+      "who": "کون شامل ہو سکتا ہے",
+      "cost": "خرچ",
+      "joining": "شمولیت",
+      "costFree": "شامل ہونا مفت ہے۔",
+      "costSplit": "فی کس {amount}، ادائیگی خود ملاقات پر۔ ماحول کوئی ادائیگی نہیں لیتا۔",
+      "audience": {
+        "women_only": "صرف خواتین۔ مرد یہ پلان نہ دیکھ سکتے ہیں نہ شامل ہو سکتے ہیں۔",
+        "men_only": "صرف مرد۔ خواتین یہ پلان نہ دیکھ سکتی ہیں نہ شامل ہو سکتی ہیں۔",
+        "family": "سب خوش آمدید، فیملیز سمیت۔"
+      },
+      "joinMode": {
+        "open": "جگہیں باقی ہوں تو فوراً شامل ہوں۔",
+        "approval": "میزبان ہر درخواست دیکھ کر منظور کرتا ہے۔"
       }
     }
   },

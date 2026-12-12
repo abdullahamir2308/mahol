@@ -38,13 +38,25 @@ function Notice({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex gap-3 rounded-card border border-line bg-surface p-4">
-      <span aria-hidden="true" className="mt-0.5 shrink-0 text-ink">
+    // Below 1024px this sits in the bottom action bar: just the icon and the headline.
+    <div className="flex items-center gap-3 rounded-tile bg-sand p-4 max-lg:max-w-[14rem] max-lg:bg-transparent max-lg:p-0 lg:items-start">
+      <span
+        aria-hidden="true"
+        className="flex size-9 shrink-0 items-center justify-center rounded-pill bg-surface text-ink lg:mt-0.5 lg:size-auto lg:bg-transparent"
+      >
         {icon}
       </span>
       <div className="flex min-w-0 flex-col gap-1">
-        {title ? <p className="text-base font-bold text-ink">{title}</p> : null}
-        {children ? <p className="text-base text-muted">{children}</p> : null}
+        {title ? <p className="text-body font-semibold text-ink">{title}</p> : null}
+        {children ? (
+          <p
+            className={
+              title ? "text-meta text-muted max-lg:hidden" : "text-meta text-ink lg:text-body"
+            }
+          >
+            {children}
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -80,7 +92,10 @@ export function JoinPanel({
   switch (view.kind) {
     case "sign-in":
       body = (
-        <Link href={signInHref} className={buttonClassName({ size: "lg", fullWidth: true })}>
+        <Link
+          href={signInHref}
+          className={buttonClassName({ size: "lg", fullWidth: true, className: "max-lg:w-auto" })}
+        >
           {labels.signIn}
         </Link>
       );
@@ -118,18 +133,18 @@ export function JoinPanel({
             ? labels.join
             : labels.request;
       body = (
-        <form action={formAction} className="flex flex-col gap-3">
+        <form action={formAction} className="flex flex-col gap-3 max-lg:items-end">
           <input type="hidden" name="planId" value={planId} />
           {view.full ? (
             <Notice icon={<Hourglass className="size-5" />} title={labels.state.full.title}>
               {labels.state.full.description}
             </Notice>
           ) : null}
-          <Button type="submit" size="lg" fullWidth loading={pending}>
+          <Button type="submit" size="lg" fullWidth loading={pending} className="max-lg:w-auto">
             {pending ? labels.sending : label}
           </Button>
           {state.status === "error" ? (
-            <p role="alert" className="text-base font-medium text-accent-text">
+            <p role="alert" className="text-meta font-medium text-accent-text lg:text-body">
               {state.message}
             </p>
           ) : null}

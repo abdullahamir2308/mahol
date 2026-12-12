@@ -176,7 +176,7 @@
   },
   "discover": {
     "title": "Discover",
-    "heading": "Plans in {city}",
+    "heading": "Plans in <picker>{city}</picker>",
     "filters": {
       "label": "Filter plans",
       "city": "City",
@@ -187,7 +187,12 @@
       "date": "Or pick a day",
       "dateHint": "Plans starting on this day",
       "clear": "Clear filters",
-      "updating": "Updating plans"
+      "updating": "Updating plans",
+      "anyTime": "Any time",
+      "pickDay": "Pick a day",
+      "daySheet": "Plans on a day",
+      "anyDay": "Any day",
+      "showDay": "Show plans"
     },
     "list": {
       "label": "Plans",
@@ -203,6 +208,21 @@
       "filteredDescription": "Try another day or category, or host a plan yourself.",
       "host": "Host a plan",
       "clear": "Clear filters"
+    },
+    "headingWeekend": "This weekend in <picker>{city}</picker>",
+    "headingNextWeek": "Next week in <picker>{city}</picker>",
+    "headingDate": "{date} in <picker>{city}</picker>",
+    "cityPicker": {
+      "title": "Choose a city",
+      "hint": "Change city"
+    },
+    "fillingFast": {
+      "title": "Filling fast",
+      "description": "One or two spots left"
+    },
+    "day": {
+      "today": "Today · {weekday}",
+      "tomorrow": "Tomorrow · {weekday}"
     }
   },
   "landing": {
@@ -356,7 +376,8 @@
       "plans": "My plans",
       "create": "Host a plan",
       "notifications": "Notifications",
-      "profile": "Profile"
+      "profile": "Profile",
+      "account": "Account"
     }
   },
   "pages": {
@@ -483,6 +504,33 @@
         "plan_started": "This plan has already started.",
         "join_not_allowed": "You can't join this plan.",
         "generic": "Something went wrong. Please try again."
+      }
+    },
+    "back": "Back",
+    "hostRole": "Host",
+    "facts": {
+      "exactLater": "Exact spot shared once you're in"
+    },
+    "stats": {
+      "spotsLeft": "Spots left",
+      "perPerson": "Per person",
+      "level": "Level"
+    },
+    "know": {
+      "title": "Things to know",
+      "who": "Who can join",
+      "cost": "Cost",
+      "joining": "Joining",
+      "costFree": "Free to join.",
+      "costSplit": "{amount} per person, paid in person. Mahol takes no payments.",
+      "audience": {
+        "women_only": "Women only. Men can't see or join this plan.",
+        "men_only": "Men only. Women can't see or join this plan.",
+        "family": "Everyone is welcome, including families."
+      },
+      "joinMode": {
+        "open": "Join straight away while spots last.",
+        "approval": "The host looks at each request before you're in."
       }
     }
   },

@@ -32,5 +32,12 @@ export async function getWhenFormatter() {
     return plan("range", { from, to: sameKarachiDay(start, end) ? time(end) : when(end, "long") });
   };
 
-  return { when, range };
+  /** The time line under the date tile: "6:00 PM to 9:00 PM"; multi-day plans name the end date. */
+  const timeRange = (start: Date, end: Date | null) => {
+    const from = time(start);
+    if (!end || end.getTime() <= start.getTime()) return from;
+    return plan("range", { from, to: sameKarachiDay(start, end) ? time(end) : when(end, "short") });
+  };
+
+  return { when, range, timeRange };
 }

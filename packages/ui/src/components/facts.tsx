@@ -129,7 +129,9 @@ export function StatTiles({
             ) : null}
             {item.label}
           </dt>
-          <dd className="text-heading break-words text-ink num">{item.value}</dd>
+          <dd className="text-card-title [overflow-wrap:anywhere] text-ink num sm:text-heading">
+            {item.value}
+          </dd>
         </div>
       ))}
     </dl>
