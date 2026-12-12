@@ -4,7 +4,7 @@ Found while hardening the e2e suite, running the browser walkthrough ([walkthrou
 Lighthouse. Severity: High = data leak, broken core flow or release blocker. Med = a gate or flow is unreliable or misses its budget.
 Low = polish or a minor deviation. Info = needs a decision, not a code change.
 
-**Totals: High 0, Med 6 (4 fixed, 1 partly fixed, 1 open), Low 6 (3 fixed, 3 open), Info 1.** No auth, RLS or migration defect was found.
+**Totals: High 0, Med 5 (3 fixed, 1 partly fixed, 1 open), Low 7 (3 fixed, 4 open), Info 1.** No auth, RLS or migration defect was found.
 
 | ID | Sev | Defect | Status |
 |---|---|---|---|
@@ -12,14 +12,15 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
 | D-2 | Med | e2e session cache keyed by phone only replays sessions from another stack | Fixed in PR #29 |
 | D-3 | Low | Golden-path test asserts text that matches two elements | Fixed in PR #29 |
 | D-4 | Med | e2e tests time out under CPU load (5 s expect timeout) | Fixed in PR #29 |
-| D-5 | Med | `/sign-in` first-load JS was 266.8 KB gzip (budget 150) | Fixed in PR #33 (now 156.1) |
+| D-5 | Med | `/sign-in` first-load JS was 266.8 KB gzip (budget 150) | Fixed in PR #33 (now 156.8) |
 | D-6 | Med | Discover 159.7 and plan page 156.6 KB gzip are above the 150 KB target (within ops.md 170); My plans 174.5, Profile 187.5, Create 231.0 are above both | **Partly fixed** in PR #33, rest open |
 | D-7 | Low | Discover LCP about 3.0 s on simulated slow 4G (goal 2.5 s) | **Open** |
 | D-8 | Low | `measure-bundle.mjs` crashed on Windows and silently measured a redirect target | Fixed in PR #33 |
 | D-9 | Low | Next 16.5 writes `apps/web/AGENTS.md` and rewrites tracked `next-env.d.ts` | Fixed in PR #34 |
 | D-10 | Low | Urdu plan page: the full stop after the host name shows before the name | **Open** |
 | D-11 | Low | Urdu sign-in: the `+92` prefix sits to the right of the digits | **Open** (design call) |
-| D-12 | Info | Docs disagree on the first-load JS budget (150 KB vs 170 KB) | **Open** (decision) |
+| D-12 | Low | Back-to-back local e2e runs hit the Auth OTP rate limits (30 SMS per hour) and slow down | **Open** (local config, Orchestrator) |
+| D-13 | Info | Docs disagree on the first-load JS budget (150 KB vs 170 KB) | **Open** (decision) |
 
 ## Details
 
@@ -47,7 +48,7 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
 ### D-5 (Med, fixed in #33): sign-in page shipped supabase-js, zod and the ICU message parser
 - Repro: `node apps/web/scripts/measure-bundle.mjs --base http://localhost:<port> --route /sign-in` on a production build.
 - Expected: at most 150 KB gzip. Actual: 266.8 KB. Fix: lazy-load the Supabase client, a zod-free phone/OTP check in `@mahol/core`, and precompiled
-  messages. Now 156.1 KB (6 KB over budget, see D-6).
+  messages. Now 156.8 KB (7 KB over the 150 target, inside ops.md's 170; see D-6).
 
 ### D-6 (Med, partly fixed in #33): routes still above the budget
 - Against the 150 KB in the task brief and `design.md` 2.7.4 (that line is about the shell), Discover and the plan page are 7-10 KB over. Against
@@ -83,7 +84,16 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
   reads "3001234567 +92". `packages/ui/src/components/phone-input.tsx` says this is on purpose ("prefix sits at the start edge"). Digits are correctly left-to-right.
   Ask design whether the prefix should stay left of the digits in both languages.
 
-### D-12 (Info, open): conflicting budget figures
+### D-12 (Low, open, Orchestrator): local OTP rate limits make repeated e2e runs slow and flaky
+- Repro: run `pnpm e2e` twice, or the suite and the walkthrough, within an hour on the same local stack. Each worker signs in through the real OTP API
+  (`signInWithApi`), and `supabase/config.jsonc` caps `sms_sent` at 30 per hour (and `sign_in_sign_ups` / `token_verifications` at 30 per 5 minutes per IP).
+- Expected: the second run is as fast as the first. Actual: the API answers 429 and the fixture waits 5.5 s per retry (up to 6), so single tests take
+  12-31 s and one timed out at 30 s (`create.profile.spec.ts`, "a verified host's profile shows the badge"; it passed in 2.5 s when rerun later). Not a product bug,
+  and CI starts a fresh stack.
+- Fix idea (auth config, so not done by me): raise `sms_sent`, `sign_in_sign_ups` and `token_verifications` in the local `supabase/config.jsonc`
+  (these keys are local-only), or have the fixtures sign test users in with a password instead of an OTP.
+
+### D-13 (Info, open): conflicting budget figures
 - `docs/design.md` 2.7.4 says the shell's initial JS stays at or under 150 KB gz; `docs/ops.md` 8.6 says 170 KB for Discover and the plan page. The task brief used 150 KB
   for both. Pick one number and scope so the ratchet in `bundle-budget.spec.ts` can become a hard budget.
 
