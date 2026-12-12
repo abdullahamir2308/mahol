@@ -55,3 +55,7 @@ Context: Abdullah asked for a more visual UI with a photo for every plan, better
 - The curated cover library (35 activity photos, no identifiable faces, under the Unsplash License; credits in `apps/web/public/covers/CREDITS.md`) is approved as imagery beyond `brand/`. New library photos must follow the same rules and be added to CREDITS.
 - The six category tints (§2.7.4) are approved as brand tokens. The accent stays reserved for spots and actions.
 Consequences: CLAUDE.md's "imagery only from brand/" rule now also covers the curated library. Follow-ups: stepped onboarding, a pg_cron sweep of unreferenced covers, bundle trimming. Owner: Abdullah.
+
+## 2026-12-12 — Staging is a separate Vercel project on Hobby
+Context: Abdullah approved a free Hobby Vercel project for staging, upgrading to Pro before the production launch. Hobby has no custom environments, so the planned "staging environment inside one project" isn't available. Decision: staging is its own project, `mahol-staging`, whose production target serves staging at `https://mahol-staging.vercel.app`; production will be a separate `mahol` project on Pro. Staging is protected by Vercel Authentication (test data, test OTP numbers) and deployed only by `deploy-staging.yml`. Consequences: staging and production are fully isolated (separate env vars, tokens and domains); link previews (OG) can't be fetched by WhatsApp on staging while it's protected. Owner: Abdullah. Revisit: when moving to Pro (a staging custom environment becomes possible, but separate projects remain simpler).
+
