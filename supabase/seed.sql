@@ -7,8 +7,9 @@
 --   +923000000004 female host (verified)                          +923000000005 male host (verified)
 -- Also: 06 ambassador; 08 and 14 hide_from_men; 10, 11, 16, 17 verified hosts.
 -- 60 plans across categories, audiences, cities and dates (a few drafts and completed ones), with
--- realistic titles, descriptions and neighbourhoods (no venue brand names), curated library covers
--- (every fifth plan left on the automatic cover) and a few plans written in Urdu.
+-- realistic titles, descriptions and neighbourhoods (no venue brand names), plausible Karachi-time
+-- starts, a curated cover per plan that shows its activity (two tech meetups on the automatic
+-- cover, where every photo fits) and a few plans written in Urdu.
 
 -- Sign-up is open locally and in CI (the migration default is closed; production never runs seed).
 update public.app_settings set public_signup = true;
@@ -142,12 +143,14 @@ declare
   v_city_slug text;
   v_j int;
   v_urdu boolean;
-  v_titles jsonb := '{"sports": ["Sunday morning cricket", "5-a-side football under lights", "Badminton doubles night", "Beginner tennis rally", "Evening futsal, all levels", "Table tennis ladder", "Morning run in the park", "Volleyball in the park", "Squash for beginners", "Weekend cycling loop"], "travel-trips": ["Day hike up the ridge trail", "Sunrise drive to the hills", "Weekend trip to the northern valleys", "Old city food walk", "Lake picnic and boat ride", "Heritage walk through the old bazaar", "Camping night under the stars", "Waterfall hike, easy pace", "Photo walk at golden hour", "Road trip to the salt range"], "tech-startups": ["Founders'' chai and pitch practice", "Build night: ship a side project", "Intro to Python, bring a laptop", "Product design critique circle", "AI tools show and tell", "Freelancers'' co-working morning", "Startup book club", "Web dev study group", "Data science meetup", "Mobile app teardown"], "gaming-esports": ["Console football tournament night", "Board game evening", "Tactical shooter 5-stack scrims", "Retro console night", "Fighting game casuals", "Chess and chai", "Strategy board games, beginners welcome", "Mobile squad battle night", "Kart racing cup", "Tabletop role-play one-shot"], "bikes-cars": ["Sunday morning bike ride", "Classic car meet", "Motorbike maintenance basics", "Café racer meet-up", "Car detailing workshop", "Highway ride to the lake", "Vintage motorcycle show and tell", "Beginner car care: oil and tyres", "Easy 30 km cycling group", "Off-road trail day"], "womens-circles": ["Book club: this month''s novel", "Pottery and chai afternoon", "Women''s morning walk", "Embroidery circle", "Sketching in the park", "Baking swap", "Women''s badminton evening", "Journaling and coffee", "Calligraphy for beginners", "Plant swap and potting"]}'::jsonb;
-  v_descriptions jsonb := '{"sports": ["Friendly game, mixed skill levels. We split into teams on the spot, so come even if you don''t know anyone. Bring water and comfortable shoes.", "We have the court booked for two hours. Rackets and balls are shared, but bring your own if you have them.", "Easy pace, no scorekeeping drama. Warm-up together, play, then chai after."], "travel-trips": ["We meet early, travel together and keep a relaxed pace with plenty of stops. Wear good shoes and carry water and a snack.", "Small group, shared transport, costs split equally. The route and timings go to everyone who joins.", "Come for the views and the conversation. Beginners are welcome; nobody gets left behind."], "tech-startups": ["Short intros, then small-group conversations. Bring a question, a project or just curiosity.", "Bring a laptop and something you want to work on. We check in at the start and demo what we built at the end.", "Relaxed format: a few short talks, then open discussion over chai. No sales pitches, please."], "gaming-esports": ["Controllers and boards are provided; bring your own if you prefer. Casual and competitive players both welcome.", "We rotate games through the evening, so everyone gets to play. Snacks are split equally.", "Friendly tournament format with short matches. No experience needed, just good vibes."], "bikes-cars": ["Meet at the start point, short safety briefing, then an easy ride with regular stops. Helmets are a must.", "Bring your ride or just come to look. We talk builds, maintenance and good routes.", "Hands-on session: bring your questions and we''ll go through the basics together."], "womens-circles": ["A relaxed circle for women to meet and talk. Come as you are; first-timers are always welcome.", "Materials are shared and costs split equally. No experience needed, just bring yourself.", "Small group, calm setting, plenty of chai. A good way to meet new friends nearby."]}'::jsonb;
-  v_urdu_plans jsonb := '{"sports": ["اتوار کی صبح کرکٹ", "دوستانہ میچ، ہر سطح کے کھلاڑی خوش آمدید۔ ٹیمیں موقع پر بنیں گی۔ پانی اور آرام دہ جوتے ساتھ لائیں۔"], "travel-trips": ["پہاڑی راستے پر صبح کی ہائیک", "ہم صبح سویرے ملیں گے اور آرام سے چلیں گے۔ اچھے جوتے پہنیں اور پانی ساتھ رکھیں۔"], "tech-startups": ["اسٹارٹ اپ چائے اور گفتگو", "مختصر تعارف، پھر چھوٹے گروپوں میں بات چیت۔ اپنا سوال یا پروجیکٹ ساتھ لائیں۔"], "gaming-esports": ["بورڈ گیمز کی شام", "گیمز ہمارے پاس ہیں، بس آ جائیں۔ نئے کھلاڑیوں کا خاص خیال رکھا جائے گا۔"], "bikes-cars": ["اتوار کی بائیک رائیڈ", "سٹارٹ پوائنٹ پر ملیں، مختصر حفاظتی بریفنگ، پھر آرام سے رائیڈ۔ ہیلمٹ لازمی ہے۔"], "womens-circles": ["خواتین کا بک کلب", "خواتین کے لیے پرسکون محفل۔ اس مہینے کی کتاب پر بات ہو گی، پہلی بار آنے والی بھی خوش آمدید۔"]}'::jsonb;
+  -- Each plan: [title, cover preset (null = automatic, only where any photo in the category fits),
+  -- start time in Asia/Karachi, length in hours]. Every photo shows the plan's activity.
+  v_plans jsonb := '{"sports": [["Morning cricket match", "sports/1", "07:00", 3], ["5-a-side football under lights", "sports/5", "21:00", 2], ["Basketball pickup at sunset", "sports/3", "17:30", 2], ["Tape-ball cricket night", "sports/2", "21:30", 3], ["Evening futsal, all levels", "sports/6", "21:00", 2], ["3x3 basketball tournament", "sports/4", "16:30", 3], ["Cricket practice for beginners", "sports/1", "16:30", 2], ["Late-night football", "sports/5", "22:00", 2], ["Basketball shooting drills", "sports/4", "18:00", 2], ["Cricket nets session", "sports/2", "08:00", 2]], "travel-trips": [["Day hike up the ridge trail", "travel-trips/6", "06:30", 5], ["Trip to the northern valleys", "travel-trips/2", "06:00", 10], ["Lake day trip and picnic", "travel-trips/3", "07:00", 8], ["Camping night by the river", "travel-trips/4", "15:00", 18], ["Overnight camp on the ridge", "travel-trips/5", "16:00", 18], ["Base camp trek, three days", "travel-trips/1", "05:30", 12], ["Sunrise hike, easy pace", "travel-trips/6", "06:00", 4], ["Autumn colours road trip", "travel-trips/2", "07:00", 10], ["Lakeside hike and picnic", "travel-trips/3", "07:30", 7], ["Riverside camp under the peaks", "travel-trips/4", "15:30", 18]], "tech-startups": [["Founders'' chai and pitch practice", "tech-startups/3", "18:00", 2], ["Build night: ship a side project", "tech-startups/4", "19:00", 3], ["Intro to Python, bring a laptop", "tech-startups/2", "17:00", 2], ["Product design critique circle", "tech-startups/5", "18:30", 2], ["Freelancers'' co-working morning", "tech-startups/4", "10:00", 4], ["AI tools show and tell", null, "19:00", 2], ["Web dev study group", "tech-startups/1", "18:00", 2], ["Startup idea workshop", "tech-startups/5", "17:30", 3], ["Remote workers'' laptop afternoon", "tech-startups/2", "14:00", 4], ["Data science meetup", null, "18:30", 2]], "gaming-esports": [["Console football tournament night", "gaming-esports/1", "20:00", 3], ["Board game evening", "gaming-esports/3", "19:00", 3], ["Chess and chai", "gaming-esports/4", "17:00", 2], ["Fighting game casuals", "gaming-esports/2", "21:00", 3], ["Rapid chess tournament", "gaming-esports/5", "18:00", 3], ["Strategy board games, beginners welcome", "gaming-esports/3", "19:30", 3], ["Blitz chess night", "gaming-esports/6", "21:00", 2], ["Retro console night", "gaming-esports/1", "20:30", 3], ["Kart racing cup", "gaming-esports/2", "19:00", 3], ["Chess for beginners", "gaming-esports/5", "16:00", 2]], "bikes-cars": [["Early morning bike ride", "bikes-cars/1", "06:30", 3], ["Classic car meet", "bikes-cars/2", "17:00", 2], ["Motorbike safety and gear basics", "bikes-cars/3", "17:30", 2], ["Mountain road motorbike ride", "bikes-cars/4", "06:00", 8], ["Motorcycle meet-up and chai", "bikes-cars/5", "16:30", 2], ["Early cycling group: 30 km easy", "bikes-cars/6", "06:00", 3], ["Vintage car morning drive", "bikes-cars/2", "07:00", 3], ["Highway motorbike ride to the hills", "bikes-cars/4", "06:30", 8], ["Morning cycling loop", "bikes-cars/1", "06:00", 3], ["New riders'' motorbike meet", "bikes-cars/3", "17:00", 2]], "womens-circles": [["Chai and conversation", "womens-circles/1", "17:00", 2], ["Book club: this month''s novel", "womens-circles/2", "17:30", 2], ["Café reading afternoon", "womens-circles/3", "16:00", 2], ["Crochet circle", "womens-circles/4", "16:30", 2], ["Pottery afternoon", "womens-circles/5", "15:00", 3], ["Library book swap", "womens-circles/6", "11:00", 2], ["Poetry reading and tea", "womens-circles/2", "18:00", 2], ["Knitting and chai", "womens-circles/4", "17:00", 2], ["Beginners'' pottery: clay and chai", "womens-circles/5", "16:00", 3], ["Quiet reading morning", "womens-circles/6", "10:30", 2]]}'::jsonb;
+  v_descriptions jsonb := '{"sports": ["Friendly game, mixed skill levels. We split into teams on the spot, so come even if you don''t know anyone. Bring water and comfortable shoes.", "The ground is booked for two hours. Bring your own kit if you have it; there are spares.", "Easy pace, no scorekeeping drama. Warm-up together, play, then chai after."], "travel-trips": ["We meet early, travel together and keep a relaxed pace with plenty of stops. Wear good shoes and carry water and a snack.", "Small group, shared transport, costs split equally. The route and timings go to everyone who joins.", "Come for the views and the conversation. Beginners are welcome; nobody gets left behind."], "tech-startups": ["Short intros, then small-group conversations. Bring a question, a project or just curiosity.", "Bring a laptop and something you want to work on. We check in at the start and demo what we built at the end.", "Relaxed format: a few short talks, then open discussion over chai. No sales pitches, please."], "gaming-esports": ["Controllers and boards are provided; bring your own if you prefer. Casual and competitive players both welcome.", "We rotate games through the evening, so everyone gets to play. Snacks are split equally.", "Friendly tournament format with short matches. No experience needed, just good vibes."], "bikes-cars": ["Meet at the start point, short safety briefing, then an easy ride with regular stops. Helmets are a must.", "Bring your ride or just come to look. We talk builds, maintenance and good routes.", "Hands-on session: bring your questions and we''ll go through the basics together."], "womens-circles": ["A relaxed circle for women to meet and talk. Come as you are; first-timers are always welcome.", "Materials are shared and costs split equally. No experience needed, just bring yourself.", "Small group, calm setting, plenty of chai. A good way to meet new friends nearby."]}'::jsonb;
+  v_urdu_plans jsonb := '{"sports": [["صبح کی کرکٹ", "sports/1", "07:00", 3, "دوستانہ میچ، ہر سطح کے کھلاڑی خوش آمدید۔ ٹیمیں موقع پر بنیں گی۔ پانی اور آرام دہ جوتے ساتھ لائیں۔"]], "travel-trips": [["پہاڑی راستے پر صبح کی ہائیک", "travel-trips/6", "06:30", 5, "ہم صبح سویرے ملیں گے اور آرام سے چلیں گے۔ اچھے جوتے پہنیں اور پانی ساتھ رکھیں۔"], ["دریا کنارے کیمپنگ کی رات", "travel-trips/4", "15:00", 18, "خیمے مل کر لگائیں گے، رات کا کھانا ساتھ پکے گا۔ گرم کپڑے اور ٹارچ ساتھ لائیں۔"]], "tech-startups": [["اسٹارٹ اپ چائے اور گفتگو", "tech-startups/3", "18:00", 2, "مختصر تعارف، پھر چھوٹے گروپوں میں بات چیت۔ اپنا سوال یا پروجیکٹ ساتھ لائیں۔"]], "gaming-esports": [["بورڈ گیمز کی شام", "gaming-esports/3", "19:00", 3, "گیمز ہمارے پاس ہیں، بس آ جائیں۔ نئے کھلاڑیوں کا خاص خیال رکھا جائے گا۔"], ["شطرنج اور چائے", "gaming-esports/4", "17:00", 2, "ہر سطح کے کھلاڑی خوش آمدید۔ بورڈ ہمارے پاس ہیں، چائے سب مل کر۔"]], "bikes-cars": [["صبح کی بائیک رائیڈ", "bikes-cars/1", "06:30", 3, "سٹارٹ پوائنٹ پر ملیں، مختصر حفاظتی بریفنگ، پھر آرام سے رائیڈ۔ ہیلمٹ لازمی ہے۔"]], "womens-circles": [["خواتین کا بک کلب", "womens-circles/2", "17:30", 2, "خواتین کے لیے پرسکون محفل۔ اس مہینے کی کتاب پر بات ہو گی، پہلی بار آنے والی بھی خوش آمدید۔"], ["چائے اور گپ شپ", "womens-circles/1", "17:00", 2, "نئی سہیلیاں بنانے کے لیے چائے کی ایک پرسکون شام۔ بس آ جائیں۔"]]}'::jsonb;
+  v_plan jsonb;
   v_areas jsonb := '{"islamabad": ["F-7 Markaz", "F-9 Park", "Blue Area", "E-11", "G-9 Markaz", "Saidpur Village"], "lahore": ["Gulberg", "DHA Phase 5", "Model Town", "Johar Town", "Liberty Market", "Racecourse Park"], "peshawar": ["University Town", "Hayatabad", "Saddar", "Board Bazaar", "Ring Road", "Peshawar Cantt"]}'::jsonb;
   v_coords jsonb := '{"islamabad": [33.69, 73.05], "lahore": [31.52, 74.35], "peshawar": [34.01, 71.53]}'::jsonb;
-  v_cover_counts jsonb := '{"sports": 6, "travel-trips": 6, "tech-startups": 5, "gaming-esports": 6, "bikes-cars": 6, "womens-circles": 6}'::jsonb;
   i int;
 begin
   for i in 1..60 loop
@@ -168,15 +171,21 @@ begin
     end;
 
     v_status := case when i > 56 then 'completed' when i % 20 = 0 then 'draft' else 'published' end;
-    v_starts := case
-      when v_status = 'completed' then date_trunc('hour', now()) - make_interval(days => i - 50)
-      else date_trunc('hour', now()) + make_interval(days => 1 + (i % 30), hours => 8 + (i % 12))
-    end;
     v_capacity := 4 + (i % 9);
     v_j := i / 6; -- the plan's index within its category (0..10)
+    v_urdu := i % 10 = 7;
+    v_plan := case
+      when v_urdu then v_urdu_plans -> v_cat.slug -> ((i / 10) % jsonb_array_length(v_urdu_plans -> v_cat.slug))
+      else v_plans -> v_cat.slug -> (v_j % jsonb_array_length(v_plans -> v_cat.slug))
+    end;
+    -- A plausible local start for the activity, on a Karachi calendar day, with an explicit +05:00.
+    v_starts := (
+      to_char((now() at time zone 'Asia/Karachi')::date
+                + case when v_status = 'completed' then 50 - i else 1 + (i % 30) end, 'YYYY-MM-DD')
+      || ' ' || (v_plan ->> 2) || ':00+05:00'
+    )::timestamptz;
     -- Spread each category over the cities (i % 3 alone would tie a category to one city).
     v_city_slug := (select slug from public.cities where id = v_cities[1 + ((i + v_j) % 3)]);
-    v_urdu := i % 10 = 7;
 
     insert into public.plans (
       host_id, category_id, city_id, title, description, starts_at, ends_at,
@@ -184,11 +193,10 @@ begin
       audience, join_mode, skill_level, status, cover_preset
     ) values (
       v_host, v_cat.id, v_cities[1 + ((i + v_j) % 3)],
-      case when v_urdu then v_urdu_plans -> v_cat.slug ->> 0
-           else v_titles -> v_cat.slug ->> (v_j % jsonb_array_length(v_titles -> v_cat.slug)) end,
-      case when v_urdu then v_urdu_plans -> v_cat.slug ->> 1
+      v_plan ->> 0,
+      case when v_urdu then v_plan ->> 4
            else v_descriptions -> v_cat.slug ->> (i % jsonb_array_length(v_descriptions -> v_cat.slug)) end,
-      v_starts, v_starts + interval '3 hours',
+      v_starts, v_starts + make_interval(hours => (v_plan ->> 3)::int),
       v_areas -> v_city_slug ->> ((i + v_j * 5) % 6),
       extensions.st_setsrid(extensions.st_makepoint(
         (v_coords -> v_city_slug ->> 1)::float + (i % 5) * 0.01,
@@ -200,8 +208,7 @@ begin
       case when i % 2 = 0 then 'open' else 'approval' end::public.join_mode,
       (array['any','beginner','intermediate','advanced'])[1 + (i % 4)]::public.skill_level,
       v_status,
-      case when i % 5 = 0 then null
-           else v_cat.slug || '/' || (1 + v_j % (v_cover_counts ->> v_cat.slug)::int) end
+      v_plan ->> 1
     ) returning id into v_plan_id;
 
     insert into public.plan_private (plan_id, meeting_point_text, maps_url)
