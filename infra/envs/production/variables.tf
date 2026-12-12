@@ -125,6 +125,57 @@ variable "additional_redirect_urls" {
   default     = []
 }
 
+# --- Observability (docs/ops.md §9, docs/runbooks/oncall.md) ----------------------------------
+# All of these are optional: the app and the pipeline run without them and simply skip the service.
+variable "sentry_organization" {
+  description = "Sentry organisation slug. Written to the GitHub environment variable SENTRY_ORG (source map upload). Null until the account exists."
+  type        = string
+  default     = null
+}
+
+variable "sentry_project" {
+  description = "Sentry project slug of the web app. Written to the GitHub environment variable SENTRY_PROJECT (source map upload). Null until the project exists."
+  type        = string
+  default     = null
+}
+
+variable "sentry_dsn" {
+  description = "Sentry DSN of the project (public by design, so not sensitive). Becomes NEXT_PUBLIC_SENTRY_DSN in Vercel. Null = Sentry disabled in the app."
+  type        = string
+  default     = null
+}
+
+variable "sentry_ci_auth_token" {
+  description = "Sentry organisation auth token that CI uses to upload source maps (scopes: project:releases, org:read). Written to the GitHub environment secret SENTRY_AUTH_TOKEN. Null = CI skips the upload with a notice."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "posthog_key" {
+  description = "PostHog project API key (phc_...), public by design. One PostHog project per environment. Becomes NEXT_PUBLIC_POSTHOG_KEY in Vercel. Null = analytics and flags disabled (flags return their safe defaults)."
+  type        = string
+  default     = null
+}
+
+variable "posthog_host" {
+  description = "PostHog ingest host of that project, for example https://eu.i.posthog.com. Null uses the app default (US cloud)."
+  type        = string
+  default     = null
+}
+
+variable "canary_plan_id" {
+  description = "Id of a plan that always exists and is public, for the Better Stack plan page monitor (docs/runbooks/oncall.md, Canary plan). Null skips that monitor."
+  type        = string
+  default     = null
+}
+
+variable "sign_in_path" {
+  description = "Path of the sign-in page for the Better Stack monitor. Keep in step with the route built in W1.4."
+  type        = string
+  default     = "/sign-in"
+}
+
 # --- GitHub protection (OFF: needs GitHub Pro on a private repository) --------------------------
 variable "manage_github_environment_protection" {
   description = "Manage required reviewers on the `production` environment. Needs GitHub Pro. Until then release.yml uses its software gate. Manual steps: docs/runbooks/deploy.md."

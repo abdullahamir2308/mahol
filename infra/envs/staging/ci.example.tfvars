@@ -12,3 +12,4 @@ supabase_service_role_key  = "dummy-service-role-key"
 supabase_secret_key        = "dummy-secret-key"
 base_url                   = "https://staging.example.test"
 domain                     = "staging.example.test"
+canary_plan_id             = "00000000-0000-0000-0000-000000000000" # exercises the plan page monitor

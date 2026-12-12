@@ -2,3 +2,6 @@ packages:
   - "apps/*"
   - "packages/*"
   - "e2e"
+allowBuilds:
+  # core-js (a posthog-js dependency) only prints a funding banner in its install script.
+  core-js: false

@@ -75,6 +75,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 | `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | after Terraform | yes | deploys |
 | `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | optional | optional | smoke tests through Vercel Deployment Protection |
+| `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` (vars) | | optional | optional | Sentry source map upload during `vercel build`; skipped with a notice when unset (`oncall.md`) |
 | `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |
 
 Set values with the `gh` CLI prompt, never by pasting into chat or a file: `gh secret set SUPABASE_ACCESS_TOKEN --env staging` (it asks for the value), `gh variable set STAGING_URL --env staging`.

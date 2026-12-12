@@ -7,15 +7,16 @@ infra/
   modules/
     supabase_project/   project in ap-south-1, Data API + Auth settings (phone/Twilio Verify, test OTP)
     vercel_project/     the ONE Vercel project, custom environment "staging", env vars per environment, domains
-    monitoring/         Better Stack keyword monitor for GET /api/health
+    monitoring/         Better Stack monitors (health, plan page, sign-in page); monitoring/sentry/ holds the Sentry alert rules
     github/             GitHub Environment, its variables and secrets, branch protection (flagged)
   envs/
     staging/            workspace mahol-staging: mahol-staging Supabase, creates the Vercel project, owns branch protection
     production/         workspace mahol-production: mahol-prod Supabase, attaches to the Vercel project, production variables
+  sentry/               workspace mahol-sentry: Sentry alert rules for both environments, applied by hand (needs a real token, so it is not planned in CI; see docs/runbooks/oncall.md)
   MANUAL.md             what no provider can do, step by step
 ```
 
-Not built yet: `dns` (Cloudflare) because there is no domain, and Sentry/PostHog as code (docs/ops.md §11.1 "Later").
+Not built yet: `dns` (Cloudflare) because there is no domain, and Sentry projects and PostHog as code (docs/ops.md §11.1 "Later"). Only the Sentry alert rules are code.
 
 ## Rules
 
@@ -77,4 +78,4 @@ Manual equivalents: `docs/runbooks/deploy.md`.
 - Vercel Git builds of `main` are disabled with `ignore_command`; staging and production deploys come from `deploy-staging.yml` and `release.yml` (`vercel deploy --prebuilt`). PR branches still get preview deployments using the staging variables (§3.6).
 - The Data API exposes only `public`. Meeting-point and moderation data live in schemas that are not exposed (W1.2).
 - Auth setting keys follow the Supabase Management API and are validated by the API, not by Terraform. The first apply is their real test.
-- Better Stack: keyword monitor on `/api/health` (`"status":"ok"`), regions `eu` and `as`, confirmation 120 s. Production also calls Abdullah (P1, §9.3).
+- Better Stack: keyword monitor on `/api/health` (`"status":"ok"`), plus a plan page monitor (only once `canary_plan_id` is set) and a sign-in page monitor, regions `eu` and `as`, confirmation 120 s. Production calls Abdullah (P1, §9.3) for health and the plan page, not for sign-in.
