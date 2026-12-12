@@ -732,6 +732,21 @@ export type Database = {
                     "title": string;
                 }[];
             };
+            "get_public_profiles": {
+                Args: {
+                    "p_ids": (string)[];
+                };
+                Returns: {
+                    "avatar_path": string;
+                    "bio": string;
+                    "city_id": string;
+                    "first_name": string;
+                    "id": string;
+                    "is_verified_host": boolean;
+                    "last_initial": string;
+                    "reliability_score": number;
+                }[];
+            };
             "join_plan": {
                 Args: {
                     "p_plan_id": string;

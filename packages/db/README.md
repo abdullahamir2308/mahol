@@ -40,7 +40,10 @@ Local phone sign-in: `+923000000001` (male), `…02` (female), `…03` (admin), 
 
 Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_private` and
 `plan_members` and cannot write plans; they can still read their own `profiles` row (show an
-"account suspended" screen) and leave plans via `cancel_membership`.
+"account suspended" screen) and leave plans via `cancel_membership`. Their plans disappear for
+everyone else too (W1.8): `plans`, `get_public_plan`, `list_public_plan_previews`, the meeting point
+and the approved roster hide them, and `join_plan` answers `plan_not_found`. Admins still see them;
+a reinstated host's plans come back.
 
 - `plans`: visible to the host, admins, and other signed-in users only if `status <> 'draft'` and
   the audience matches their gender (`men_only` to male, `women_only` to female, `family` to all;
@@ -50,12 +53,19 @@ Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_pri
   `capacity` = spots for joiners (host excluded); `requested` and `approved` hold a spot.
 - `plan_private` (exact meeting point, maps link): host, approved members, admins only.
 - `plan_members`: your own row; the host sees all rows; approved members see the approved roster.
-- `public_profiles` (view): the only way to read other people's profiles. Returns nothing unless
-  the viewer is active and onboarded (gender set, 18+ confirmed; admins only need to be active).
-  Rows are only active, onboarded profiles (`first_name` set, 18+ confirmed): banned, suspended,
-  deleted and half-onboarded users never appear (admins use `profiles`). Applies `hide_from_men`
-  (row hidden from non-female viewers) and `photo_visibility` (`avatar_path` null when not
-  allowed). No `gender`, `birth_year` or privacy flags. `profiles` is owner/admin only.
+- `get_public_profiles(p_ids uuid[])` → helper `getPublicProfiles(client, ids)` (batches of 50, the
+  RPC's maximum): the only way to read other people's profiles. Returns rows only for people the
+  viewer has a relationship with: self; the host of a plan the viewer can see; people approved
+  together with the viewer in a visible plan; anyone with a membership row (request, waitlist,
+  member) on the viewer's own plans. Admins: everyone. Returns nothing unless the viewer is active
+  and onboarded (gender set, 18+ confirmed; admins only need to be active). Rows are only active,
+  onboarded profiles: banned, suspended, deleted and half-onboarded users never appear (admins use
+  `profiles`). Applies `hide_from_men` (row hidden from non-female viewers) and `photo_visibility`
+  (`avatar_path` null when not allowed). No `gender`, `birth_year` or privacy flags. Anything not
+  returned renders as "This profile isn't available". The `public_profiles` view holds these
+  privacy rules but has no client grants (W1.8: it allowed scraping every profile). `profiles` is
+  owner/admin only; `first_name` / `last_initial` have CHECK constraints with the onboarding rules
+  (no digits, symbols or markup; a direct UPDATE that breaks them fails with SQLSTATE 23514).
 - `plans.crew_id` is always `NULL` for client writes until Phase 2 adds crews.
 - Plan covers (design.md §2.7.4): `plans.cover_path` (upload base `<plan_id>/<random>`, the app
   appends `-800.webp` / `-1600.webp`), `plans.cover_preset` (curated id `<category-slug>/<n>`) and
@@ -116,7 +126,9 @@ Error codes (`src/errors.ts`): `not_authenticated`, `invalid_input`, `account_in
 Guard errors on direct writes: `protected_column`, `gender_locked` (gender can't be changed once
 set, except by an admin), `under_18`, `invalid_status`, `invalid_status_transition`,
 `starts_in_past`, `audience_locked` (after publishing), `capacity_below_taken`,
-`category_requires_women_only`.
+`category_requires_women_only`, `host_not_allowed` (publishing a draft, or changing its city,
+category or audience, re-runs the host rules: active, 18+, gender matches the audience, live city
+and category).
 
 **Helpers:** `discoverPlans(client, { cityId, categoryId?, from?, to?, cursor?, limit? })` returns
 `{ items, nextCursor }` ordered by `(starts_at, id)`; `getPlanDetail(client, planId, { viewerId })`

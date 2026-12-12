@@ -52,6 +52,13 @@ describe("planFailureFromDb", () => {
     });
   });
 
+  it("reads host_not_allowed (publish or move re-checks the host rules) as 'not allowed'", () => {
+    expect(planFailureFromDb(dbError("host_not_allowed", "42501"))).toEqual({
+      status: "error",
+      code: "not_allowed",
+    });
+  });
+
   it("everything else is a plain save failure", () => {
     expect(planFailureFromDb(dbError("unknown", "XX000"))).toEqual({
       status: "error",
