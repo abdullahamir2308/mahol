@@ -1,14 +1,14 @@
 "use server";
 
 import { trackServer } from "@/lib/analytics/server";
+import { requireOnboardedUser } from "@/lib/auth";
 import { withActionContext } from "@/lib/log";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { joinErrorKey, signInHref } from "./_lib/join";
+import { joinErrorKey } from "./_lib/join";
 import { performJoin } from "./_lib/perform-join";
 
 export type JoinActionState =
@@ -33,12 +33,9 @@ export const joinPlanAction = withActionContext(
     if (!parsed.success) return failure("invalid_input");
     const planId = parsed.data;
 
+    // Signed out -> sign-in, unfinished profile -> onboarding; both come back to this plan.
+    const { user } = await requireOnboardedUser(`/p/${planId}`);
     const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    // TODO(W1.4): use requireOnboardedUser() from "@/lib/auth" once it is on main.
-    if (!user) redirect(signInHref(planId));
 
     const outcome = await performJoin(supabase, planId);
     if (outcome.status === "error") return failure(outcome.code);

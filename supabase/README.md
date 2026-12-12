@@ -12,6 +12,10 @@ Run `supabase --help` to see what the CLI can do, or read the [local development
   (drops, renames, column type changes, truncate) need a `-- contract: <reason>` header; the
   `@mahol/db` lint enforces it. Never edit a migration that has been pushed to `main`.
 - `seed.sql`: demo data for **local and staging only**.
+- Test OTP numbers (`config.jsonc` `test_otp`, code `123456`, no SMS sent): +923000000001..05 are
+  seeded, onboarded demo users. **+923000000091..93 are reserved for fresh-signup e2e**: they have
+  no seed rows (and must never get any); a test signs up through the real UI, then deletes the
+  account (`e2e/fixtures/auth.ts`). Seeded demo users occupy +923000000001..40.
 - `tests/`: pgTAP. `000_helpers` creates a `tests` schema of SECURITY DEFINER helpers (with
   EXECUTE for anon/authenticated so tests can impersonate users) and `999_teardown` drops it, so
   it exists only during a run.

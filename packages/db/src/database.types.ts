@@ -30,6 +30,26 @@ export type Database = {
     };
     "public": {
         Tables: {
+            "app_settings": {
+                Row: {
+                    "id": boolean;
+                    "public_signup": boolean;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "id"?: boolean;
+                    "public_signup"?: boolean;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "id"?: boolean;
+                    "public_signup"?: boolean;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                ];
+            };
             "categories": {
                 Row: {
                     "color": string | null;
@@ -478,6 +498,51 @@ export type Database = {
                     }
                 ];
             };
+            "signup_invites": {
+                Row: {
+                    "created_at": string;
+                    "invited_by": string | null;
+                    "phone": string;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "invited_by"?: string | null;
+                    "phone": string;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "invited_by"?: string | null;
+                    "phone"?: string;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "signup_invites_invited_by_fkey";
+                        columns: [
+                            "invited_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "signup_invites_invited_by_fkey";
+                        columns: [
+                            "invited_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "user_interests": {
                 Row: {
                     "created_at": string;
@@ -592,6 +657,18 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "complete_onboarding": {
+                Args: {
+                    "p_city_id": string;
+                    "p_first_name": string;
+                    "p_gender": Database["public"]['Enums']["gender"];
+                    "p_interest_ids": (string)[];
+                    "p_is_adult": boolean;
+                    "p_last_initial": string;
+                    "p_locale": string;
+                };
+                Returns: undefined;
             };
             "decide_request": {
                 Args: {

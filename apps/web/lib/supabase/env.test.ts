@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { supabasePublicEnv } from "./env";
+import { supabaseCookieOptions, supabasePublicEnv } from "./env";
 
 describe("supabasePublicEnv", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -22,5 +22,20 @@ describe("supabasePublicEnv", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "k");
     expect(() => supabasePublicEnv()).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
+  });
+});
+
+describe("supabaseCookieOptions", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is Secure in production and not in development", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(supabaseCookieOptions()).toEqual({ secure: true });
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("APP_ENV", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_ENV", "");
+    expect(supabaseCookieOptions()).toEqual({ secure: false });
+    vi.stubEnv("APP_ENV", "production");
+    expect(supabaseCookieOptions()).toEqual({ secure: true });
   });
 });

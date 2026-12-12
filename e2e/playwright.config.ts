@@ -6,6 +6,20 @@ const port = Number(process.env.E2E_PORT ?? 3100);
 const externalUrl = process.env.E2E_BASE_URL;
 const baseURL = externalUrl ?? `http://localhost:${port}`;
 
+// A second server of the same build with sign-up closed (public_signup off), for the
+// invite-only specs (`*.signup-closed.spec.ts`). Local runs only, not against a deployed URL.
+const closedPort = port + 1;
+const closedURL = `http://localhost:${closedPort}`;
+const CLOSED_SPECS = /\.signup-closed\.spec\.ts$/;
+
+const server = (serverPort: number, env?: Record<string, string>) => ({
+  command: `pnpm --filter @mahol/web exec next start --port ${serverPort}`,
+  url: `http://localhost:${serverPort}/api/health`,
+  reuseExistingServer: !process.env.CI,
+  timeout: 60_000,
+  ...(env ? { env } : {}),
+});
+
 export default defineConfig({
   testDir: "./specs",
   fullyParallel: true,
@@ -21,13 +35,19 @@ export default defineConfig({
       : undefined,
   },
   // Mobile first (docs/00-overview.md §3.2): every spec runs on a Pixel 5 profile.
-  projects: [{ name: "mobile-chrome", use: { ...devices["Pixel 5"] } }],
+  projects: [
+    { name: "mobile-chrome", use: { ...devices["Pixel 5"] }, testIgnore: CLOSED_SPECS },
+    ...(externalUrl
+      ? []
+      : [
+          {
+            name: "mobile-chrome-signup-closed",
+            use: { ...devices["Pixel 5"], baseURL: closedURL },
+            testMatch: CLOSED_SPECS,
+          },
+        ]),
+  ],
   webServer: externalUrl
     ? undefined
-    : {
-        command: `pnpm --filter @mahol/web exec next start --port ${port}`,
-        url: `${baseURL}/api/health`,
-        reuseExistingServer: !process.env.CI,
-        timeout: 60_000,
-      },
+    : [server(port), server(closedPort, { FLAG_OVERRIDES: '{"public_signup":false}' })],
 });

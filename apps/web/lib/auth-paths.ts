@@ -1,0 +1,67 @@
+import { DEFAULT_NEXT_PATH, safeNextPath } from "@mahol/core";
+
+/**
+ * Auth routes and the public/protected route split. Pure and client-safe (no server imports),
+ * so links like "Join" on /p/[id] can build `signInPath("/p/<id>")` anywhere.
+ *
+ * Contract (W1.4): `/sign-in?next=<relative path>`; after sign-in, users who haven't finished
+ * onboarding go to `/onboarding?next=<path>`, then to `next` (default `/discover`).
+ */
+
+export { DEFAULT_NEXT_PATH, safeNextPath };
+
+export const SIGN_IN_PATH = "/sign-in";
+export const ONBOARDING_PATH = "/onboarding";
+/** GET: decides onboarding vs `next` for the signed-in user and redirects. */
+export const CONTINUE_PATH = "/auth/continue";
+/** POST: signs out and redirects to "/". */
+export const SIGN_OUT_PATH = "/auth/sign-out";
+
+/** Routing hint set once onboarding is done (value = user id). RLS, not this cookie, enforces access. */
+export const ONBOARDED_COOKIE = "mahol-onboarded";
+/** Request header the proxy sets with the current path + query, for server-side `next` values. */
+export const PATHNAME_HEADER = "x-mahol-pathname";
+
+function withNext(base: string, next: string | null | undefined): string {
+  if (next === undefined || next === null) return base;
+  const safe = safeNextPath(next);
+  return safe === DEFAULT_NEXT_PATH ? base : `${base}?next=${encodeURIComponent(safe)}`;
+}
+
+/** `/sign-in?next=/p/123`. Invalid or default `next` values are dropped. */
+export function signInPath(next?: string | null): string {
+  return withNext(SIGN_IN_PATH, next);
+}
+
+export function onboardingPath(next?: string | null): string {
+  return withNext(ONBOARDING_PATH, next);
+}
+
+export function continuePath(next?: string | null): string {
+  return withNext(CONTINUE_PATH, next);
+}
+
+/**
+ * `/api/*` is public at the proxy on purpose: route handlers answer machines (uptime checks, OG
+ * crawlers) and must guard themselves: health is harmless, debug/* answers 404 unless
+ * ENABLE_DEBUG_ROUTES is on (never in production), og renders public plan fields only. Every handler must be listed in
+ * SELF_GUARDING_API_ROUTES; a test fails when a new one appears.
+ */
+export const SELF_GUARDING_API_ROUTES = ["/api/health", "/api/og", "/api/debug/*"] as const;
+
+/**
+ * Routes anyone may open logged out. Everything else needs a session (and a finished onboarding,
+ * except /onboarding itself). New public pages (e.g. legal pages) must be added here.
+ */
+const PUBLIC_EXACT = new Set(["/", SIGN_IN_PATH, "/manifest.webmanifest", "/sw.js"]);
+const PUBLIC_PREFIXES = ["/p/", "/auth/", "/api/", "/icons/", "/brand/", "/_next/"];
+
+export function isPublicPath(pathname: string): boolean {
+  if (PUBLIC_EXACT.has(pathname)) return true;
+  return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+/** Signed-in users who haven't finished onboarding may only open these (besides public routes). */
+export function isOnboardingPath(pathname: string): boolean {
+  return pathname === ONBOARDING_PATH || pathname.startsWith(`${ONBOARDING_PATH}/`);
+}

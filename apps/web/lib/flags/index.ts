@@ -24,6 +24,11 @@ export type FlagOptions = {
    * rollout. Same rule as analytics: opaque slugs only, no PII.
    */
   properties?: Record<string, string>;
+  /**
+   * false: do not record a `$feature_flag_called` event for this check (for gate checks with a
+   * fixed distinct id, e.g. the sign-up gate, which would otherwise pollute flag analytics).
+   */
+  sendEvents?: boolean;
 };
 
 /** Reads `FLAG_OVERRIDES`. Returns {} in production, on bad JSON, and for unknown flags or values. */
@@ -72,7 +77,10 @@ export async function isFeatureEnabled(
       Object.entries(options.properties ?? {}).filter(([, value]) => isSafeDistinctId(value)),
     );
     const result = await withTimeout(
-      posthog.isFeatureEnabled(flag, distinctId, { personProperties }),
+      posthog.isFeatureEnabled(flag, distinctId, {
+        personProperties,
+        ...(options.sendEvents === false ? { sendFeatureFlagEvents: false } : {}),
+      }),
       POSTHOG_TIMEOUT_MS,
     );
     return result ?? fallback;

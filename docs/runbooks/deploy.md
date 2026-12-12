@@ -75,6 +75,15 @@ Afterwards, keep the software gate: it is cheap and stops accidental runs.
 
 Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dummy variables on every PR that touches `infra/`. Applying is done by Abdullah from HCP Terraform or his own shell, staging first, then production. No workflow and no session applies infrastructure.
 
+## Opening public sign-up
+
+Sign-up is invite-only by default, and two switches control it. **Flip both** to open it, and both to close it again:
+
+1. **Database (the real gate):** as an admin, set `update public.app_settings set public_signup = true;`. The Auth "Before User Created" hook (`private.hook_before_user_created`) then accepts any `+923XXXXXXXXX` number. While it is off, only phones listed in `public.signup_invites` can create an account. Each hosted project must have the hook enabled (Dashboard → Authentication → Hooks → Before User Created → Postgres function `private.hook_before_user_created`). `supabase/config.jsonc` only configures it for local and CI.
+2. **PostHog flag `public_signup`** (UI only): turn it on in that environment's PostHog project. While it is off, the sign-in page doesn't offer account creation and shows "invite-only" for unknown numbers.
+
+Opening only the flag gives "invite-only" errors from the hook. Opening only the database leaves the UI closed. Check afterwards by signing in on staging with a number that has no account.
+
 ## Checklist (copy into the release PR or issue)
 
 - [ ] CI green on the tag commit; staging deploy and smoke green

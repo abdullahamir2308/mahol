@@ -1,23 +1,20 @@
+import { getSessionUser, requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
 
-/**
- * The signed-in user for Discover and its server action.
- *
- * TODO(W1.4): replace with `requireOnboardedUser(next)` from "@/lib/auth" once the auth workstream is on
- * main. Until then this reads the session directly (RLS still decides what the user can see).
- */
+/** The signed-in user (or null) for Discover's server action. RLS still decides what they see. */
 export async function getViewer() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([createSupabaseServerClient(), getSessionUser()]);
   return { supabase, user };
 }
 
-/** Like `getViewer`, but sends signed-out visitors to sign-in and back to `next` afterwards. */
+/**
+ * Like `getViewer`, but signed-out visitors go to sign-in and unfinished profiles to onboarding,
+ * both coming back to `next` afterwards (W1.4 contract).
+ */
 export async function requireViewer(next: string) {
-  const { supabase, user } = await getViewer();
-  if (!user) redirect(`/sign-in?next=${encodeURIComponent(next)}`);
+  const [supabase, { user }] = await Promise.all([
+    createSupabaseServerClient(),
+    requireOnboardedUser(next),
+  ]);
   return { supabase, user };
 }

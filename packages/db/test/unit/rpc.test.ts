@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MaholDbError, RPC_ERROR_CODES, toMaholDbError } from "../../src/errors";
-import { cancelMembership, decideRequest, joinPlan, promoteWaitlist } from "../../src/rpc";
+import {
+  cancelMembership,
+  completeOnboarding,
+  decideRequest,
+  joinPlan,
+  promoteWaitlist,
+} from "../../src/rpc";
 import { createFakeClient } from "./fake-client";
 
 const PLAN = "33333333-3333-4333-8333-333333333333";
@@ -94,5 +100,40 @@ describe("toMaholDbError", () => {
       toMaholDbError({ message: "new row violates row-level security policy", code: "42501" }).code,
     ).toBe("unknown");
     expect(toMaholDbError({ message: "" }).message).toBe("Database error");
+  });
+
+  it("completeOnboarding maps the arguments and the database's error codes", async () => {
+    const args = {
+      firstName: "Sana",
+      lastInitial: "K",
+      gender: "female" as const,
+      isAdult: true,
+      cityId: PLAN,
+      interestIds: [PLAN, MEMBER],
+      locale: "ur" as const,
+    };
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:complete_onboarding": [
+        { data: null, error: null },
+        { data: null, error: { message: "invalid_input", code: "22023", details: "city" } },
+      ],
+    });
+    await completeOnboarding(client, args);
+    expect(rpcCalls[0]).toEqual({
+      fn: "complete_onboarding",
+      args: {
+        p_first_name: "Sana",
+        p_last_initial: "K",
+        p_gender: "female",
+        p_is_adult: true,
+        p_city_id: PLAN,
+        p_interest_ids: [PLAN, MEMBER],
+        p_locale: "ur",
+      },
+    });
+    await expect(completeOnboarding(client, args)).rejects.toMatchObject({
+      code: "invalid_input",
+      details: "city",
+    });
   });
 });
