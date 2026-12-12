@@ -26,9 +26,8 @@ select is((select count(*)::int from public.plan_members where plan_id = tests.p
 select is((select count(*)::int from public.plan_private where plan_id = tests.plan_id('Women only')), 0,
   'male: women_only plan not reachable through plan_private');
 select is(
-  (select count(*)::int from public.public_profiles pp
-    where pp.id in (select m.user_id from public.plan_members m where m.plan_id = tests.plan_id('Women only'))),
-  0, 'male: women_only roster not reachable through public_profiles');
+  (select count(*)::int from public.get_public_profiles(array[tests.user_id('host_f'), tests.user_id('member_f')])),
+  0, 'male: women_only host and roster not reachable through get_public_profiles');
 select throws_ok($$ select public.join_plan(tests.plan_id('Women only')) $$, 'P0002', 'plan_not_found',
   'male: join_plan reports plan_not_found');
 select throws_ok($$ select public.promote_waitlist(tests.plan_id('Women only')) $$, 'P0002', 'plan_not_found',

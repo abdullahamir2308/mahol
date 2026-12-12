@@ -24,6 +24,7 @@ type Catalog = {
   brand: { name: string };
   auth: {
     errors: Record<"invalid_code" | "invalid_phone" | "network" | "rate_limited", string>;
+    countries: { pk: { invalid: string } };
     signIn: { otpHeading: string };
   };
   onboarding: { under18Title: string; under18Body: string };
@@ -226,7 +227,8 @@ test.describe("auth and onboarding", () => {
     await page.locator('input[name="phone"]').fill("12");
     await page.locator('#main form button[type="submit"]').click();
     await expect(page.locator('#main form [role="alert"]')).toContainText(
-      withBrand(ur.auth.errors.invalid_phone, ur),
+      // Pakistan is the only enabled country, so its own message is shown.
+      withBrand(ur.auth.countries.pk.invalid, ur),
     );
   });
 });

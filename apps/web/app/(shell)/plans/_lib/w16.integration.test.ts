@@ -265,21 +265,39 @@ describe.skipIf(!INTEGRATION)("W1.6 data paths (local Supabase)", () => {
     expect(hostLeaves).toMatchObject({ code: "host_cannot_leave" });
   });
 
-  it("public profiles follow each person's privacy for the viewer", async () => {
+  it("public profiles follow each person's privacy and need a relationship", async () => {
+    // A hide_from_men member of a plan the woman hosts (the seed puts one on her family plan).
     const { data: hidden } = await admin.client
       .from("profiles")
       .select("id")
-      .eq("hide_from_men", true)
-      .limit(1)
-      .single();
-    expect(hidden).not.toBeNull();
-    const hiddenId = hidden!.id;
+      .eq("hide_from_men", true);
+    const { data: hosted } = await admin.client.from("plans").select("id").eq("host_id", female.id);
+    const { data: rows } = await admin.client
+      .from("plan_members")
+      .select("user_id")
+      .in(
+        "plan_id",
+        (hosted ?? []).map((p) => p.id),
+      )
+      .in(
+        "user_id",
+        (hidden ?? []).map((p) => p.id),
+      )
+      .limit(1);
+    const hiddenId = rows?.[0]?.user_id;
+    expect(hiddenId).toBeTruthy();
+    // Her own plan's member: she sees the profile; a man gets nothing (hide_from_men).
+    const forWoman = await getPublicProfiles(female.client, [hiddenId!]);
+    expect(forWoman.get(hiddenId!)?.first_name).toBeTruthy();
+    expect((await getPublicProfiles(male.client, [hiddenId!])).has(hiddenId!)).toBe(false);
 
-    expect((await getPublicProfiles(male.client, [hiddenId])).has(hiddenId)).toBe(false);
-    const forWoman = await getPublicProfiles(female.client, [hiddenId]);
-    expect(forWoman.get(hiddenId)?.first_name).toBeTruthy();
-    // The view answers nothing to a logged-out visitor, which is why /u/<id> is for signed-in members only.
-    await expect(getPublicProfiles(anonymousClient(), [hiddenId])).rejects.toBeInstanceOf(
+    // Self is always related.
+    expect((await getPublicProfiles(male.client, [male.id])).get(male.id)?.first_name).toBeTruthy();
+    // The view itself is closed to clients (no scraping).
+    const viewRead = await male.client.from("public_profiles").select("id").limit(1);
+    expect(viewRead.error?.code).toBe("42501");
+    // Nothing for a logged-out visitor, which is why /u/<id> is for signed-in members only.
+    await expect(getPublicProfiles(anonymousClient(), [male.id])).rejects.toBeInstanceOf(
       MaholDbError,
     );
   });

@@ -21,10 +21,11 @@ export async function generateMetadata(): Promise<Metadata> {
 const PLAN_LIMIT = 5;
 
 /**
- * S9 Profile, somebody else's, at /u/<id>. It is for signed-in members only: the database view
- * `public_profiles` answers nothing to a logged-out visitor and applies each person's privacy settings
- * for the viewer (hidden from men, photo rules). A profile that is hidden or doesn't exist is the same
- * "isn't available" page.
+ * S9 Profile, somebody else's, at /u/<id>. It is for signed-in members only: the database function
+ * `get_public_profiles` answers nothing to a logged-out visitor, returns only people the viewer is
+ * connected to through a plan (hosts of plans they can see, fellow members, people on their own
+ * plans) and applies each person's privacy settings (hidden from men, photo rules). A profile that is
+ * hidden, unrelated or doesn't exist is the same "isn't available" page.
  */
 export default async function PublicProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

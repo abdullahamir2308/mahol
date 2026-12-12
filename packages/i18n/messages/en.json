@@ -5,7 +5,7 @@
       "heading": "Join with your phone",
       "intro": "We will text you a 6-digit code. No password needed. New here? The same steps create your account.",
       "phoneLabel": "Mobile number",
-      "phoneHint": "Pakistani mobile number, without the leading 0",
+      "phoneHint": "Mobile number, without the leading 0",
       "sendCode": "Send code",
       "otpHeading": "Enter your code",
       "sentTo": "We sent a 6-digit code to <ltr>{phone}</ltr>.",
@@ -18,13 +18,20 @@
       "terms": "By continuing you confirm you are 18 or older and will use {brand} to make friends, not to date."
     },
     "errors": {
-      "invalid_phone": "Enter a valid Pakistani mobile number, for example 300 1234567.",
+      "invalid_phone": "Enter a valid mobile number.",
       "invalid_code": "That code is wrong or has expired. Check the SMS, or ask for a new code.",
       "rate_limited": "Too many tries. Please wait a few minutes, then try again.",
       "network": "No connection. Check your internet and try again.",
       "sms_failed": "We could not send the SMS. Check the number or try again later.",
       "signup_closed": "{brand} is invite-only for now, and this number does not have an account yet.",
       "unknown": "Something went wrong. Please try again."
+    },
+    "countries": {
+      "pk": {
+        "name": "Pakistan",
+        "hint": "Pakistani mobile number, without the leading 0",
+        "invalid": "Enter a valid Pakistani mobile number, for example 300 1234567."
+      }
     },
     "signOut": "Sign out"
   },

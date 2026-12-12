@@ -190,7 +190,7 @@ All tables: `id uuid pk default gen_random_uuid()`, `created_at`, `updated_at` (
 ### 3.5 Security and trust model (non-negotiable)
 
 - **Audience rules enforced in the database.** A `women_only` plan is not returned to male users by any table, view, RPC or Realtime channel. `men_only` likewise for female users. Family plans are visible to all. Tests prove each rule (pgTAP + one Playwright test per rule).
-- **Profile privacy enforced in the database.** `hide_from_men` and `photo_visibility` are applied in a `public_profiles` view that every client query uses; the raw `profiles` table is readable only by its owner and admins.
+- **Profile privacy enforced in the database.** `hide_from_men` and `photo_visibility` are applied in a `public_profiles` view that clients read only through `get_public_profiles(ids)`, which returns people the viewer is connected to through a plan; the raw `profiles` table is readable only by its owner and admins.
 - **Members-only data.** Exact meeting point, maps link and chat are readable only by approved members and the host.
 - **No stranger DMs.** There is no direct-message table in the MVP.
 - **Blocks are symmetric in visibility**: blocked users don't see each other's plans, profiles or messages.
