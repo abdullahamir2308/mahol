@@ -4,10 +4,58 @@
     "tagline": "find your people, find your plan",
     "logoAlt": "{brand} logo"
   },
+  "discover": {
+    "title": "Discover",
+    "heading": "Plans in {city}",
+    "filters": {
+      "label": "Filter plans",
+      "city": "City",
+      "categories": "Categories",
+      "when": "When",
+      "weekend": "This weekend",
+      "nextWeek": "Next week",
+      "date": "Or pick a day",
+      "dateHint": "Plans starting on this day",
+      "clear": "Clear filters",
+      "updating": "Updating plans"
+    },
+    "list": {
+      "label": "Plans",
+      "loadMore": "Show more plans",
+      "loadingMore": "Loading more plans",
+      "loadError": "We could not load more plans.",
+      "retry": "Try again"
+    },
+    "empty": {
+      "title": "No plans here yet",
+      "description": "Nothing is open in {city} right now. Be the first to host a plan.",
+      "filteredTitle": "No plans match these filters",
+      "filteredDescription": "Try another day or category, or host a plan yourself.",
+      "host": "Host a plan",
+      "clear": "Clear filters"
+    }
+  },
   "locale": {
     "en": "English",
     "ur": "اردو",
     "switchTo": "Switch language to {language}"
+  },
+  "share": {
+    "title": "Share this plan",
+    "whatsapp": "Share on WhatsApp",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Could not copy the link",
+    "copyFailedHint": "Press and hold the link to copy it.",
+    "more": "More ways to share",
+    "message": "{title}, {when}. Join me on {brand}: {url}",
+    "genericMessage": "Join me on {brand}: {url}",
+    "og": {
+      "spotsLeft": "{count, plural, one {# spot left} other {# spots left}}",
+      "full": "This plan is full",
+      "genericTitle": "Plans with open spots",
+      "genericSubtitle": "Find your people, find your plan."
+    }
   },
   "shell": {
     "skipToContent": "Skip to content",
@@ -53,6 +101,99 @@
       "title": "Profile",
       "emptyTitle": "Your profile is coming soon",
       "emptyDescription": "You will be able to edit your name, city and interests here."
+    }
+  },
+  "plan": {
+    "meta": {
+      "description": "{category} on {when} in {place}. {spots, plural, =0 {Full} one {# spot left} other {# spots left}}.",
+      "genericTitle": "A plan on {brand}",
+      "genericDescription": "Sign in to see this plan and ask for a spot.",
+      "unavailableTitle": "This plan isn't available"
+    },
+    "range": "{from} to {to}",
+    "labels": {
+      "when": "Date and time",
+      "where": "Area",
+      "cost": "Cost",
+      "host": "Host",
+      "going": "Who's going",
+      "about": "About this plan",
+      "skill": "Skill level"
+    },
+    "skill": {
+      "any": "All levels",
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced"
+    },
+    "going": {
+      "none": "Nobody has joined yet. Be the first.",
+      "hidden": "Who's going is shown to people who have joined."
+    },
+    "meeting": {
+      "title": "Exact meeting point",
+      "locked": "The exact meeting point is shared with people who are going.",
+      "openMaps": "Open in Maps"
+    },
+    "restricted": {
+      "women": "A plan for women. Sign in to see it.",
+      "men": "A plan for men. Sign in to see it.",
+      "signIn": "Sign in",
+      "finishProfile": "Finish setting up your profile to see this plan.",
+      "finish": "Finish profile"
+    },
+    "unavailable": {
+      "title": "This plan isn't available",
+      "description": "It may have been cancelled or finished, or it isn't open to you. Browse other plans instead.",
+      "browse": "Browse plans"
+    },
+    "closed": {
+      "cancelled": "This plan was cancelled.",
+      "completed": "This plan has finished.",
+      "started": "This plan has already started."
+    },
+    "join": {
+      "label": "Join this plan",
+      "signIn": "Sign in to join",
+      "join": "Join",
+      "request": "Request to join",
+      "waitlist": "Join the waitlist",
+      "sending": "Sending",
+      "hosting": "You're hosting this plan.",
+      "state": {
+        "approved": {
+          "title": "You're going",
+          "description": "See you there. The exact meeting point is below."
+        },
+        "requested": {
+          "title": "Request sent",
+          "description": "The host will look at it soon. You can find it under My plans."
+        },
+        "waitlisted": {
+          "title": "You're on the waitlist",
+          "description": "If a spot opens up, you'll move in automatically."
+        },
+        "full": {
+          "title": "This plan is full",
+          "description": "Join the waitlist to be next if a spot opens up."
+        },
+        "declined": {
+          "title": "This request wasn't accepted",
+          "description": "Plenty of other plans are waiting for you."
+        }
+      },
+      "errors": {
+        "not_authenticated": "Please sign in to join this plan.",
+        "invalid_input": "That didn't work. Please reload the page and try again.",
+        "account_inactive": "Your account can't join plans right now.",
+        "profile_incomplete": "Finish your profile before joining a plan.",
+        "plan_not_found": "This plan isn't available anymore.",
+        "already_host": "You're the host of this plan.",
+        "plan_not_joinable": "This plan isn't open to new people anymore.",
+        "plan_started": "This plan has already started.",
+        "join_not_allowed": "You can't join this plan.",
+        "generic": "Something went wrong. Please try again."
+      }
     }
   },
   "offline": {

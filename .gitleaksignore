@@ -1,0 +1,2 @@
+# False positive: a test constant named like a secret (renamed in the next commit).
+5bdd7d6208c1a41e582a25fa80dd5a89510fa93a:e2e/specs/plan-page.spec.ts:generic-api-key:27
