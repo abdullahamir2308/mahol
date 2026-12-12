@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_PHONE_COUNTRIES,
+  dialCode,
+  findPhoneCountry,
   firstErrorByField,
-  formatPkPhone,
+  formatPhone,
   nationalPhoneSchema,
+  nationalPhoneSchemaFor,
+  nationalToE164,
   onboardingSchema,
   otpSchema,
+  PAKISTAN_PHONE_COUNTRY,
+  parsePhoneCountries,
   phoneSchema,
-  pkNationalToE164,
+  phoneSchemaFor,
+  type PhoneCountry,
   profileBasicsSchema,
   verifyOtpSchema,
   type OnboardingInput,
@@ -33,11 +41,24 @@ function errors(input: unknown) {
   return firstErrorByField<string>(result.error);
 }
 
+const UAE: PhoneCountry = {
+  isoCode: "AE",
+  callingCode: "971",
+  nameKey: "ae",
+  nationalPattern: "^5[0-9]{8}$",
+  nationalMaxDigits: 9,
+};
+
 describe("phone schemas", () => {
+  it("defaults to Pakistan only, as the database seed", () => {
+    expect(DEFAULT_PHONE_COUNTRIES).toEqual([PAKISTAN_PHONE_COUNTRY]);
+    expect(dialCode(PAKISTAN_PHONE_COUNTRY)).toBe("+92");
+  });
+
   it("accepts Pakistani mobile numbers", () => {
     expect(nationalPhoneSchema.safeParse("3001234567").success).toBe(true);
     expect(phoneSchema.parse(" +923001234567 ")).toBe("+923001234567");
-    expect(pkNationalToE164("3211234567")).toBe("+923211234567");
+    expect(nationalToE164(PAKISTAN_PHONE_COUNTRY, "3211234567")).toBe("+923211234567");
   });
 
   it.each(["", "0300123456", "300123456", "30012345678", "4001234567", "+92300123456", "abc"])(
@@ -48,16 +69,94 @@ describe("phone schemas", () => {
       expect(national.success).toBe(false);
       expect(e164.success).toBe(false);
       expect(national.error?.issues[0]?.message).toBe("invalid_phone");
+      expect(e164.error?.issues[0]?.message).toBe("invalid_phone");
     },
   );
+
+  it("rejects Pakistani landlines and countries that are not enabled", () => {
+    expect(phoneSchema.safeParse("+924212345678").success).toBe(false);
+    expect(phoneSchema.safeParse("+971501234567").success).toBe(false);
+    expect(phoneSchema.safeParse("+14155550100").success).toBe(false);
+  });
 
   it("rejects non-strings with invalid_phone", () => {
     expect(phoneSchema.safeParse(923001234567).error?.issues[0]?.message).toBe("invalid_phone");
   });
 
+  it("follows the enabled list when a second country is on", () => {
+    const both = [PAKISTAN_PHONE_COUNTRY, UAE];
+    const schema = phoneSchemaFor(both);
+    expect(schema.safeParse("+971501234567").success).toBe(true);
+    expect(schema.safeParse("+923001234567").success).toBe(true);
+    expect(schema.safeParse("+97141234567").success).toBe(false); // UAE landline
+    expect(findPhoneCountry("+971501234567", both)).toBe(UAE);
+    expect(nationalPhoneSchemaFor(UAE).safeParse("501234567").success).toBe(true);
+    expect(nationalPhoneSchemaFor(UAE).safeParse("3001234567").success).toBe(false);
+  });
+
+  it("without a pattern accepts digits up to the country's maximum", () => {
+    const open: PhoneCountry = { ...UAE, nationalPattern: null, nationalMaxDigits: 10 };
+    expect(nationalPhoneSchemaFor(open).safeParse("4123456").success).toBe(true);
+    expect(nationalPhoneSchemaFor(open).safeParse("12345678901").success).toBe(false);
+    expect(nationalPhoneSchemaFor(open).safeParse("123").success).toBe(false);
+  });
+
+  it("checks only the length when a pattern can't be compiled in JavaScript", () => {
+    const odd: PhoneCountry = { ...UAE, nationalPattern: "^[[:digit:]]{9}$(" };
+    expect(nationalPhoneSchemaFor(odd).safeParse("501234567").success).toBe(true);
+    expect(nationalPhoneSchemaFor(odd).safeParse("5012345678").success).toBe(false);
+  });
+
   it("formats numbers for display", () => {
-    expect(formatPkPhone("+923001234567")).toBe("+92 300 1234567");
-    expect(formatPkPhone("+1555")).toBe("+1555");
+    expect(formatPhone("+923001234567")).toBe("+92 300 1234567");
+    expect(formatPhone("+971501234567", [UAE])).toBe("+971 501 234567");
+    expect(formatPhone("+1555")).toBe("+1555");
+  });
+
+  it("parses list_phone_countries rows and drops bad or duplicate ones", () => {
+    const rows = [
+      {
+        iso_code: "PK",
+        calling_code: "92",
+        name_key: "pk",
+        national_pattern: "^3[0-9]{9}$",
+        national_max_digits: 10,
+      },
+      {
+        iso_code: "AE",
+        calling_code: "971",
+        name_key: "ae",
+        national_pattern: null,
+        national_max_digits: 9,
+      },
+      {
+        iso_code: "PK",
+        calling_code: "92",
+        name_key: "pk",
+        national_pattern: null,
+        national_max_digits: 10,
+      },
+      {
+        iso_code: "xx",
+        calling_code: "+1",
+        name_key: "x",
+        national_pattern: null,
+        national_max_digits: 3,
+      },
+      null,
+    ];
+    expect(parsePhoneCountries(rows)).toEqual([
+      PAKISTAN_PHONE_COUNTRY,
+      {
+        isoCode: "AE",
+        callingCode: "971",
+        nameKey: "ae",
+        nationalPattern: null,
+        nationalMaxDigits: 9,
+      },
+    ]);
+    expect(parsePhoneCountries(null)).toEqual([]);
+    expect(parsePhoneCountries({})).toEqual([]);
   });
 });
 

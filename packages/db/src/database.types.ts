@@ -30,6 +30,44 @@ export type Database = {
     };
     "public": {
         Tables: {
+            "allowed_phone_countries": {
+                Row: {
+                    "calling_code": string;
+                    "created_at": string;
+                    "enabled": boolean;
+                    "iso_code": string;
+                    "name_key": string;
+                    "national_max_digits": number;
+                    "national_pattern": string | null;
+                    "sort": number;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "calling_code": string;
+                    "created_at"?: string;
+                    "enabled"?: boolean;
+                    "iso_code": string;
+                    "name_key": string;
+                    "national_max_digits": number;
+                    "national_pattern"?: string | null;
+                    "sort"?: number;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "calling_code"?: string;
+                    "created_at"?: string;
+                    "enabled"?: boolean;
+                    "iso_code"?: string;
+                    "name_key"?: string;
+                    "national_max_digits"?: number;
+                    "national_pattern"?: string | null;
+                    "sort"?: number;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                ];
+            };
             "app_settings": {
                 Row: {
                     "id": boolean;
@@ -732,6 +770,21 @@ export type Database = {
                     "title": string;
                 }[];
             };
+            "get_public_profiles": {
+                Args: {
+                    "p_ids": (string)[];
+                };
+                Returns: {
+                    "avatar_path": string;
+                    "bio": string;
+                    "city_id": string;
+                    "first_name": string;
+                    "id": string;
+                    "is_verified_host": boolean;
+                    "last_initial": string;
+                    "reliability_score": number;
+                }[];
+            };
             "join_plan": {
                 Args: {
                     "p_plan_id": string;
@@ -756,6 +809,16 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "list_phone_countries": {
+                Args: Record<PropertyKey, never>;
+                Returns: {
+                    "calling_code": string;
+                    "iso_code": string;
+                    "name_key": string;
+                    "national_max_digits": number;
+                    "national_pattern": string;
+                }[];
             };
             "list_public_plan_previews": {
                 Args: {

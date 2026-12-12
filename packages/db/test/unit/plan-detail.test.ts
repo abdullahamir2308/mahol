@@ -3,7 +3,7 @@ import {
   getPlanDetail,
   getPublicProfiles,
   PLAN_DETAIL_COLUMNS,
-  PUBLIC_PROFILE_COLUMNS,
+  PUBLIC_PROFILES_BATCH,
 } from "../../src/plan-detail";
 import { createFakeClient } from "./fake-client";
 
@@ -42,7 +42,7 @@ describe("getPlanDetail", () => {
   });
 
   it("assembles plan, host, members with profiles, meeting point and viewer membership", async () => {
-    const { client, queries } = createFakeClient({
+    const { client, queries, rpcCalls } = createFakeClient({
       plans: [{ data: plan, error: null }],
       plan_members: [{ data: members, error: null }],
       plan_private: [
@@ -51,7 +51,7 @@ describe("getPlanDetail", () => {
           error: null,
         },
       ],
-      public_profiles: [{ data: profiles, error: null }],
+      "rpc:get_public_profiles": [{ data: profiles, error: null }],
     });
 
     const detail = await getPlanDetail(client, PLAN, { viewerId: ME });
@@ -67,11 +67,8 @@ describe("getPlanDetail", () => {
     expect(detail?.isHost).toBe(false);
     expect(detail?.meetingPoint?.meeting_point_text).toBe("Gate 2");
 
-    const profileQuery = queries.find((q) => q.table === "public_profiles");
-    expect(profileQuery?.calls).toEqual([
-      ["select", PUBLIC_PROFILE_COLUMNS],
-      ["in", "id", [HOST, ME, HIDDEN]],
-    ]);
+    expect(queries.find((q) => q.table === "public_profiles")).toBeUndefined();
+    expect(rpcCalls).toEqual([{ fn: "get_public_profiles", args: { p_ids: [HOST, ME, HIDDEN] } }]);
     expect(queries.find((q) => q.table === "plan_private")?.calls).toContainEqual([
       "eq",
       "plan_id",
@@ -84,7 +81,7 @@ describe("getPlanDetail", () => {
       plans: [{ data: plan, error: null }],
       plan_members: [{ data: [members[0]], error: null }],
       plan_private: [{ data: null, error: null }],
-      public_profiles: [{ data: [profiles[0]], error: null }],
+      "rpc:get_public_profiles": [{ data: [profiles[0]], error: null }],
     });
     const detail = await getPlanDetail(client, PLAN, { viewerId: HOST });
     expect(detail?.meetingPoint).toBeNull();
@@ -112,12 +109,46 @@ describe("getPublicProfiles", () => {
     expect(queries).toHaveLength(0);
   });
 
-  it("dedupes ids", async () => {
-    const { client, queries } = createFakeClient({
-      public_profiles: [{ data: profiles, error: null }],
+  it("dedupes ids and calls the RPC (the view is not readable by clients)", async () => {
+    const { client, queries, rpcCalls } = createFakeClient({
+      "rpc:get_public_profiles": [{ data: profiles, error: null }],
     });
     const map = await getPublicProfiles(client, [HOST, HOST, ME]);
     expect(map.get(ME)?.first_name).toBe("Bilal");
-    expect(queries[0]?.calls).toContainEqual(["in", "id", [HOST, ME]]);
+    expect(queries).toHaveLength(0);
+    expect(rpcCalls).toEqual([{ fn: "get_public_profiles", args: { p_ids: [HOST, ME] } }]);
+  });
+
+  it("splits long id lists into batches the RPC accepts", async () => {
+    const ids = Array.from(
+      { length: 120 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:get_public_profiles": [
+        { data: [{ id: ids[0], first_name: "A" }], error: null },
+        { data: [{ id: ids[60], first_name: "B" }], error: null },
+        { data: [], error: null },
+      ],
+    });
+    const map = await getPublicProfiles(client, ids);
+    expect(rpcCalls.map((c) => (c.args as { p_ids: string[] }).p_ids.length)).toEqual([
+      PUBLIC_PROFILES_BATCH,
+      PUBLIC_PROFILES_BATCH,
+      20,
+    ]);
+    expect([...map.keys()]).toEqual([ids[0], ids[60]]);
+  });
+
+  it("throws MaholDbError when the RPC fails (e.g. anon: permission denied)", async () => {
+    const { client } = createFakeClient({
+      "rpc:get_public_profiles": [
+        { data: null, error: { message: "permission denied for function", code: "42501" } },
+      ],
+    });
+    await expect(getPublicProfiles(client, [HOST])).rejects.toMatchObject({
+      name: "MaholDbError",
+      sqlState: "42501",
+    });
   });
 });

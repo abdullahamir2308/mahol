@@ -94,27 +94,41 @@ select tests.create_user('row_hidden', 'female');
 update public.profiles set hide_from_men = true where id = tests.user_id('row_hidden');
 select tests.create_user('admin_nogender', null, 'admin', false);
 
+-- get_public_profiles only returns people the viewer is related to: female hosts a family plan
+-- every row below requested, and row_hidden hosts a family plan the man can see.
+select tests.create_plan('Profiles P', 'female', 'family');
+select tests.add_member('Profiles P', k, 'requested')
+from unnest(array['active_f', 'row_noname', 'row_not18', 'susp_f', 'banned_m', 'deleted_f', 'row_hidden']) as k;
+select tests.create_plan('Hidden host P', 'row_hidden', 'family');
+
+create function tests.pp_count(p_keys text[])
+returns integer language sql set search_path = '' as $$
+  select count(*)::int from public.get_public_profiles(
+    array(select tests.user_id(k) from unnest(p_keys) as k));
+$$;
+grant execute on function tests.pp_count(text[]) to authenticated;
+
 select tests.authenticate_as('viewer_nogender');
-select is((select count(*)::int from public.public_profiles), 0, 'public_profiles: viewer without gender sees nothing');
+select is(tests.pp_count(array['active_f', 'female', 'row_hidden']), 0, 'get_public_profiles: viewer without gender sees nothing');
 select tests.authenticate_as('viewer_not18');
-select is((select count(*)::int from public.public_profiles), 0, 'public_profiles: viewer without 18+ confirmation sees nothing');
+select is(tests.pp_count(array['active_f', 'female', 'row_hidden']), 0, 'get_public_profiles: viewer without 18+ confirmation sees nothing');
 select tests.authenticate_as('susp_f');
-select is((select count(*)::int from public.public_profiles), 0, 'public_profiles: suspended viewer sees nothing');
+select is(tests.pp_count(array['active_f', 'female', 'host']), 0, 'get_public_profiles: suspended viewer sees nothing');
 select tests.authenticate_as('banned_m');
-select is((select count(*)::int from public.public_profiles), 0, 'public_profiles: banned viewer sees nothing');
+select is(tests.pp_count(array['active_f', 'female', 'host']), 0, 'get_public_profiles: banned viewer sees nothing');
 
 select tests.authenticate_as('female');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('active_f')), 1, 'public_profiles: active onboarded row visible');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_noname')), 0, 'public_profiles: row without first_name hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_not18')), 0, 'public_profiles: row without 18+ confirmation hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('susp_f')), 0, 'public_profiles: suspended row hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('banned_m')), 0, 'public_profiles: banned row hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('deleted_f')), 0, 'public_profiles: deleted row hidden');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_hidden')), 1, 'public_profiles: hide_from_men row visible to a woman');
+select is(tests.pp_count(array['active_f']), 1, 'get_public_profiles: active onboarded row visible');
+select is(tests.pp_count(array['row_noname']), 0, 'get_public_profiles: row without first_name hidden');
+select is(tests.pp_count(array['row_not18']), 0, 'get_public_profiles: row without 18+ confirmation hidden');
+select is(tests.pp_count(array['susp_f']), 0, 'get_public_profiles: suspended row hidden');
+select is(tests.pp_count(array['banned_m']), 0, 'get_public_profiles: banned row hidden');
+select is(tests.pp_count(array['deleted_f']), 0, 'get_public_profiles: deleted row hidden');
+select is(tests.pp_count(array['row_hidden']), 1, 'get_public_profiles: hide_from_men row visible to a woman');
 select tests.authenticate_as('male');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_hidden')), 0, 'public_profiles: hide_from_men row hidden from a man');
+select is(tests.pp_count(array['row_hidden']), 0, 'get_public_profiles: hide_from_men host hidden from a man who can see her plan');
 select tests.authenticate_as('admin_nogender');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_hidden')), 1, 'public_profiles: active admin needs no onboarding');
+select is(tests.pp_count(array['row_hidden']), 1, 'get_public_profiles: active admin needs no onboarding');
 
 -- ======================================== 6. crew_id ===========================================
 select tests.authenticate_as('female');
@@ -196,10 +210,10 @@ select tests.add_member('Mixed roster', 'male', 'approved');
 select tests.authenticate_as('male');
 select is((select count(*)::int from public.plan_members where plan_id = tests.plan_id('Mixed roster')), 3,
   'roster: male member sees all approved rows (host, hidden member, self)');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_hidden')), 0,
+select is(tests.pp_count(array['row_hidden']), 0,
   'roster: ... but the hide_from_men member''s profile is not returned to him');
 select tests.authenticate_as('host');
-select is((select count(*)::int from public.public_profiles where id = tests.user_id('row_hidden')), 1,
+select is(tests.pp_count(array['row_hidden']), 1,
   'roster: a female host does see that profile');
 
 select tests.clear_authentication();
