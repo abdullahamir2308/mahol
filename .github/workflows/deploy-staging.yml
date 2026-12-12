@@ -20,8 +20,10 @@ permissions:
 jobs:
   deploy:
     name: deploy to staging
+    # Manual runs only from main: this job runs `db push --remote`, and migrations reach staging
+    # only from reviewed code on main (docs/00-overview.md §3.6).
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 25

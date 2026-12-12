@@ -94,8 +94,13 @@ jobs:
           SHA: ${{ steps.resolve.outputs.sha }}
         run: |
           previous="$(git describe --tags --abbrev=0 --match 'v*' "$SHA^" 2>/dev/null || true)"
-          if [ -n "$previous" ]; then range="$previous..$SHA"; else range="$SHA"; fi
-          migrations="$(git diff --name-only --diff-filter=A "$range" -- supabase/migrations 2>/dev/null || true)"
+          # First release: every migration in the tree is pending. After that: added or edited files
+          # (an edited migration is a red flag the contract check below should see too).
+          if [ -n "$previous" ]; then
+            migrations="$(git diff --name-only --diff-filter=AM "$previous..$SHA" -- supabase/migrations 2>/dev/null || true)"
+          else
+            migrations="$(git ls-tree -r --name-only "$SHA" -- supabase/migrations 2>/dev/null || true)"
+          fi
           {
             echo "## Release $TAG"
             echo "Commit: \`$SHA\`. Previous release: \`${previous:-none}\`."
@@ -114,8 +119,10 @@ jobs:
           for file in $migrations; do
             if git show "$SHA:$file" | grep -qE '^[[:space:]]*--[[:space:]]*contract:'; then contract=true; fi
           done
-          if [ "$contract" = true ]; then
-            [ -n "$previous" ] || { echo "::error::contract migration but no previous release"; exit 1; }
+          if [ "$contract" = true ] && [ -z "$previous" ]; then
+            # First release: production has no earlier app version that could still use the old shape.
+            echo "::notice::contract migrations in the first release; no earlier release to wait for"
+          elif [ "$contract" = true ]; then
             published="$(gh release view "$previous" --json publishedAt --jq .publishedAt)"
             age=$(( $(date +%s) - $(date -d "$published" +%s) ))
             [ "$age" -ge 86400 ] || { echo "::error::contract migration needs $previous live for 24h (it is ${age}s old)"; exit 1; }
