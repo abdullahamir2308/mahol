@@ -5,7 +5,6 @@ import {
   DotMotif,
   Mark,
   PlanCard,
-  type CoverSource,
   type DotMotifStep,
 } from "@mahol/ui";
 import { ShieldCheck } from "lucide-react";
@@ -16,15 +15,13 @@ import { getMyProfile, getSessionUser } from "../lib/auth";
 import { DEFAULT_NEXT_PATH, ONBOARDING_PATH, SIGN_IN_PATH } from "../lib/auth-paths";
 import { isProfileOnboarded } from "../lib/auth-profile";
 import { COVER_SIZES, coverSource, planCover } from "../lib/covers/image";
+import { pickMosaic } from "../lib/covers/mosaic";
 import { libraryPhoto } from "../lib/covers/resolve";
 import { createSupabaseServerClient } from "../lib/supabase/server";
 import { LanguageSwitcher } from "./(shell)/_components/language-switcher";
 
-/** Cards in "Happening soon"; the first four covers also make the mosaic. */
+/** Cards in "Happening soon". */
 const PREVIEW_COUNT = 6;
-const MOSAIC_COUNT = 4;
-/** Curated photos that fill the mosaic when there are fewer live plans than tiles. */
-const MOSAIC_FALLBACK = ["sports/2", "travel-trips/1", "gaming-esports/3", "bikes-cars/2"] as const;
 const STEPS: readonly DotMotifStep[] = ["find", "request", "show"];
 
 /** The next few public family plans across live cities, soonest first. Empty on any failure. */
@@ -61,7 +58,7 @@ function coverOf(plan: PublicPlanFull, sizes: string) {
 const MOSAIC_SIZES = "(min-width: 1024px) 280px, 62vw";
 
 /**
- * S1 landing (logged out, design.md 2.7.6): editorial headline with a photo mosaic of live plans,
+ * S1 landing (logged out, design.md 2.7.6): editorial headline with a photo mosaic (curated, never the photos of the cards below),
  * "Join with phone", the next family plans as a carousel, how it works in three steps, the safety
  * promise, and a final call to action. Signed-in users go to Discover (or onboarding).
  */
@@ -80,39 +77,15 @@ export default async function Home() {
   const urdu = locale === "ur";
   const brandName = brand("name");
 
-  // Distinct photos only: two plans on the same automatic cover would repeat in the collage.
-  const mosaic: { key: string; cover: CoverSource | null; color: string | null; slug: string }[] =
-    [];
-  const seen = new Set<string>();
-  for (const plan of previews) {
-    if (mosaic.length >= MOSAIC_COUNT) break;
-    const { cover, color } = coverOf(plan, MOSAIC_SIZES);
-    if (!cover || seen.has(cover.src)) continue;
-    seen.add(cover.src);
-    mosaic.push({ key: plan.id, cover, color, slug: plan.category_slug });
-  }
-  for (const id of MOSAIC_FALLBACK) {
-    if (mosaic.length >= MOSAIC_COUNT) break;
-    const photo = libraryPhoto(id);
-    if (!photo) continue;
-    const [slug] = id.split("/");
-    mosaic.push({
-      key: id,
-      cover: coverSource(
-        {
-          kind: "library",
-          slug: slug!,
-          n: photo.n,
-          color: photo.color,
-          alt: photo.alt,
-          auto: false,
-        },
-        MOSAIC_SIZES,
-      ),
-      color: photo.color,
-      slug: slug!,
-    });
-  }
+  const mosaic = pickMosaic(previews).map((id) => {
+    const photo = libraryPhoto(id)!;
+    const slug = id.split("/")[0]!;
+    const cover = coverSource(
+      { kind: "library", slug, n: photo.n, color: photo.color, alt: photo.alt, auto: false },
+      MOSAIC_SIZES,
+    );
+    return { key: id, cover, color: photo.color, slug };
+  });
 
   const cta = (
     <Link href={SIGN_IN_PATH} className={buttonClassName({ size: "lg" })}>
