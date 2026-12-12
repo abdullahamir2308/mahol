@@ -39,6 +39,9 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       STAGING_DOMAIN: ${{ vars.STAGING_DOMAIN }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      # Sentry source maps (docs/runbooks/oncall.md). Not secret. The token is passed to the build step only.
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,6 +52,9 @@ jobs:
 
       - name: Decide what can run
         id: plan
+        env:
+          # A boolean, so the token itself is not exposed to this step.
+          SENTRY_TOKEN_SET: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
         run: |
           skip() { echo "::notice title=$1 skipped::$2"; }
 
@@ -73,6 +79,14 @@ jobs:
             skip "Web deploy" "VERCEL_TOKEN, VERCEL_ORG_ID or VERCEL_PROJECT_ID is not set."
           else
             vercel=true
+          fi
+
+          # Source maps are uploaded by the Sentry build plugin during `vercel build` (apps/web/sentry.build.config.ts),
+          # and only when the token, organisation and project are all set. Otherwise the build is unchanged.
+          if [ "$SENTRY_TOKEN_SET" != true ]; then
+            skip "Sentry source maps" "secret SENTRY_AUTH_TOKEN is not set in the staging environment, so stack traces stay minified. Add it with the variables SENTRY_ORG and SENTRY_PROJECT to enable the upload."
+          elif [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            skip "Sentry source maps" "variable SENTRY_ORG or SENTRY_PROJECT is not set in the staging environment."
           fi
 
           {
@@ -107,6 +121,10 @@ jobs:
         if: steps.plan.outputs.vercel == 'true'
         env:
           GIT_COMMIT_SHA: ${{ env.SHA }}
+          # Read by `next build` inside `vercel build` (UNVERIFIED until the first run: relies on the
+          # Vercel CLI passing this step's environment to the build). An empty token means no upload.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_RELEASE: ${{ env.SHA }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
           vercel pull --yes --environment=staging
@@ -127,8 +145,9 @@ jobs:
           E2E_BASE_URL: ${{ steps.web.outputs.url }}
           E2E_EXPECT_COMMIT: ${{ env.SHA }}
 
-      # TODO(observability): finalize the Sentry release (release = SHA) and add a PostHog annotation
-      # once those services are connected (docs/ops.md §16).
+      # The Sentry release (= SHA) is created and finalized by the build plugin above, with deploy
+      # environment staging. TODO(observability): add a PostHog annotation (needs a PostHog personal API
+      # key secret) once PostHog is connected (docs/ops.md §16).
 
       - name: Revert staging web to the previous deployment
         if: failure() && steps.web.outcome == 'success' && steps.previous.outputs.url != '' && env.STAGING_DOMAIN != ''

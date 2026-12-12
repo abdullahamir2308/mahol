@@ -12,3 +12,8 @@ output "health_monitor_id" {
   description = "Better Stack monitor for staging /api/health."
   value       = module.monitoring.health_monitor_id
 }
+
+output "monitor_urls" {
+  description = "Better Stack monitors of staging (name to URL). plan_page appears once canary_plan_id is set."
+  value       = module.monitoring.monitor_urls
+}
