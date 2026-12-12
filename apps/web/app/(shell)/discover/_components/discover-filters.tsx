@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, CategoryRail, cn, Input, LoadingDots, Sheet } from "@mahol/ui";
+import { Button, CategoryRail, cn, Input, LazySheet, LoadingDots } from "@mahol/ui";
 import { CalendarDays } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
@@ -131,7 +131,7 @@ export function DiscoverFilters({
             >
               {labels.nextWeek}
             </Segment>
-            <Sheet
+            <LazySheet
               open={dayOpen}
               onOpenChange={(next) => {
                 if (next) setDraftDay(shown.date ?? "");
@@ -178,7 +178,7 @@ export function DiscoverFilters({
                 value={draftDay}
                 onChange={(e) => setDraftDay(e.target.value)}
               />
-            </Sheet>
+            </LazySheet>
           </div>
         </div>
         <p

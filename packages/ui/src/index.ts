@@ -92,6 +92,7 @@ export {
 } from "./components/cover-picker";
 export { ProgressDots, type ProgressDotsProps } from "./components/progress-dots";
 export { Sheet, type SheetProps } from "./components/sheet";
+export { LazySheet, type LazySheetProps } from "./components/lazy-sheet";
 export { Dialog, type DialogProps } from "./components/dialog";
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
 export {

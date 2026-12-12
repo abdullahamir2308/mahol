@@ -1,6 +1,6 @@
 "use client";
 
-import { Sheet } from "@mahol/ui";
+import { LazySheet } from "@mahol/ui";
 import { Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -35,7 +35,7 @@ export function CityPicker({
       <span id="discover-city-hint" hidden>
         {hint}
       </span>
-      <Sheet
+      <LazySheet
         open={open}
         onOpenChange={setOpen}
         title={title}
@@ -69,7 +69,7 @@ export function CityPicker({
             );
           })}
         </ul>
-      </Sheet>
+      </LazySheet>
     </>
   );
 }

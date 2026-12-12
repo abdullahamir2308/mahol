@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@/lib/analytics";
-import { cn, Sheet } from "@mahol/ui";
+import { cn, LazySheet } from "@mahol/ui";
 import { ArrowLeft, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,17 +42,15 @@ export function HeroActions({
     }
   }
 
-  async function onShare() {
+  /** The phone's own share sheet when there is one; otherwise our sheet opens (LazySheet). */
+  function onShare(event: React.MouseEvent<HTMLElement>) {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      event.preventDefault();
       track("plan_shared", { channel: "native_share" });
-      try {
-        await navigator.share({ title: share.title, text: share.message, url: share.url });
-      } catch {
+      navigator.share({ title: share.title, text: share.message, url: share.url }).catch(() => {
         // Closing the share sheet rejects with AbortError; nothing to report.
-      }
-      return;
+      });
     }
-    setOpen(true);
   }
 
   return (
@@ -60,10 +58,16 @@ export function HeroActions({
       <Link href={fallbackHref} onClick={back} aria-label={backLabel} className={cn(circle)}>
         <ArrowLeft aria-hidden="true" className="size-5 rtl:-scale-x-100" />
       </Link>
-      <button type="button" onClick={onShare} aria-label={shareLabel} className={circle}>
-        <Share2 aria-hidden="true" className="size-5" />
-      </button>
-      <Sheet open={open} onOpenChange={setOpen} title={share.labels.title}>
+      <LazySheet
+        open={open}
+        onOpenChange={setOpen}
+        title={share.labels.title}
+        trigger={
+          <button type="button" onClick={onShare} aria-label={shareLabel} className={circle}>
+            <Share2 aria-hidden="true" className="size-5" />
+          </button>
+        }
+      >
         <ShareActions
           url={share.url}
           title={share.title}
@@ -71,7 +75,7 @@ export function HeroActions({
           whatsappHref={share.whatsappHref}
           labels={share.labels}
         />
-      </Sheet>
+      </LazySheet>
     </>
   );
 }
