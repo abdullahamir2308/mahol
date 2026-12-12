@@ -25,6 +25,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
+  // Server actions hit a real database and the machine is often busy (shared runner, other agents'
+  // builds): a 5 s assertion budget was the main source of local flakes. Failures still surface in 10 s.
+  expect: { timeout: 10_000 },
+  // CI picks its own count; set E2E_WORKERS=2 on a loaded laptop.
+  workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : undefined,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL,
