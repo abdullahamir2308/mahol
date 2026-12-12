@@ -104,7 +104,7 @@ Built on Tailwind + Radix primitives (shadcn/ui pattern) for web; mirrored with 
 
 WCAG 2.2 AA contrast; labels on every input; focus states; `aria-label` on icon buttons; no colour-only meaning. All copy in `messages/{en,ur}.json` (next-intl); no strings in components. Dates in Asia/Karachi time zone; currency PKR with no decimals. Tone: friendly, short, respectful (no slang that reads as flirting).
 
-### 2.7 Visual direction v2: photo-led · STATUS: Orchestrator's decision (12 Dec 2026), for Abdullah's review in the design PR
+### 2.7 Visual direction v2: photo-led · STATUS: approved by Abdullah (12 Dec 2026, PR #26)
 
 Abdullah asked for a more visual, polished UI with a photo for every plan, better than Luma, Airbnb Experiences, Meetup, Playo and Timeleft (see `docs/design-refs/NOTES.md`). The theme, colours, fonts and logo in §2.2 don't change. What changes is layout, hierarchy, imagery and interaction.
 

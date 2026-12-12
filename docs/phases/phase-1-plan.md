@@ -24,5 +24,6 @@ Docs + minimal scaffold (root `package.json`, `pnpm-workspace.yaml`, `turbo.json
 - **Wave 3: 1 qa-engineer + 1 reviewer** (read-only).
 
 ## Status
-- Wave 1: W1.1 merged (#4). W1.2 PR #3 green, awaiting review. W1.3 still running.
-- Wave 2: W1.7 observability started early (needs only W1.1; no-ops until Sentry/PostHog/Better Stack exist). W1.4–W1.6 start after W1.2 + W1.3 merge, as fresh agents (Abdullah asked for fresh ones).
+- Wave 1: merged (#4, #3, #9).
+- Wave 2: merged (#12, #14, #17, #16, #22). Design v2 (#26) merged between Wave 2 and Wave 3 at Abdullah's request.
+- Wave 3: started 12 Dec 2026.
