@@ -1,0 +1,74 @@
+import { PlanForm } from "@/app/(shell)/create/_components/plan-form";
+import { valuesFromStored, type StoredPlanForForm } from "@/app/(shell)/create/_lib/form";
+import { loadPlanFormOptions } from "@/app/(shell)/create/_lib/load";
+import { requireOnboardedUser } from "@/lib/auth";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isEditableStatus, uuidSchema } from "@mahol/core";
+import { PLAN_DETAIL_COLUMNS, toMaholDbError } from "@mahol/db";
+import { pickMessages } from "@mahol/i18n";
+import type { Metadata } from "next";
+import { ToastProvider } from "@mahol/ui";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("create"))("editTitle") };
+}
+
+/** S6 in edit mode: continue a draft or change a live plan (not who can join, once it is live). */
+export default async function EditPlanPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
+
+  const { user, profile } = await requireOnboardedUser(`/plans/${id}/edit`);
+  const supabase = await createSupabaseServerClient();
+  const locale = await getLocale();
+
+  const [planRes, privateRes, messages, options] = await Promise.all([
+    supabase.from("plans").select(PLAN_DETAIL_COLUMNS).eq("id", id).maybeSingle(),
+    supabase
+      .from("plan_private")
+      .select("meeting_point_text, maps_url")
+      .eq("plan_id", id)
+      .maybeSingle(),
+    getMessages(),
+    loadPlanFormOptions(supabase, locale),
+  ]);
+  if (planRes.error) throw toMaholDbError(planRes.error);
+  if (privateRes.error) throw toMaholDbError(privateRes.error);
+
+  const plan = planRes.data;
+  // Somebody else's plan, a missing one and one that can't be edited anymore all look the same.
+  if (!plan || plan.host_id !== user.id || !isEditableStatus(plan.status)) notFound();
+
+  const stored: StoredPlanForForm = {
+    ...plan,
+    meeting_point_text: privateRes.data?.meeting_point_text ?? null,
+    maps_url: privateRes.data?.maps_url ?? null,
+  };
+
+  return (
+    <NextIntlClientProvider messages={pickMessages(messages, ["ui", "create", "plan", "share"])}>
+      <ToastProvider>
+        <div className="py-2">
+          <PlanForm
+            planId={plan.id}
+            planStatus={plan.status}
+            existing={{
+              status: plan.status,
+              audience: plan.audience === "mixed" ? "family" : plan.audience,
+              startsAt: plan.starts_at,
+              spotsTaken: plan.spots_taken,
+            }}
+            initial={valuesFromStored(stored)}
+            hostGender={profile.gender ?? "male"}
+            cities={options.cities}
+            categories={options.categories}
+            nowIso={new Date().toISOString()}
+          />
+        </div>
+      </ToastProvider>
+    </NextIntlClientProvider>
+  );
+}

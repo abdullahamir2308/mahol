@@ -33,6 +33,147 @@
     "tagline": "find your people, find your plan",
     "logoAlt": "{brand} logo"
   },
+  "create": {
+    "title": "Host a plan",
+    "editTitle": "Edit your plan",
+    "stepper": {
+      "label": "Plan steps",
+      "progress": "Step {current} of {total}",
+      "back": "Back",
+      "next": "Next"
+    },
+    "steps": {
+      "what": "What",
+      "when": "When and where",
+      "spots": "Spots and cost",
+      "audience": "Who can join",
+      "review": "Review and publish"
+    },
+    "what": {
+      "category": "What kind of plan is it?",
+      "title": "Title",
+      "titleHint": "A short name people will recognise, like Sunday cricket in F-9.",
+      "description": "Details",
+      "descriptionHint": "What will you do, and what should people bring? Only people who sign in can read this.",
+      "skill": "Skill level"
+    },
+    "when": {
+      "city": "City",
+      "cityPlaceholder": "Choose a city",
+      "startsAt": "Starts",
+      "multiDay": "This is a multi-day trip",
+      "multiDayHint": "Tick this if it runs for more than one day.",
+      "endsAt": "Ends",
+      "endsAtHint": "Optional. For a multi-day trip it must be on a later day.",
+      "area": "Area",
+      "areaHint": "Everyone can see this, for example F-7 Markaz.",
+      "meetingPoint": "Exact meeting point",
+      "meetingPointHint": "Only people you approve can see this.",
+      "mapsUrl": "Google Maps link",
+      "mapsUrlHint": "Optional. It starts with https://"
+    },
+    "spots": {
+      "capacity": "Spots for others",
+      "capacityHint": "From 2 to 50. You don't take one of these.",
+      "capacityTaken": "{count, plural, one {# spot is already taken, so you can't go below that.} other {# spots are already taken, so you can't go below that.}}",
+      "costNote": "What does the cost cover?",
+      "costNoteHint": "For example: ground booking and water.",
+      "joinMode": "How do people join?",
+      "open": "Open",
+      "openHint": "Anyone can join straight away.",
+      "approval": "You approve",
+      "approvalHint": "People ask for a spot and you choose."
+    },
+    "audience": {
+      "legend": "Who can join?",
+      "hint": "You can't change this after you publish, because people join knowing who else can.",
+      "women_only": "Women only",
+      "women_onlyHint": "Only women can see it and join.",
+      "men_only": "Men only",
+      "men_onlyHint": "Only men can see it and join.",
+      "family": "Family",
+      "familyHint": "Anyone can see it and join. Family friendly.",
+      "needWoman": "Only women can host women-only plans.",
+      "needMan": "Only men can host men-only plans.",
+      "womensCircles": "Women's circles are always women only.",
+      "locked": "This plan is already published, so this can't be changed."
+    },
+    "review": {
+      "heading": "Check your plan",
+      "intro": "This is how people will see it. Check the details, then publish.",
+      "category": "Kind of plan",
+      "title": "Title",
+      "when": "When",
+      "where": "Where",
+      "meeting": "Exact meeting point",
+      "meetingNote": "Only people you approve can see this.",
+      "spots": "Spots",
+      "spotsValue": "{count, plural, one {# spot} other {# spots}}",
+      "cost": "Cost",
+      "free": "Free",
+      "perPerson": "{amount} per person",
+      "join": "How people join",
+      "audience": "Who can join",
+      "audienceWarning": "You can't change who can join after you publish.",
+      "notSet": "Not set",
+      "change": "Change",
+      "publish": "Publish plan",
+      "saveDraft": "Save draft",
+      "saveChanges": "Save changes"
+    },
+    "saved": {
+      "draft": "Draft saved. Find it under My plans.",
+      "changes": "Changes saved."
+    },
+    "share": {
+      "title": "Your plan is live",
+      "description": "Share it on WhatsApp so people can ask for a spot.",
+      "view": "View plan",
+      "requests": "Manage requests",
+      "done": "Go to My plans"
+    },
+    "errors": {
+      "category_required": "Choose what kind of plan this is.",
+      "category_women_only_host": "Women's circles are hosted by women.",
+      "city_required": "Choose a city.",
+      "title_required": "Give your plan a title.",
+      "title_too_short": "Use at least 3 characters.",
+      "title_too_long": "Use 80 characters or fewer.",
+      "description_too_long": "Use 2,000 characters or fewer.",
+      "starts_required": "Choose when it starts.",
+      "starts_invalid": "That date and time doesn't look right.",
+      "starts_in_past": "Choose a time in the future.",
+      "ends_invalid": "That date and time doesn't look right.",
+      "ends_required": "A multi-day trip needs an end date.",
+      "ends_before_start": "It must end after it starts.",
+      "ends_not_multi_day": "A multi-day trip must end on a later day.",
+      "area_required": "Add the area, for example F-7 Markaz.",
+      "area_too_long": "Use 100 characters or fewer.",
+      "meeting_point_required": "Add the exact meeting point. Only people you approve can see it.",
+      "meeting_point_too_long": "Use 500 characters or fewer.",
+      "maps_url_invalid": "Use a link that starts with https://",
+      "maps_url_too_long": "That link is too long.",
+      "capacity_invalid": "Enter a whole number.",
+      "capacity_too_small": "Offer at least 2 spots.",
+      "capacity_too_large": "Offer at most 50 spots.",
+      "capacity_below_taken": "More spots than that are already taken.",
+      "cost_invalid": "Enter the cost in whole rupees.",
+      "cost_negative": "The cost can't be negative.",
+      "cost_too_large": "That cost is too high.",
+      "cost_note_too_long": "Use 200 characters or fewer.",
+      "audience_required": "Choose who can join.",
+      "audience_not_allowed": "You can't host a plan for that group.",
+      "audience_must_be_women_only": "Women's circles are always women only.",
+      "audience_locked": "Who can join can't change after you publish.",
+      "join_mode_required": "Choose how people join.",
+      "skill_required": "Choose a skill level.",
+      "not_allowed": "Your account can't host this plan. Check the city and who can join.",
+      "plan_not_found": "We couldn't find this plan.",
+      "save_failed": "We couldn't save your plan. Please try again.",
+      "network": "No connection. Check your internet and try again.",
+      "not_authenticated": "Please sign in again to continue."
+    }
+  },
   "discover": {
     "title": "Discover",
     "heading": "Plans in {city}",
@@ -77,6 +218,76 @@
     "en": "English",
     "ur": "اردو",
     "switchTo": "Switch language to {language}"
+  },
+  "myPlans": {
+    "title": "My plans",
+    "tabs": {
+      "label": "My plans",
+      "hosting": "Hosting",
+      "going": "Going",
+      "past": "Past"
+    },
+    "empty": {
+      "hosting": {
+        "title": "You aren't hosting anything yet",
+        "description": "Host a plan and meet people who like the same things.",
+        "cta": "Host a plan"
+      },
+      "going": {
+        "title": "No upcoming plans",
+        "description": "Ask for a spot in a plan and it will show up here.",
+        "cta": "Find a plan"
+      },
+      "past": {
+        "title": "Nothing here yet",
+        "description": "Plans that have finished will be listed here."
+      }
+    },
+    "card": {
+      "draft": "Draft",
+      "requests": "{count, plural, one {# request waiting} other {# requests waiting}}",
+      "waitlist": "{count} on the waitlist",
+      "manage": "Manage requests",
+      "edit": "Edit",
+      "status": {
+        "requested": "Request sent",
+        "approved": "You're going",
+        "waitlisted": "On the waitlist"
+      }
+    },
+    "leave": {
+      "button": "Leave plan",
+      "title": "Leave this plan?",
+      "description": "Your spot goes to the next person on the waitlist.",
+      "lateNote": "This plan starts soon. Leaving now is a late cancellation.",
+      "reasonLabel": "Reason",
+      "reasonHint": "The host can see this.",
+      "confirm": "Leave plan",
+      "keep": "Stay",
+      "done": "You left the plan.",
+      "errors": {
+        "not_authenticated": "Please sign in again to continue.",
+        "invalid_input": "That didn't work. Please reload the page and try again.",
+        "membership_not_found": "You're not part of this plan anymore.",
+        "plan_not_found": "This plan isn't available anymore.",
+        "host_cannot_leave": "You're the host, so you can't leave your own plan.",
+        "invalid_state": "You can't leave this plan anymore.",
+        "generic": "Something went wrong. Please try again."
+      }
+    },
+    "deleteDraft": {
+      "button": "Delete draft",
+      "title": "Delete this draft?",
+      "description": "It will be gone for good.",
+      "confirm": "Delete",
+      "keep": "Keep it",
+      "done": "Draft deleted.",
+      "errors": {
+        "not_authenticated": "Please sign in again to continue.",
+        "invalid_input": "That didn't work. Please reload the page and try again.",
+        "generic": "We couldn't delete the draft. Please try again."
+      }
+    }
   },
   "onboarding": {
     "title": "Set up your profile",
@@ -273,6 +484,92 @@
         "join_not_allowed": "You can't join this plan.",
         "generic": "Something went wrong. Please try again."
       }
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "details": "Your details",
+    "bio": "About you",
+    "bioHint": "Optional. A line or two about what you enjoy. People you meet can read it.",
+    "save": "Save changes",
+    "saved": "Profile saved.",
+    "interests": "Your interests",
+    "noInterests": "You haven't picked any interests yet.",
+    "myPlans": "My plans",
+    "reliability": "Reliability: {score}%",
+    "city": "Lives in {city}",
+    "errors": {
+      "bio_too_long": "Use 500 characters or fewer.",
+      "not_authenticated": "Please sign in again to continue."
+    },
+    "unavailable": {
+      "title": "This profile isn't available",
+      "description": "It may be private, or it may not exist.",
+      "back": "Back to Discover"
+    },
+    "public": {
+      "about": "About",
+      "plans": "Plans hosted by {name}",
+      "noPlans": "No upcoming plans."
+    }
+  },
+  "requests": {
+    "title": "Requests",
+    "backToPlans": "My plans",
+    "viewPlan": "View plan page",
+    "editPlan": "Edit plan",
+    "summary": "{approved} going, {requested} waiting for your answer, {waitlisted} on the waitlist",
+    "private": "Private member",
+    "asked": "Asked {when}",
+    "warnings": {
+      "full": "Your plan is full. People who ask now join the waitlist.",
+      "started": "This plan has started, so you can't approve new people.",
+      "notLive": "This plan isn't open, so requests can't be answered.",
+      "draft": "Publish your plan to receive requests.",
+      "declinePromotes": "Declining a request moves the next person on the waitlist up."
+    },
+    "pending": {
+      "title": "Waiting for your answer",
+      "empty": "No requests are waiting for you.",
+      "approve": "Approve",
+      "decline": "Decline",
+      "approveLabel": "Approve {name}",
+      "declineLabel": "Decline {name}"
+    },
+    "going": {
+      "title": "Going",
+      "empty": "Nobody is approved yet."
+    },
+    "waitlist": {
+      "title": "Waitlist",
+      "empty": "Nobody is waiting.",
+      "hint": "They move up on their own when a spot opens.",
+      "promote": "Move {count, plural, one {# person} other {# people}} up",
+      "promoteHint": "You have free spots. Move people up from the waitlist to fill them."
+    },
+    "confirm": {
+      "title": "Approve your last spot?",
+      "description": "After this, every spot is taken. People who ask later join the waitlist.",
+      "approve": "Approve",
+      "cancel": "Not yet"
+    },
+    "toast": {
+      "approved": "{name} approved",
+      "declined": "Request declined",
+      "promoted": "{count, plural, one {# person moved up} other {# people moved up}}",
+      "nobody": "Nobody to move up right now."
+    },
+    "errors": {
+      "not_authenticated": "Please sign in again to continue.",
+      "invalid_input": "That didn't work. Please reload the page and try again.",
+      "plan_not_found": "This plan isn't available anymore.",
+      "member_not_found": "That request isn't there anymore.",
+      "invalid_state": "That request was already answered.",
+      "plan_not_joinable": "This plan isn't open anymore.",
+      "plan_started": "This plan has started, so you can't approve new people.",
+      "member_not_eligible": "This person can't join this plan anymore.",
+      "forbidden": "Only the host can do this.",
+      "generic": "Something went wrong. Please try again."
     }
   },
   "offline": {
