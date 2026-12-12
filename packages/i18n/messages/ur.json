@@ -626,7 +626,8 @@
         "full": "بھر چکا",
         "cancelled": "منسوخ",
         "past": "ختم ہو چکا"
-      }
+      },
+      "going": "{count, plural, =0 {سب سے پہلے شامل ہوں} other {# جا رہے ہیں}}"
     },
     "costSplit": {
       "title": "فی کس خرچہ",
@@ -650,6 +651,50 @@
       "errorTitle": "کچھ گڑبڑ ہو گئی",
       "errorDescription": "یہ لوڈ نہیں ہو سکا۔ اپنا انٹرنیٹ چیک کریں اور دوبارہ کوشش کریں۔",
       "retry": "دوبارہ کوشش کریں"
+    },
+    "share": "شیئر کریں",
+    "back": "واپس",
+    "facepile": {
+      "two": "{a} اور {b}",
+      "many": "{a}، {b} اور {count, plural, one {# دیگر} other {# دیگر}}",
+      "anonymous": "{count, plural, one {# فرد} other {# افراد}}",
+      "oneAndOthers": "{a} اور {count, plural, one {# دیگر} other {# دیگر}}"
+    },
+    "cover": {
+      "fallback": "{category} پلان"
+    },
+    "categoryRail": {
+      "all": "سب"
+    },
+    "progressDots": {
+      "step": "مرحلہ {current} از {total}: {name}",
+      "done": "مکمل",
+      "current": "موجودہ"
+    },
+    "coverPicker": {
+      "label": "کور تصویر",
+      "library": "تصاویر",
+      "upload": "اپ لوڈ",
+      "libraryHint": "سرگرمی کی تصویر منتخب کریں۔ تصویر نہیں؟ ہم آپ کے لیے چن لیں گے۔",
+      "auto": "میرے لیے چنیں",
+      "autoHint": "ہم زمرے کے مطابق تصویر چنیں گے",
+      "photo": "تصویر {n}",
+      "libraryEmpty": "تصاویر دیکھنے کے لیے پہلے زمرہ منتخب کریں۔",
+      "choose": "تصویر منتخب کریں",
+      "chooseHint": "JPEG، PNG، WebP یا HEIC۔ ہم سائز چھوٹا کرتے ہیں اور مقام کی معلومات ہٹا دیتے ہیں۔",
+      "replace": "تصویر بدلیں",
+      "remove": "تصویر ہٹائیں",
+      "dragHint": "4:3 فریم میں دکھانے کے لیے تصویر کو کھینچیں۔",
+      "processing": "آپ کی تصویر تیار ہو رہی ہے",
+      "uploading": "اپ لوڈ ہو رہی ہے {progress}%",
+      "uploaded": "تصویر تیار ہے",
+      "retry": "دوبارہ کوشش کریں",
+      "errors": {
+        "unsupported": "یہ فائل ایسی تصویر نہیں جو ہم کھول سکیں۔ JPEG یا PNG آزمائیں۔",
+        "tooLarge": "یہ تصویر سائز کم کرنے کے بعد بھی بہت بڑی ہے۔ کوئی اور آزمائیں۔",
+        "failed": "اپ لوڈ مکمل نہیں ہوا۔ اپنا کنکشن چیک کر کے دوبارہ کوشش کریں۔"
+      },
+      "preview": "کور کا پیش منظر"
     }
   }
 }

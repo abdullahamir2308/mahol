@@ -1,6 +1,15 @@
 import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
-import { color, colorDark, font, radius } from "../tokens.ts";
+import {
+  breakpoint,
+  color,
+  colorDark,
+  font,
+  lineHeight,
+  radius,
+  shadow,
+  typeScale,
+} from "../tokens.ts";
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -11,8 +20,22 @@ const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
  * The output is formatted with the repo's Prettier config so `prettier --check` (CI) never rewrites it.
  */
 export async function renderThemeCss(): Promise<string> {
-  const colors = Object.entries(color).map(([k, v]) => `  --color-${kebab(k)}: ${v};`);
+  const colors = Object.entries(color).flatMap(([k, v]) =>
+    typeof v === "string"
+      ? [`  --color-${kebab(k)}: ${v};`]
+      : Object.entries(v).map(([sub, hex]) => `  --color-${kebab(k)}-${kebab(sub)}: ${hex};`),
+  );
   const radii = Object.entries(radius).map(([k, v]) => `  --radius-${k}: ${v}px;`);
+  const shadows = Object.entries(shadow).map(([k, v]) => `  --shadow-${k}: ${v};`);
+  // Type scale as utilities (text-display, text-title, ...): size, line height and weight together, with the
+  // desktop step built in and the Urdu line height (>= 1.7) applied automatically.
+  const type = Object.entries(typeScale).map(([name, t]) => {
+    const desktop =
+      "desktop" in t
+        ? `\n  @media (width >= ${breakpoint.desktop}px) {\n    font-size: ${t.desktop.size}px;\n    line-height: ${t.desktop.line}px;\n  }`
+        : "";
+    return `@utility text-${name} {\n  font-size: ${t.size}px;\n  line-height: ${t.line}px;\n  font-weight: ${t.weight};${desktop}\n  &:lang(ur) {\n    line-height: ${lineHeight.urdu};\n  }\n}`;
+  });
 
   const raw = `/* GENERATED from packages/ui/tokens.ts by scripts/build-theme.ts. Do not edit by hand.
    Regenerate with: pnpm --filter @mahol/ui build:theme */
@@ -23,7 +46,12 @@ ${colors.join("\n")}
 
   --radius-*: initial;
 ${radii.join("\n")}
+
+  --shadow-*: initial;
+${shadows.join("\n")}
 }
+
+${type.join("\n\n")}
 
 @theme inline {
   --font-sans: ${font.sans.join(", ")};

@@ -37,7 +37,6 @@ export function PlanItems({
             filled={plan.spots_taken}
             capacity={plan.capacity}
             costPerPerson={plan.cost_per_person_pkr}
-            hostFirstName={displayName(hosts.get(plan.host_id)) ?? undefined}
             status={plan.status === "full" ? "full" : "open"}
           />
         </li>

@@ -84,6 +84,56 @@
   }
 }
 
+@keyframes mahol-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@utility animate-mahol-pop-in {
+  animation: mahol-pop-in 160ms ease-out;
+}
+
+/* Card press (design.md 2.7.7): scale to 0.98 in 120ms while pressed. */
+@utility press {
+  transition: transform 120ms ease-out;
+  &:active {
+    transform: scale(0.98);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+/* Images fade in from their placeholder colour (200ms). */
+@utility fade-image {
+  transition: opacity 200ms ease-out;
+}
+
+/* Horizontal rails: native scrolling with snap, no visible scrollbar. */
+@utility rail {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * {
+    scroll-snap-align: start;
+  }
+}
+
+/* Times, prices and spot counts line up (design.md 2.7.3). */
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
 @utility animate-mahol-dot {
   animation: mahol-dot 1.2s ease-in-out infinite;
 }

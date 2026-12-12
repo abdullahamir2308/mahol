@@ -92,7 +92,6 @@ export default async function Home() {
                     filled={Math.max(0, plan.capacity - plan.spots_left)}
                     capacity={plan.capacity}
                     costPerPerson={plan.cost_per_person_pkr}
-                    hostFirstName={plan.host_first_name ?? undefined}
                     href={`/p/${plan.id}`}
                     linkAs={Link}
                   />

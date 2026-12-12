@@ -56,7 +56,6 @@ export function MyPlanItem({
         filled={plan.spotsTaken}
         capacity={plan.capacity}
         costPerPerson={plan.costPerPersonPkr}
-        hostFirstName={tab === "going" ? (displayName(host) ?? undefined) : undefined}
         status={cardStatus(plan, now)}
       />
       <div className="flex flex-wrap items-center gap-2">

@@ -164,7 +164,11 @@ describe("offline page", () => {
   it("has a retry button and uses only token colours", () => {
     expect(html).toContain("data-retry");
     const hexes = new Set(html.match(/#[0-9A-Fa-f]{6}\b/g)?.map((h) => h.toUpperCase()));
-    const allowed = new Set(Object.values(color).map((c) => c.toUpperCase()));
+    const allowed = new Set(
+      Object.values(color).flatMap((c) =>
+        typeof c === "string" ? [c.toUpperCase()] : Object.values(c).map((v) => v.toUpperCase()),
+      ),
+    );
     for (const hex of hexes) expect(allowed.has(hex), `${hex} is not a brand token`).toBe(true);
   });
 });

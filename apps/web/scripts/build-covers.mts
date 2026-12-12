@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
 interface Source {
   n: number;
@@ -54,7 +54,7 @@ if (!input) {
  * a light smoothing pass first (sigma 0.6 to 1.0, invisible at phone sizes) before the quality drops further.
  */
 async function encode(
-  pipeline: () => sharp.Sharp,
+  pipeline: () => Sharp,
   kind: "webp" | "jpeg",
   budget: number,
 ): Promise<{ data: Buffer; quality: number; smoothing: number }> {

@@ -626,7 +626,8 @@
         "full": "Full",
         "cancelled": "Cancelled",
         "past": "Finished"
-      }
+      },
+      "going": "{count, plural, =0 {Be the first to join} other {# going}}"
     },
     "costSplit": {
       "title": "Cost per person",
@@ -650,6 +651,50 @@
       "errorTitle": "Something went wrong",
       "errorDescription": "We could not load this. Check your connection and try again.",
       "retry": "Try again"
+    },
+    "share": "Share",
+    "back": "Back",
+    "facepile": {
+      "two": "{a} and {b}",
+      "many": "{a}, {b} and {count, plural, one {# other} other {# others}}",
+      "anonymous": "{count, plural, one {# person} other {# people}}",
+      "oneAndOthers": "{a} and {count, plural, one {# other} other {# others}}"
+    },
+    "cover": {
+      "fallback": "{category} plan"
+    },
+    "categoryRail": {
+      "all": "All"
+    },
+    "progressDots": {
+      "step": "Step {current} of {total}: {name}",
+      "done": "done",
+      "current": "current"
+    },
+    "coverPicker": {
+      "label": "Cover photo",
+      "library": "Photos",
+      "upload": "Upload",
+      "libraryHint": "Pick a photo of the activity. No photo? We choose one for you.",
+      "auto": "Choose for me",
+      "autoHint": "We pick a photo for the category",
+      "photo": "Photo {n}",
+      "libraryEmpty": "Pick a category first to see photos.",
+      "choose": "Choose a photo",
+      "chooseHint": "JPEG, PNG, WebP or HEIC. We resize it and remove location data.",
+      "replace": "Replace photo",
+      "remove": "Remove photo",
+      "dragHint": "Drag the photo to choose what shows in the 4:3 frame.",
+      "processing": "Preparing your photo",
+      "uploading": "Uploading {progress}%",
+      "uploaded": "Photo ready",
+      "retry": "Try again",
+      "errors": {
+        "unsupported": "This file isn't a photo we can open. Try a JPEG or PNG.",
+        "tooLarge": "This photo is too large even after resizing. Try another one.",
+        "failed": "The upload didn't finish. Check your connection and try again."
+      },
+      "preview": "Cover preview"
     }
   }
 }

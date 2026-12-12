@@ -34,7 +34,6 @@ export interface PlanFixture {
   filled: number;
   capacity: number;
   costPerPerson: number;
-  hostFirstName: string;
   going: AvatarPerson[];
   href: string;
 }
@@ -49,7 +48,6 @@ export const planEn: PlanFixture = {
   filled: 7,
   capacity: 10,
   costPerPerson: 500,
-  hostFirstName: "Maryam",
   going: peopleEn.slice(0, 5),
   href: "/p/demo",
 };
@@ -64,7 +62,6 @@ export const planUr: PlanFixture = {
   filled: 7,
   capacity: 10,
   costPerPerson: 500,
-  hostFirstName: "مریم",
   going: peopleUr.slice(0, 5),
   href: "/p/demo",
 };
@@ -82,3 +79,36 @@ export const PLACEHOLDER_IMAGE =
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#EFE9DF"/></svg>`,
   );
+
+/**
+ * A neutral 4:3 placeholder "photo" for v2 cover stories: a flat colour block with soft bands, so the overlays and
+ * fade can be judged without real or invented imagery.
+ */
+export function placeholderCover(
+  fill = "#C9BBA6",
+  band = "#B5A68F",
+): {
+  src: string;
+  width: number;
+  height: number;
+} {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="${fill}"/><rect y="380" width="800" height="220" fill="${band}"/><circle cx="600" cy="170" r="70" fill="${band}"/></svg>`;
+  return {
+    src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+    width: 800,
+    height: 600,
+  };
+}
+
+/** A source that always fails to load (error state stories). */
+export const BROKEN_COVER = { src: "data:image/png;base64,broken", width: 800, height: 600 };
+
+export const libraryFixture = [1, 2, 3, 4, 5].map((n) => ({
+  id: `sports/${n}`,
+  image: placeholderCover(
+    ["#C9BBA6", "#A9B8A2", "#B9A9B3", "#A7B7BF", "#C2B08F"][n - 1],
+    ["#B5A68F", "#93A48C", "#A3939D", "#91A3AB", "#AE9B77"][n - 1],
+  ),
+  color: "#C9BBA6",
+  alt: `Sports photo ${n}`,
+}));

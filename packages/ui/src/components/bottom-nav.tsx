@@ -62,7 +62,7 @@ export function BottomNav({ label, items, linkAs, className }: BottomNavProps) {
                 <>
                   <span
                     aria-hidden="true"
-                    className="flex size-12 items-center justify-center rounded-pill bg-ink text-canvas"
+                    className="flex size-12 items-center justify-center rounded-pill bg-ink text-canvas shadow-float"
                   >
                     {item.icon}
                   </span>

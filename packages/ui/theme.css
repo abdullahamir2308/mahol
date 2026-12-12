@@ -12,12 +12,103 @@
   --color-accent: #f04a22;
   --color-accent-text: #c2381b;
   --color-accent-tint: #fde6de;
+  --color-cat-sports: #e3ecdf;
+  --color-cat-travel: #dce8ec;
+  --color-cat-tech: #e6e3f0;
+  --color-cat-gaming: #ece0e6;
+  --color-cat-bikes: #ede5d6;
+  --color-cat-womens: #f2e4d8;
 
   --radius-*: initial;
-  --radius-input: 10px;
-  --radius-card: 16px;
+  --radius-input: 12px;
+  --radius-thumb: 14px;
+  --radius-tile: 16px;
+  --radius-card: 20px;
   --radius-sheet: 20px;
+  --radius-hero: 24px;
   --radius-pill: 999px;
+
+  --shadow-*: initial;
+  --shadow-float: 0 8px 24px rgb(23 20 31 / 0.1);
+}
+
+@utility text-display {
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  @media (width >= 1024px) {
+    font-size: 44px;
+    line-height: 52px;
+  }
+  &:lang(ur) {
+    line-height: 1.75;
+  }
+}
+
+@utility text-title {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 700;
+  @media (width >= 1024px) {
+    font-size: 32px;
+    line-height: 40px;
+  }
+  &:lang(ur) {
+    line-height: 1.75;
+  }
+}
+
+@utility text-heading {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  @media (width >= 1024px) {
+    font-size: 22px;
+    line-height: 28px;
+  }
+  &:lang(ur) {
+    line-height: 1.75;
+  }
+}
+
+@utility text-card-title {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  @media (width >= 1024px) {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  &:lang(ur) {
+    line-height: 1.75;
+  }
+}
+
+@utility text-body {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  &:lang(ur) {
+    line-height: 1.75;
+  }
+}
+
+@utility text-meta {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  &:lang(ur) {
+    line-height: 1.75;
+  }
+}
+
+@utility text-caption {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  &:lang(ur) {
+    line-height: 1.75;
+  }
 }
 
 @theme inline {
