@@ -3,15 +3,17 @@ import {
   COVER_INPUT_TYPES,
   COVER_MAX_BYTES,
   COVER_VARIANT_WIDTHS,
+  COVER_FORMAT_MIME,
   COVER_WEBP_QUALITY,
   coverCropRect,
+  type CoverFormat,
   type CoverVariantWidth,
 } from "@mahol/core";
 
 /**
  * Browser-side cover processing (docs/design.md §2.7.4). The photo is decoded with
  * createImageBitmap (EXIF orientation applied), cropped to 4:3 around the host's focus point and
- * re-encoded to WebP on a canvas. Re-encoding drops every metadata block, so EXIF (including GPS)
+ * re-encoded to WebP (JPEG where the browser can't encode WebP) on a canvas. Re-encoding drops every metadata block, so EXIF (including GPS)
  * never leaves the phone. Nothing here runs on the server.
  */
 
@@ -34,7 +36,7 @@ export interface DecodedCover {
   color: string;
 }
 
-export type EncodedCover = Record<CoverVariantWidth, Blob>;
+export type EncodedCover = Record<CoverVariantWidth, Blob> & { format: CoverFormat };
 
 const HEIC_EXT = /\.(heic|heif)$/i;
 
@@ -104,8 +106,9 @@ export async function decodeCover(file: File): Promise<DecodedCover> {
 
 /**
  * Crops to 4:3 around `focus` and encodes both variants as WebP, lowering the quality step by step
- * if a variant would exceed the 2 MB bucket limit. Throws CoverError("unsupported") when the
- * browser can't encode WebP (the bucket only accepts image/webp).
+ * if a variant would exceed the 2 MB bucket limit. WebKit (Safari, every iPhone browser) can't
+ * encode WebP: toBlob then returns a PNG or null, so both variants are encoded as JPEG instead
+ * (the bucket accepts image/webp and image/jpeg).
  */
 export async function encodeCover(
   decoded: Pick<DecodedCover, "bitmap" | "width" | "height">,
@@ -113,20 +116,29 @@ export async function encodeCover(
 ): Promise<EncodedCover> {
   const { sx, sy, sw, sh } = coverCropRect(decoded.width, decoded.height, focus);
   const out = {} as EncodedCover;
+  let format: CoverFormat = "webp";
   for (const width of COVER_VARIANT_WIDTHS) {
     const height = Math.round((width * 3) / 4);
     const c = canvas(width, height);
     context(c).drawImage(decoded.bitmap, sx, sy, sw, sh, 0, 0, width, height);
     let blob: Blob | null = null;
     for (let q = COVER_WEBP_QUALITY; q >= 0.4; q -= 0.1) {
-      blob = await toBlob(c, "image/webp", q);
+      blob = await toBlob(c, COVER_FORMAT_MIME[format], q);
+      if (format === "webp" && blob?.type !== COVER_FORMAT_MIME.webp) {
+        // No WebP encoder: switch to JPEG for this and every later variant, same quality ladder.
+        format = "jpeg";
+        blob = await toBlob(c, COVER_FORMAT_MIME.jpeg, q);
+      }
       if (!blob) throw new CoverError("failed");
-      if (blob.type !== "image/webp") throw new CoverError("unsupported");
+      if (blob.type !== COVER_FORMAT_MIME[format]) throw new CoverError("unsupported");
       if (blob.size <= COVER_MAX_BYTES) break;
     }
     if (!blob || blob.size > COVER_MAX_BYTES) throw new CoverError("tooLarge");
     out[width] = blob;
   }
+  // Both variants share one format (a JPEG 1600w next to a WebP 800w would break the names).
+  if (out[800].type !== out[1600].type) throw new CoverError("failed");
+  out.format = format;
   return out;
 }
 

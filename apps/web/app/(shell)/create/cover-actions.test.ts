@@ -24,7 +24,8 @@ vi.mock("@/lib/covers/storage", () => ({
   removeStaleCovers: mocks.remove,
 }));
 
-const { createCoverUploadAction, setPlanCoverAction } = await import("./cover-actions");
+const { COVER_UPLOADS_PER_HOUR, createCoverUploadAction, setPlanCoverAction } =
+  await import("./cover-actions");
 
 function host(plan: Record<string, unknown> | null = { id: PLAN, host_id: HOST, status: "draft" }) {
   const db = fakeSupabase((call: RecordedCall): FakeResult | undefined => {
@@ -62,6 +63,19 @@ describe("setPlanCoverAction", () => {
     expect(update?.filters).toContainEqual({ kind: "eq", column: "id", value: PLAN });
     expect(mocks.remove).toHaveBeenCalledWith(db.client, PLAN, `${PLAN}/${KEY}`);
     expect(mocks.revalidate).toHaveBeenCalledWith(`/p/${PLAN}`);
+  });
+
+  it("upload (JPEG): stores the .jpg base", async () => {
+    const db = host();
+    const result = await setPlanCoverAction({
+      planId: PLAN,
+      cover: { kind: "upload", key: KEY, color: "#a1b2c3", format: "jpeg" },
+    });
+    expect(result).toEqual({ status: "ok" });
+    expect(mocks.exist).toHaveBeenCalledWith(db.client, PLAN, `${PLAN}/${KEY}.jpg`);
+    expect(db.calls.find((c) => c.op === "update")?.payload).toMatchObject({
+      cover_path: `${PLAN}/${KEY}.jpg`,
+    });
   });
 
   it("upload: refuses when the browser hasn't uploaded both variants", async () => {
@@ -215,5 +229,47 @@ describe("createCoverUploadAction", () => {
       code: "failed",
     });
     expect(mocks.warn).toHaveBeenCalled();
+  });
+
+  it("JPEG (WebKit) uploads sign .jpg variants; an upper-case plan id is lowercased", async () => {
+    const db = host();
+    const { sign } = withStorage(db);
+    const result = await createCoverUploadAction({ planId: PLAN.toUpperCase(), format: "jpeg" });
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(sign.mock.calls.map(([path]) => path)).toEqual([
+      `${PLAN}/${result.key}-800.jpg`,
+      `${PLAN}/${result.key}-1600.jpg`,
+    ]);
+    expect(db.calls.find((c) => c.op === "select")?.filters).toContainEqual({
+      kind: "eq",
+      column: "id",
+      value: PLAN,
+    });
+    expect(await createCoverUploadAction({ planId: PLAN, format: "png" })).toEqual({
+      status: "error",
+      code: "invalid_input",
+    });
+  });
+
+  it("limits each user to COVER_UPLOADS_PER_HOUR upload URLs per hour", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-12T10:00:00Z") });
+    try {
+      const other = "00000000-0000-4000-8000-000000000077";
+      const db = host({ id: PLAN, host_id: other, status: "published" });
+      mocks.actor = { ok: true, user: { id: other }, client: db.client };
+      withStorage(db);
+      for (let n = 0; n < COVER_UPLOADS_PER_HOUR; n++) {
+        expect((await createCoverUploadAction({ planId: PLAN })).status).toBe("ok");
+      }
+      expect(await createCoverUploadAction({ planId: PLAN })).toEqual({
+        status: "error",
+        code: "rate_limited",
+      });
+      vi.setSystemTime(new Date("2026-12-12T11:00:01Z"));
+      expect((await createCoverUploadAction({ planId: PLAN })).status).toBe("ok");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

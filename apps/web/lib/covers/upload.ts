@@ -2,10 +2,11 @@ import type {
   CoverUploadTarget,
   CreateCoverUploadResult,
 } from "@/app/(shell)/create/cover-actions";
+import type { CoverFormat } from "@mahol/core";
 import type { EncodedCover } from "./process";
 
 /**
- * Uploads both cover variants to `plan-covers/<planId>/<key>-{800,1600}.webp` through signed
+ * Uploads both cover variants to `plan-covers/<planId>/<key>-{800,1600}.webp` (or `.jpg`) through signed
  * upload URLs the server creates with the host's own session (storage RLS decides; never the
  * service role). XHR for real upload progress; no Supabase client in the browser bundle.
  */
@@ -49,9 +50,12 @@ export async function uploadCover(
   planId: string,
   encoded: EncodedCover,
   onProgress: UploadProgress,
-  createUpload: (input: { planId: string }) => Promise<CreateCoverUploadResult>,
+  createUpload: (input: {
+    planId: string;
+    format: CoverFormat;
+  }) => Promise<CreateCoverUploadResult>,
 ): Promise<string> {
-  const result = await createUpload({ planId });
+  const result = await createUpload({ planId, format: encoded.format });
   if (result.status !== "ok") {
     throw new CoverUploadError(result.code === "not_authenticated" ? 401 : 403);
   }

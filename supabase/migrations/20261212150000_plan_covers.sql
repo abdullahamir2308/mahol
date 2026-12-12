@@ -23,17 +23,32 @@ alter table public.plans
   add column cover_preset text,
   add column cover_color text;
 
+-- cover_path existed before as free text. Clear any value that isn't a valid upload base of its own
+-- plan (no app wrote one before this migration), then add the checks NOT VALID and validate them
+-- in separate statements, so the ACCESS EXCLUSIVE lock is short and validation takes a weaker one.
+update public.plans
+set cover_path = null
+where cover_path is not null
+  and not (
+    cover_path ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-]{8,64}$'
+    and split_part(cover_path, '/', 1) = id::text);
+
 alter table public.plans
   add constraint plans_cover_preset_format
-    check (cover_preset is null or cover_preset ~ '^[a-z0-9]+(-[a-z0-9]+)*/[1-9][0-9]?$'),
+    check (cover_preset is null or cover_preset ~ '^[a-z0-9]+(-[a-z0-9]+)*/[1-9][0-9]?$') not valid,
   add constraint plans_cover_color_format
-    check (cover_color is null or cover_color ~ '^#[0-9A-Fa-f]{6}$'),
+    check (cover_color is null or cover_color ~ '^#[0-9A-Fa-f]{6}$') not valid,
   add constraint plans_cover_path_format
     check (cover_path is null or (
       cover_path ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-]{8,64}$'
-      and split_part(cover_path, '/', 1) = id::text)),
+      and split_part(cover_path, '/', 1) = id::text)) not valid,
   add constraint plans_cover_one_source
-    check (cover_path is null or cover_preset is null);
+    check (cover_path is null or cover_preset is null) not valid;
+
+alter table public.plans validate constraint plans_cover_preset_format;
+alter table public.plans validate constraint plans_cover_color_format;
+alter table public.plans validate constraint plans_cover_path_format;
+alter table public.plans validate constraint plans_cover_one_source;
 
 comment on column public.plans.cover_path is
   'Uploaded cover base path in the plan-covers bucket: <plan_id>/<random>; variants -800.webp and -1600.webp.';

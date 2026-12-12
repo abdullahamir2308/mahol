@@ -3,14 +3,15 @@
 import { libraryPhoto } from "@/lib/covers/resolve";
 import { coverVariantsExist, removeStaleCovers } from "@/lib/covers/storage";
 import { logger, withActionContext } from "@/lib/log";
+import { createRateLimiter } from "@/lib/rate-limit";
 import {
   COVER_BUCKET,
   COVER_VARIANT_WIDTHS,
   coverBasePath,
   coverObjectName,
+  createCoverUploadSchema,
   newCoverKey,
   setPlanCoverSchema,
-  uuidSchema,
   type CoverVariantWidth,
 } from "@mahol/core";
 import { randomFillSync } from "node:crypto";
@@ -23,29 +24,45 @@ export type CreateCoverUploadResult =
   | { status: "ok"; key: string; targets: CoverUploadTarget[] }
   | {
       status: "error";
-      code: "invalid_input" | "not_authenticated" | "plan_not_found" | "not_allowed" | "failed";
+      code:
+        | "invalid_input"
+        | "not_authenticated"
+        | "plan_not_found"
+        | "not_allowed"
+        | "rate_limited"
+        | "failed";
     };
 
+/** Upload URLs per user per hour (each upload takes one; a host rarely needs more than a few). */
+export const COVER_UPLOADS_PER_HOUR = 20;
+const uploadLimiter = createRateLimiter(COVER_UPLOADS_PER_HOUR, 60 * 60 * 1000);
+
 /**
- * Step one of an upload: signed upload URLs for `<planId>/<key>-{800,1600}.webp`, created with the
- * host's own session, so storage RLS decides (only the plan's host may write in its folder; never
- * the service role). The browser then PUTs the two WebP variants to them with progress, without
- * loading the Supabase client, and `setPlanCoverAction` records the key.
+ * Step one of an upload: signed upload URLs for `<planId>/<key>-{800,1600}.webp` (`.jpg` when the
+ * browser can only encode JPEG), created with the host's own session, so storage RLS decides (only
+ * the plan's host may write in its folder; never the service role). The browser then PUTs the two
+ * variants to them with progress, without loading the Supabase client, and `setPlanCoverAction`
+ * records the key. Rate limited per user.
  */
 export const createCoverUploadAction = withActionContext(
   "createCoverUpload",
   async (input: unknown): Promise<CreateCoverUploadResult> => {
-    const planId = uuidSchema.safeParse((input as { planId?: unknown } | null)?.planId);
-    if (!planId.success) return { status: "error", code: "invalid_input" };
+    const parsed = createCoverUploadSchema.safeParse(input);
+    if (!parsed.success) return { status: "error", code: "invalid_input" };
+    const { planId, format } = parsed.data;
 
     const actor = await getActor();
     if (!actor.ok) return { status: "error", code: "not_authenticated" };
     const { user, client } = actor;
+    if (!uploadLimiter.take(user.id)) {
+      logger.warn("cover upload rate limited");
+      return { status: "error", code: "rate_limited" };
+    }
 
     const { data: plan, error: loadError } = await client
       .from("plans")
       .select("id, host_id, status")
-      .eq("id", planId.data)
+      .eq("id", planId)
       .maybeSingle();
     if (loadError) throw toMaholDbError(loadError);
     if (!plan || plan.host_id !== user.id) return { status: "error", code: "plan_not_found" };
@@ -54,7 +71,7 @@ export const createCoverUploadAction = withActionContext(
     }
 
     const key = newCoverKey((bytes) => randomFillSync(bytes));
-    const base = coverBasePath(planId.data, key);
+    const base = coverBasePath(planId, key, format);
     const targets: CoverUploadTarget[] = [];
     for (const width of COVER_VARIANT_WIDTHS) {
       const { data, error } = await client.storage
@@ -85,7 +102,7 @@ export type SetPlanCoverResult =
 
 /**
  * Sets a plan's cover after the plan itself is saved (S6 step 1). Uploads arrive first: the
- * browser puts `<planId>/<key>-{800,1600}.webp` in the plan-covers bucket through signed upload
+ * browser puts `<planId>/<key>-{800,1600}.webp|.jpg` in the plan-covers bucket through signed upload
  * URLs from `createCoverUploadAction` (storage RLS checked they host the plan). This action then records the choice and removes
  * the plan's older cover objects. A preset's colour comes from the library, never from the client.
  */
@@ -118,7 +135,7 @@ export const setPlanCoverAction = withActionContext(
     };
     let keepBase: string | null = null;
     if (cover.kind === "upload") {
-      keepBase = coverBasePath(planId, cover.key);
+      keepBase = coverBasePath(planId, cover.key, cover.format);
       if (!(await coverVariantsExist(client, planId, keepBase))) {
         return { status: "error", code: "upload_missing" };
       }

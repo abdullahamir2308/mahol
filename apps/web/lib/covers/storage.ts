@@ -6,13 +6,23 @@ import type { MaholClient } from "@mahol/db";
  * the host can list and remove their own plan's folder; never the service role).
  */
 
-/** Names (without folder) of the objects in a plan's cover folder. */
+const PAGE = 100;
+/** A folder never legitimately holds more than a few objects; stop paging well past that. */
+const MAX_PAGES = 50;
+
+/** Names (without folder) of every object in a plan's cover folder (paged, 100 at a time). */
 export async function listCoverObjects(client: MaholClient, planId: string): Promise<string[]> {
-  const { data, error } = await client.storage
-    .from(COVER_BUCKET)
-    .list(planId, { limit: 100, sortBy: { column: "name", order: "asc" } });
-  if (error) throw error;
-  return (data ?? []).map((o) => o.name).filter((name) => !name.startsWith("."));
+  const names: string[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await client.storage
+      .from(COVER_BUCKET)
+      .list(planId, { limit: PAGE, offset: page * PAGE, sortBy: { column: "name", order: "asc" } });
+    if (error) throw error;
+    const rows = data ?? [];
+    names.push(...rows.map((o) => o.name).filter((name) => !name.startsWith(".")));
+    if (rows.length < PAGE) break;
+  }
+  return names;
 }
 
 /** True when both variants of an upload exist (the browser uploaded them before saving). */
@@ -41,8 +51,9 @@ export async function removeStaleCovers(
   const stale = (await listCoverObjects(client, planId))
     .map((name) => `${planId}/${name}`)
     .filter((name) => !keep.has(name));
-  if (stale.length === 0) return 0;
-  const { error } = await client.storage.from(COVER_BUCKET).remove(stale);
-  if (error) throw error;
+  for (let i = 0; i < stale.length; i += PAGE) {
+    const { error } = await client.storage.from(COVER_BUCKET).remove(stale.slice(i, i + PAGE));
+    if (error) throw error;
+  }
   return stale.length;
 }

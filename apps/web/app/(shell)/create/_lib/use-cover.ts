@@ -173,7 +173,7 @@ export function useCover({
           setProgress(0);
           const encoded = await encodeCover(decoded, value.focus);
           const key = await uploadCover(savedPlanId, encoded, setProgress, createCoverUploadAction);
-          choice = { kind: "upload", key, color: decoded.color };
+          choice = { kind: "upload", key, color: decoded.color, format: encoded.format };
         } else {
           choice = value.kind === "preset" ? { kind: "preset", id: value.id } : { kind: "auto" };
         }

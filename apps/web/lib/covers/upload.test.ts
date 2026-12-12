@@ -36,6 +36,7 @@ afterEach(() => vi.unstubAllGlobals());
 const encoded = {
   800: new Blob([new Uint8Array(10)], { type: "image/webp" }),
   1600: new Blob([new Uint8Array(30)], { type: "image/webp" }),
+  format: "webp" as const,
 };
 const targets = [
   { width: 1600 as const, url: "https://s/upload/sign/plan-covers/p/k-1600.webp?token=b" },
@@ -53,7 +54,7 @@ describe("uploadCover", () => {
     }));
     const key = await uploadCover("p", encoded, (n) => progress.push(n), create);
     expect(key).toBe("test-upload-key-0003");
-    expect(create).toHaveBeenCalledWith({ planId: "p" });
+    expect(create).toHaveBeenCalledWith({ planId: "p", format: "webp" });
     expect(sent.map((s) => [s.method, s.url])).toEqual([
       ["PUT", targets[1]!.url],
       ["PUT", targets[0]!.url],

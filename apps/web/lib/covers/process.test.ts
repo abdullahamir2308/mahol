@@ -114,10 +114,47 @@ describe("encodeCover", () => {
     ).rejects.toMatchObject({ code: "tooLarge" });
   });
 
-  it("a browser that can't encode WebP (falls back to PNG) is 'unsupported'", async () => {
+  it("WebKit: toBlob('image/webp') returns PNG, so both variants are JPEG at q 0.82", async () => {
+    const calls: [string, number][] = [];
+    blobFor = (_c, type, q) => {
+      calls.push([type, Number(q.toFixed(2))]);
+      return fakeBlob(200_000, type === "image/webp" ? "image/png" : type);
+    };
+    const out = await encodeCover({ bitmap, width: 4000, height: 2000 }, { x: 50, y: 50 });
+    expect(out.format).toBe("jpeg");
+    expect(out[800].type).toBe("image/jpeg");
+    expect(out[1600].type).toBe("image/jpeg");
+    // One WebP probe, then JPEG only (the 1600w variant doesn't probe WebP again).
+    expect(calls).toEqual([
+      ["image/webp", 0.82],
+      ["image/jpeg", 0.82],
+      ["image/jpeg", 0.82],
+    ]);
+  });
+
+  it("falls back to JPEG when toBlob('image/webp') returns null", async () => {
+    blobFor = (_c, type) => (type === "image/webp" ? null : fakeBlob(200_000, type));
+    const out = await encodeCover({ bitmap, width: 4000, height: 2000 }, { x: 50, y: 50 });
+    expect(out.format).toBe("jpeg");
+    expect(out[1600].type).toBe("image/jpeg");
+  });
+
+  it("WebP-capable browsers report format 'webp'", async () => {
+    const out = await encodeCover({ bitmap, width: 4000, height: 2000 }, { x: 50, y: 50 });
+    expect(out.format).toBe("webp");
+  });
+
+  it("a browser that can encode neither WebP nor JPEG is 'unsupported'", async () => {
     blobFor = () => fakeBlob(1000, "image/png");
     await expect(
       encodeCover({ bitmap, width: 4000, height: 2000 }, { x: 50, y: 50 }),
     ).rejects.toMatchObject({ code: "unsupported" });
+  });
+
+  it("a canvas that encodes nothing is 'failed'", async () => {
+    blobFor = () => null;
+    await expect(
+      encodeCover({ bitmap, width: 4000, height: 2000 }, { x: 50, y: 50 }),
+    ).rejects.toMatchObject({ code: "failed" });
   });
 });

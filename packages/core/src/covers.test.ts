@@ -5,6 +5,8 @@ import {
   coverChoiceSchema,
   coverCropRect,
   coverObjectName,
+  coverFormatOf,
+  createCoverUploadSchema,
   isCoverPathOf,
   newCoverKey,
   parseCoverPreset,
@@ -55,6 +57,29 @@ describe("paths", () => {
     expect(base).toBe(`${PLAN}/test-upload-key-0001`);
     expect(coverObjectName(base, 800)).toBe(`${PLAN}/test-upload-key-0001-800.webp`);
     expect(coverObjectName(base, 1600)).toBe(`${PLAN}/test-upload-key-0001-1600.webp`);
+  });
+
+  it("JPEG uploads (WebKit) carry a .jpg base and .jpg variants", () => {
+    const base = coverBasePath(PLAN, "test-upload-key-0001", "jpeg");
+    expect(base).toBe(`${PLAN}/test-upload-key-0001.jpg`);
+    expect(coverFormatOf(base)).toBe("jpeg");
+    expect(coverFormatOf(`${PLAN}/test-upload-key-0001`)).toBe("webp");
+    expect(coverObjectName(base, 800)).toBe(`${PLAN}/test-upload-key-0001-800.jpg`);
+    expect(coverObjectName(base, 1600)).toBe(`${PLAN}/test-upload-key-0001-1600.jpg`);
+    expect(isCoverPathOf(PLAN, base)).toBe(true);
+    expect(isCoverPathOf(PLAN, `${PLAN}/test-upload-key-0001.png`)).toBe(false);
+  });
+
+  it("upload schemas lowercase the plan id and default the format to WebP", () => {
+    const parsed = createCoverUploadSchema.parse({ planId: PLAN.toUpperCase() });
+    expect(parsed).toEqual({ planId: PLAN, format: "webp" });
+    expect(createCoverUploadSchema.safeParse({ planId: PLAN, format: "png" }).success).toBe(false);
+    const choice = setPlanCoverSchema.parse({
+      planId: PLAN.toUpperCase(),
+      cover: { kind: "upload", key: "test-upload-key-0001", color: "#112233", format: "jpeg" },
+    });
+    expect(choice.planId).toBe(PLAN);
+    expect(choice.cover).toMatchObject({ format: "jpeg" });
   });
 
   it("isCoverPathOf: only this plan's folder and a plain key", () => {
