@@ -23,9 +23,12 @@ const apiError = (status: number, code: string, message = "") => ({
 describe("authErrorCode", () => {
   it("maps network failures", () => {
     expect(
-      authErrorCode({ name: "AuthRetryableFetchError", status: 0, message: "Failed to fetch" }, {
-        step: "request",
-      }),
+      authErrorCode(
+        { name: "AuthRetryableFetchError", status: 0, message: "Failed to fetch" },
+        {
+          step: "request",
+        },
+      ),
     ).toBe("network");
     expect(authErrorCode(new TypeError("Failed to fetch"), { step: "verify" })).toBe("network");
     expect(authErrorCode(apiError(504, "request_timeout"), { step: "verify" })).toBe("network");
@@ -52,12 +55,18 @@ describe("authErrorCode", () => {
         step: "request",
       }),
     ).toBe("invalid_phone");
-    expect(authErrorCode(apiError(500, "sms_send_failed"), { step: "request" })).toBe(
-      "sms_failed",
-    );
+    expect(authErrorCode(apiError(500, "sms_send_failed"), { step: "request" })).toBe("sms_failed");
     expect(authErrorCode(apiError(400, "phone_provider_disabled"), { step: "request" })).toBe(
       "sms_failed",
     );
+  });
+
+  it("maps closed sign-up (public_signup off) for unknown numbers", () => {
+    expect(
+      authErrorCode(apiError(422, "otp_disabled", "Signups not allowed for otp"), {
+        step: "request",
+      }),
+    ).toBe("signup_closed");
   });
 
   it("tells a wrong code from an expired one by the time since sending", () => {

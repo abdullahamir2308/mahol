@@ -8,6 +8,7 @@ import {
   signInPath,
 } from "./lib/auth-paths";
 import { isProfileOnboarded, ONBOARDING_COLUMNS, onboardedCookieOptions } from "./lib/auth-profile";
+import { REQUEST_ID_HEADER, resolveRequestId } from "./lib/log/context";
 import { updateSession } from "./lib/supabase/proxy";
 
 /**
@@ -17,18 +18,27 @@ import { updateSession } from "./lib/supabase/proxy";
  *  3. Everything else needs a session: logged-out users go to /sign-in?next=<path> so a deep link
  *     comes back to the same page after sign-in.
  *  4. Signed-in users who haven't finished onboarding go to /onboarding?next=<path>.
+ *  5. Every response (redirects too) carries an `x-request-id`, also forwarded to the app
+ *     (docs/runbooks/oncall.md, "Request ids").
  * The database (RLS) remains the real access control; this only routes people.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const here = `${pathname}${search}`;
+  const requestId = resolveRequestId(request.headers.get(REQUEST_ID_HEADER));
   const session = await updateSession(request);
 
+  // Built after updateSession so refreshed auth cookies are forwarded to Server Components.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(PATHNAME_HEADER, here);
-  const pass = () => session.applyTo(NextResponse.next({ request: { headers: requestHeaders } }));
+  requestHeaders.set(REQUEST_ID_HEADER, requestId); // handlers and server actions log with it
+  const finish = <T extends NextResponse>(response: T): T => {
+    response.headers.set(REQUEST_ID_HEADER, requestId); // the browser and support can quote it
+    return session.applyTo(response);
+  };
+  const pass = () => finish(NextResponse.next({ request: { headers: requestHeaders } }));
   const redirectTo = (path: string) =>
-    session.applyTo(NextResponse.redirect(new URL(path, request.url), 307));
+    finish(NextResponse.redirect(new URL(path, request.url), 307));
 
   if (isPublicPath(pathname)) return pass();
   if (!session.userId) return redirectTo(signInPath(here));

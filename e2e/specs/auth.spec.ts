@@ -1,0 +1,225 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  completeOnboardingViaUi,
+  createFreshUser,
+  deleteFreshUser,
+  enterCodeViaUi,
+  requestCodeViaUi,
+  signInAs,
+  signInFreshWithApi,
+  signInWithApi,
+  signInUrl,
+  stubOtpForFreshUser,
+  TEST_USERS,
+  type FreshUser,
+} from "../fixtures/auth";
+import { adminClient, findPublicFamilyPlanId, localSupabase } from "../fixtures/supabase";
+
+type Catalog = {
+  brand: { name: string };
+  auth: {
+    errors: Record<"invalid_code" | "invalid_phone" | "network" | "rate_limited", string>;
+    signIn: { otpHeading: string };
+  };
+  onboarding: { under18Title: string; under18Body: string };
+};
+const messagesDir = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../packages/i18n/messages",
+);
+const catalog = (locale: "en" | "ur") =>
+  JSON.parse(readFileSync(resolve(messagesDir, `${locale}.json`), "utf8")) as Catalog;
+const en = catalog("en");
+const ur = catalog("ur");
+const withBrand = (text: string, c: Catalog) => text.replaceAll("{brand}", c.brand.name);
+
+const pathOf = (page: Page) => new URL(page.url()).pathname;
+
+test.describe("auth and onboarding", () => {
+  test("new user: shared plan link -> sign up -> onboarding -> back on the same plan", async ({
+    page,
+  }) => {
+    const planPath = `/p/${await findPublicFamilyPlanId()}`;
+    let user: FreshUser | undefined;
+    try {
+      user = await createFreshUser();
+      await stubOtpForFreshUser(page, user);
+
+      // The shared link opens without signing in (no redirect to /sign-in).
+      await page.goto(planPath);
+      expect(pathOf(page)).toBe(planPath);
+
+      // "Join" sends the visitor to sign-in with the plan as the return URL.
+      await page.goto(signInUrl(planPath));
+      await requestCodeViaUi(page, user.national);
+      await expect(page.locator("#main form")).toContainText(
+        withBrand(en.auth.signIn.otpHeading, en),
+      );
+      await enterCodeViaUi(page);
+
+      await page.waitForURL((url) => url.pathname === "/onboarding");
+      expect(new URL(page.url()).searchParams.get("next")).toBe(planPath);
+
+      await completeOnboardingViaUi(page, {
+        firstName: "Sana",
+        lastInitial: "k",
+        gender: "female",
+      });
+      await page.waitForURL((url) => url.pathname === planPath, { timeout: 20_000 });
+
+      const { data: profile } = await adminClient()
+        .from("profiles")
+        .select("first_name, last_initial, gender, is_18_confirmed, city_id")
+        .eq("id", user.id)
+        .single();
+      expect(profile).toMatchObject({
+        first_name: "Sana",
+        last_initial: "K",
+        gender: "female",
+        is_18_confirmed: true,
+      });
+      const { count } = await adminClient()
+        .from("user_interests")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id);
+      expect(count).toBe(3);
+
+      // Onboarded now: protected routes open directly.
+      await page.goto("/plans");
+      expect(pathOf(page)).toBe("/plans");
+    } finally {
+      await deleteFreshUser(user);
+    }
+  });
+
+  test("returning user signs in, lands on Discover and can sign out", async ({ page }) => {
+    await signInAs(page, 5);
+    expect(pathOf(page)).toBe("/discover");
+
+    // Signed-in visitors skip the landing page and the sign-in page.
+    await page.goto("/");
+    expect(pathOf(page)).toBe("/discover");
+    await page.goto(signInUrl("/plans"));
+    expect(pathOf(page)).toBe("/plans");
+
+    // Sign out (this session only), then protected routes ask for sign-in again.
+    const res = await page.request.post("/auth/sign-out", { maxRedirects: 0 });
+    expect(res.status()).toBe(303);
+    await page.goto("/plans");
+    expect(pathOf(page)).toBe("/sign-in");
+  });
+
+  test("under-18 is blocked and the profile is not completed", async ({ page, context }) => {
+    let user: FreshUser | undefined;
+    try {
+      user = await createFreshUser();
+      await signInFreshWithApi(context, user);
+
+      await page.goto("/discover");
+      await page.waitForURL((url) => url.pathname === "/onboarding");
+
+      await page.locator("#onb-isAdult button").nth(1).click(); // "No, I am under 18"
+      const block = page.getByRole("alert").filter({
+        hasText: withBrand(en.onboarding.under18Title, en),
+      });
+      await expect(block).toBeVisible();
+      await expect(block).toContainText(en.onboarding.under18Body);
+      await expect(page.locator("#onb-firstName")).toHaveCount(0);
+      await expect(page.locator('#main form button[type="submit"]')).toBeDisabled();
+
+      // Still not onboarded: the app keeps sending them back to onboarding.
+      await page.goto("/plans");
+      expect(pathOf(page)).toBe("/onboarding");
+      const { data: profile } = await adminClient()
+        .from("profiles")
+        .select("first_name, is_18_confirmed")
+        .eq("id", user.id)
+        .single();
+      expect(profile).toEqual({ first_name: null, is_18_confirmed: false });
+    } finally {
+      await deleteFreshUser(user);
+    }
+  });
+
+  test("API sign-in helper gives a real session (for other specs)", async ({ page, context }) => {
+    await signInWithApi(context, 2);
+    await page.goto("/plans");
+    expect(pathOf(page)).toBe("/plans");
+    await page.goto("/");
+    expect(pathOf(page)).toBe("/discover");
+  });
+
+  test("protected routes keep the return URL; public routes stay open", async ({ page }) => {
+    await page.goto("/plans?tab=going");
+    expect(pathOf(page)).toBe("/sign-in");
+    expect(new URL(page.url()).searchParams.get("next")).toBe("/plans?tab=going");
+
+    await page.goto("/onboarding");
+    expect(pathOf(page)).toBe("/sign-in");
+
+    // Open redirects are dropped.
+    await page.goto("/sign-in?next=https://evil.example/");
+    expect(pathOf(page)).toBe("/sign-in");
+
+    const landing = await page.goto("/");
+    expect(landing?.status()).toBe(200);
+    expect(pathOf(page)).toBe("/");
+    await expect(page.locator(`a[href="/sign-in"]`).first()).toBeVisible();
+  });
+
+  test("a wrong code shows a human-readable error, with the resend timer running", async ({
+    page,
+  }) => {
+    await page.goto(signInUrl());
+    await requestCodeViaUi(page, TEST_USERS[4].national);
+    // Resend is disabled while the countdown runs (m:ss).
+    const resend = page.locator("#main form button", { hasText: /\d:\d\d/ });
+    await expect(resend).toBeDisabled();
+    await enterCodeViaUi(page, "000000");
+    await expect(page.locator('#main form [role="alert"]')).toContainText(
+      en.auth.errors.invalid_code,
+    );
+  });
+
+  test("OTP errors read naturally in Urdu (RTL)", async ({ page, context }) => {
+    await context.addCookies([{ name: "NEXT_LOCALE", value: "ur", url: localBase(page) }]);
+    const { url } = localSupabase();
+    // Network failure and rate limit are simulated; the messages come from the ur catalog.
+    let mode: "network" | "rate" = "network";
+    await page.route(`${url}/auth/v1/otp*`, (route) =>
+      mode === "network"
+        ? route.abort("internetdisconnected")
+        : route.fulfill({
+            status: 429,
+            headers: { "access-control-allow-origin": "*", "content-type": "application/json" },
+            body: JSON.stringify({ code: 429, error_code: "over_sms_send_rate_limit", msg: "x" }),
+          }),
+    );
+    await page.goto(signInUrl());
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+
+    await page.locator('input[name="phone"]').fill("3001234567");
+    await page.locator('#main form button[type="submit"]').click();
+    await expect(page.locator('#main form [role="alert"]')).toContainText(ur.auth.errors.network);
+
+    mode = "rate";
+    await page.locator('#main form button[type="submit"]').click();
+    await expect(page.locator('#main form [role="alert"]')).toContainText(
+      ur.auth.errors.rate_limited,
+    );
+
+    await page.locator('input[name="phone"]').fill("12");
+    await page.locator('#main form button[type="submit"]').click();
+    await expect(page.locator('#main form [role="alert"]')).toContainText(
+      withBrand(ur.auth.errors.invalid_phone, ur),
+    );
+  });
+});
+
+function localBase(page: Page): string {
+  return new URL(page.url() === "about:blank" ? test.info().project.use.baseURL! : page.url())
+    .origin;
+}

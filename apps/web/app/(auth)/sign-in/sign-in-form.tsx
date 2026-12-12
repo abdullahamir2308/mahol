@@ -10,6 +10,7 @@ import {
   resendSecondsLeft,
   type AuthErrorCode,
 } from "../../../lib/auth-errors";
+import { identify, track } from "../../../lib/analytics";
 import { continuePath } from "../../../lib/auth-paths";
 import { createSupabaseBrowserClient } from "../../../lib/supabase/client";
 
@@ -26,7 +27,16 @@ function offline(): boolean {
  * OTP calls go from the browser straight to Supabase Auth, so Auth's per-IP limits apply per user,
  * and the session is stored in cookies (@supabase/ssr) for the server to read.
  */
-export function SignInForm({ next, locale }: { next: string; locale: string }) {
+export function SignInForm({
+  next,
+  locale,
+  allowSignup,
+}: {
+  next: string;
+  locale: string;
+  /** Server-evaluated `public_signup` flag. Off = only existing accounts get a code. */
+  allowSignup: boolean;
+}) {
   const t = useTranslations("auth");
   const brand = useTranslations("brand")("name");
 
@@ -60,7 +70,7 @@ export function SignInForm({ next, locale }: { next: string; locale: string }) {
       const { error: authError } = await createSupabaseBrowserClient().auth.signInWithOtp({
         phone: e164,
         // `locale` seeds profiles.locale for brand-new users (handle_new_user trigger).
-        options: { channel: "sms", shouldCreateUser: true, data: { locale } },
+        options: { channel: "sms", shouldCreateUser: allowSignup, data: { locale } },
       });
       if (authError) {
         setError(authErrorCode(authError, { step: "request" }));
@@ -70,7 +80,7 @@ export function SignInForm({ next, locale }: { next: string; locale: string }) {
       setError(authErrorCode(err, { step: "request" }));
       return false;
     }
-    // TODO(analytics): otp_requested
+    track("otp_requested");
     const sent = Date.now();
     setSentAt(sent);
     setNow(sent);
@@ -89,7 +99,7 @@ export function SignInForm({ next, locale }: { next: string; locale: string }) {
     busy.current = true;
     setPending(true);
     setError(null);
-    // TODO(analytics): signup_started
+    track("signup_started");
     const ok = await requestCode(e164);
     busy.current = false;
     setPending(false);
@@ -115,7 +125,7 @@ export function SignInForm({ next, locale }: { next: string; locale: string }) {
     setPending(true);
     setError(null);
     try {
-      const { error: authError } = await createSupabaseBrowserClient().auth.verifyOtp({
+      const { data, error: authError } = await createSupabaseBrowserClient().auth.verifyOtp({
         phone,
         token,
         type: "sms",
@@ -127,13 +137,15 @@ export function SignInForm({ next, locale }: { next: string; locale: string }) {
         setPending(false);
         return;
       }
+      track("otp_verified");
+      // Supabase user id only: never the phone number (docs/00-overview.md §13).
+      if (data.user) identify(data.user.id);
     } catch (err) {
       setError(authErrorCode(err, { step: "verify", sentAt }));
       busy.current = false;
       setPending(false);
       return;
     }
-    // TODO(analytics): otp_verified
     // A full navigation so the server sees the new session cookies on the very next request.
     setRedirecting(true);
     window.location.assign(continuePath(next));
@@ -161,7 +173,7 @@ export function SignInForm({ next, locale }: { next: string; locale: string }) {
     setStatus("");
   }
 
-  const errorText = error ? t(`errors.${error}`) : undefined;
+  const errorText = error ? t(`errors.${error}`, { brand }) : undefined;
 
   if (step === "phone") {
     return (

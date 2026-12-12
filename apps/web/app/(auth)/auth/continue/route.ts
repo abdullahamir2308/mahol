@@ -9,6 +9,7 @@ import {
   signInPath,
 } from "../../../../lib/auth-paths";
 import { isProfileOnboarded, onboardedCookieOptions } from "../../../../lib/auth-profile";
+import { bindUser, withRequestContext } from "../../../../lib/log";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +17,13 @@ export const dynamic = "force-dynamic";
  * GET /auth/continue?next=<path>: where the sign-in form sends people after the code is verified.
  * Not signed in -> sign-in; not onboarded -> /onboarding?next=; otherwise -> next (default /discover).
  */
-export async function GET(request: NextRequest) {
+export const GET = withRequestContext("/auth/continue", async (request: NextRequest) => {
   const next = safeNextPath(request.nextUrl.searchParams.get("next"));
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);
 
   const user = await getSessionUser();
   if (!user) return to(signInPath(next));
+  await bindUser(user.id);
 
   const profile = await getMyProfile();
   if (!profile || !isProfileOnboarded(profile)) return to(onboardingPath(next));
@@ -33,4 +35,4 @@ export async function GET(request: NextRequest) {
     response.cookies.set(localeCookie(profile.locale));
   }
   return response;
-}
+});

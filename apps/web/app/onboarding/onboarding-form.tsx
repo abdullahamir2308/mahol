@@ -155,7 +155,10 @@ export function OnboardingForm({
       </ChoiceField>
 
       {under18 ? (
-        <div role="alert" className="flex flex-col gap-2 rounded-card border border-line bg-sand p-4">
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-card border border-line bg-sand p-4"
+        >
           <h2 className="text-lg font-bold">{t("under18Title", { brand })}</h2>
           <p className="text-base">{t("under18Body")}</p>
         </div>
@@ -257,13 +260,7 @@ export function OnboardingForm({
         </>
       )}
 
-      <Button
-        type="submit"
-        size="lg"
-        fullWidth
-        loading={pending}
-        disabled={under18}
-      >
+      <Button type="submit" size="lg" fullWidth loading={pending} disabled={under18}>
         {t("submit")}
       </Button>
     </form>

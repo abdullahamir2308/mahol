@@ -121,6 +121,26 @@ describe("proxy", () => {
     expect(location(response)).toBe("/onboarding?next=%2Fplans");
   });
 
+  it("sets x-request-id on passes and redirects, and forwards it to the app", async () => {
+    const pass = await proxy(request("/"));
+    const id = pass.headers.get("x-request-id");
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(pass.headers.get("x-middleware-request-x-request-id")).toBe(id);
+    const redirect = await proxy(request("/plans"));
+    expect(redirect.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("keeps a well-formed incoming request id and replaces a forged one", async () => {
+    const keep = new NextRequest("http://localhost:3000/", {
+      headers: { "x-request-id": "vercel-abc12345" },
+    });
+    expect((await proxy(keep)).headers.get("x-request-id")).toBe("vercel-abc12345");
+    const forged = new NextRequest("http://localhost:3000/", {
+      headers: { "x-request-id": "bad id level=error" },
+    });
+    expect((await proxy(forged)).headers.get("x-request-id")).not.toContain("bad");
+  });
+
   it("does not lock people out when the profile can't be read", async () => {
     state.userId = USER;
     state.profileError = { message: "timeout" };

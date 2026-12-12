@@ -127,32 +127,52 @@ jobs:
           if-no-files-found: error
 
   e2e:
-    name: e2e (Playwright smoke, mobile)
+    name: e2e (Playwright, mobile, local Supabase)
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           turbo-cache: "false"
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-build
-          path: apps/web/.next
+      # Auth e2e (W1.4) signs in with the test OTP numbers, so it needs the local stack
+      # (migrations + seed.sql) and a build that points at it.
+      - name: supabase start
+        run: pnpm db:start
+      - name: Export local Supabase URL and keys (local CLI defaults, not secrets)
+        run: |
+          pnpm --silent --filter @mahol/db exec supabase status -o json --workdir ../.. \
+            | sed -n '/^{/,$p' > "$RUNNER_TEMP/sb.json"
+          admin="$(jq -r '.SECRET_KEY // .SERVICE_ROLE_KEY' "$RUNNER_TEMP/sb.json")"
+          echo "::add-mask::$admin"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' "$RUNNER_TEMP/sb.json")"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(jq -r '.PUBLISHABLE_KEY // .ANON_KEY' "$RUNNER_TEMP/sb.json")"
+            echo "E2E_SUPABASE_ADMIN_KEY=$admin"
+          } >> "$GITHUB_ENV"
+      # NEXT_PUBLIC_* values are inlined at build time, so this job builds against the local stack
+      # (the build job's artifact has no Supabase URL) and re-checks that bundle.
+      - name: Build web against local Supabase
+        run: pnpm --filter @mahol/web build
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+      - name: No service-role key in client bundles (local-Supabase build)
+        run: pnpm ci:check-bundle
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install Chromium
         run: pnpm --filter @mahol/e2e exec playwright install --with-deps chromium
-      # Runs `next start` on the artifact from the build job, so the tested build is the shipped build.
-      - name: Smoke tests
+      # Playwright runs `next start` on the build above.
+      - name: E2E tests
         run: pnpm --filter @mahol/e2e run e2e
         env:
           GIT_COMMIT_SHA: ${{ github.sha }}
           E2E_EXPECT_COMMIT: ${{ github.sha }}
-      # TODO(W1.2 merged): start local Supabase here and run the full suite on main and nightly.
+          # Sign-up is invite-only by default (public_signup = false); e2e signs up new users.
+          FLAG_OVERRIDES: '{"public_signup":true}'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -160,6 +180,9 @@ jobs:
           path: e2e/playwright-report
           retention-days: 7
           if-no-files-found: ignore
+      - name: supabase stop
+        if: always()
+        run: pnpm db:stop
 
   ci-passed:
     name: CI passed

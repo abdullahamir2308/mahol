@@ -29,15 +29,26 @@ describe("auth paths", () => {
     expect(signInPath(`/onboarding?next=${encodeURIComponent(PLAN)}`)).toBe(signInPath(PLAN));
   });
 
-  it.each(["/", "/sign-in", `${PLAN}`, "/auth/continue", "/auth/sign-out", "/api/og", "/api/health"])(
-    "%s is public",
-    (path) => expect(isPublicPath(path)).toBe(true),
-  );
+  it.each([
+    "/",
+    "/sign-in",
+    `${PLAN}`,
+    "/auth/continue",
+    "/auth/sign-out",
+    "/api/og",
+    "/api/health",
+  ])("%s is public", (path) => expect(isPublicPath(path)).toBe(true));
 
-  it.each(["/discover", "/plans", "/create", "/notifications", "/profile", "/onboarding", "/p", "/admin"])(
-    "%s needs a session",
-    (path) => expect(isPublicPath(path)).toBe(false),
-  );
+  it.each([
+    "/discover",
+    "/plans",
+    "/create",
+    "/notifications",
+    "/profile",
+    "/onboarding",
+    "/p",
+    "/admin",
+  ])("%s needs a session", (path) => expect(isPublicPath(path)).toBe(false));
 
   it("recognises the onboarding route", () => {
     expect(isOnboardingPath("/onboarding")).toBe(true);

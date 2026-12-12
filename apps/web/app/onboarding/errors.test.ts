@@ -13,7 +13,12 @@ describe("toOnboardingErrors", () => {
 
   it("maps unknown codes to a field default", () => {
     expect(
-      toOnboardingErrors({ interestIds: "Invalid UUID", cityId: "x", other: "y", gender: undefined }),
+      toOnboardingErrors({
+        interestIds: "Invalid UUID",
+        cityId: "x",
+        other: "y",
+        gender: undefined,
+      }),
     ).toEqual({ interestIds: "interests_min", cityId: "city_required", other: "save_failed" });
   });
 

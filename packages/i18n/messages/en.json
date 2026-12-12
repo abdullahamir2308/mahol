@@ -24,6 +24,7 @@
       "rate_limited": "Too many tries. Please wait a few minutes, then try again.",
       "network": "No connection. Check your internet and try again.",
       "sms_failed": "We could not send the SMS. Check the number or try again later.",
+      "signup_closed": "{brand} is invite-only for now, and this number does not have an account yet.",
       "unknown": "Something went wrong. Please try again."
     },
     "signOut": "Sign out"

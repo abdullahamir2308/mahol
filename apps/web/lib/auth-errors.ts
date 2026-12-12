@@ -10,6 +10,7 @@ export const AUTH_ERROR_CODES = [
   "rate_limited",
   "network",
   "sms_failed",
+  "signup_closed",
   "unknown",
 ] as const;
 
@@ -71,6 +72,8 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
 
   if (context.step === "request") {
     if (code === "validation_failed" || message.includes("invalid phone")) return "invalid_phone";
+    // shouldCreateUser: false (public_signup off) and the number has no account yet.
+    if (code === "otp_disabled" || code === "signup_disabled") return "signup_closed";
     if (code === "sms_send_failed" || code === "phone_provider_disabled") return "sms_failed";
     return "unknown";
   }
