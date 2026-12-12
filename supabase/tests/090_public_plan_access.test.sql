@@ -3,6 +3,8 @@ begin;
 select plan(52);
 
 insert into public.cities (slug, name_en, name_ur, is_live) values ('test-town', 'Test Town', 'ٹیسٹ ٹاؤن', true);
+-- Twelve open family plans in a city of their own, for the preview limit cap (not the demo seed's counts).
+insert into public.cities (slug, name_en, name_ur, is_live) values ('cap-town', 'Cap Town', 'کیپ ٹاؤن', true);
 select set_config('tests.rawalpindi_id', (select id::text from public.cities where slug = 'rawalpindi'), true);
 
 select tests.create_user('host_m', 'male');
@@ -30,6 +32,8 @@ select tests.add_member('Family open', 'joiner', 'approved');
 select tests.create_plan('Family 2', 'host_m', 'family', p_city_slug => 'test-town', p_starts_at => now() + interval '6 days');
 select tests.create_plan('Family 3', 'host_m', 'family', p_city_slug => 'test-town', p_starts_at => now() + interval '7 days');
 select tests.create_plan('Family Lahore', 'host_m', 'family', p_city_slug => 'lahore', p_starts_at => now() + interval '1 day');
+select tests.create_plan('Cap ' || n, 'host_m', 'family', p_city_slug => 'cap-town', p_starts_at => now() + make_interval(days => n))
+from generate_series(1, 12) as n;
 
 -- ======================================== shape =================================================
 select ok(pg_get_function_result('public.get_public_plan(uuid)'::regprocedure) !~* '(meeting_point|maps_url|description|host_id)',
@@ -89,7 +93,7 @@ select results_eq(
   $$ select title from public.list_public_plan_previews((select id from public.cities where slug = 'test-town'), 10) $$,
   $$ values ('Family open'), ('Family hidden host'), ('Family 2'), ('Family 3') $$,
   'anon previews: excludes gendered, draft, cancelled, completed, past and full plans, and other cities');
-select is((select count(*)::int from public.list_public_plan_previews((select id from public.cities where slug = 'islamabad'), 500)), 10,
+select is((select count(*)::int from public.list_public_plan_previews((select id from public.cities where slug = 'cap-town'), 500)), 10,
   'anon previews: limit is capped at 10');
 select is((select count(*)::int from public.list_public_plan_previews((select id from public.cities where slug = 'test-town'), 0)), 1,
   'anon previews: limit below 1 is raised to 1');
