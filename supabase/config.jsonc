@@ -314,14 +314,19 @@
 
       // Mahol local/CI test numbers: no SMS is ever sent for these. They map to the demo users in
       // supabase/seed.sql (+923000000001 male, ...02 female, ...03 admin, ...04 female host,
-      // ...05 male host). Any other number fails locally because no SMS provider is configured.
+      // ...05 male host). +923000000091..93 have NO seed rows: they are reserved for fresh-signup
+      // e2e (a new account per run, deleted afterwards). Any other number fails locally because no
+      // SMS provider is configured.
       // Keys are the phone number with country code and without the + prefix.
       "test_otp": {
         "923000000001": "123456",
         "923000000002": "123456",
         "923000000003": "123456",
         "923000000004": "123456",
-        "923000000005": "123456"
+        "923000000005": "123456",
+        "923000000091": "123456",
+        "923000000092": "123456",
+        "923000000093": "123456"
       },
 
       // Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.

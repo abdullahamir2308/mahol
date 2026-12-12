@@ -5,6 +5,7 @@
  *   await signInAs(page, 1, { next: "/p/<id>" });  // and come back to a deep link
  *   await signInWithApi(page.context(), 2);        // fast: session cookies only, no UI
  *   const user = await createFreshUser();           // brand-new, not onboarded (delete it after)
+ *   const { phone, national } = await claimFreshSignupPhone(); // real UI sign-up (+92300000009x)
  *
  * Test users (supabase/seed.sql, all onboarded): 1 male, 2 female, 3 admin (male),
  * 4 female verified host, 5 male verified host. OTP is always 123456; no SMS is sent.
@@ -198,8 +199,8 @@ export interface FreshUser {
 
 /**
  * Creates a brand-new account whose profile is empty (as after a first sign-up). Local Supabase can
- * only text-verify the five seeded numbers, so fresh users get a password for API sign-in, and
- * `stubOtpForFreshUser` lets the real sign-in UI run end to end for them.
+ * only text-verify the test numbers, so these fresh users get a password for API sign-in. For a
+ * sign-up through the real UI use `claimFreshSignupPhone` instead.
  * Always `await deleteFreshUser(user)` in a finally block (the stack is shared).
  */
 export async function createFreshUser(locale: "en" | "ur" = "en"): Promise<FreshUser> {
@@ -228,53 +229,47 @@ export async function signInFreshWithApi(context: BrowserContext, user: FreshUse
   await context.addCookies(cookies);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Fresh sign-up through the real UI (reserved test numbers, no seed rows)
+// ---------------------------------------------------------------------------------------------
+
 /**
- * Makes the real sign-in UI work for a fresh user: the browser's "send code" call is answered
- * without an SMS, and "verify" with code 123456 is answered with a real session for that user
- * (password grant on the server side). Everything else (form, cookie storage, /auth/continue,
- * proxy, onboarding) runs for real.
+ * +923000000091..93: test OTP numbers with NO seed rows (supabase/config.jsonc, supabase/README.md),
+ * so signing in with one creates a brand-new account, exactly like a first-time user.
  */
-export async function stubOtpForFreshUser(page: Page, user: FreshUser): Promise<void> {
-  const { url, publishableKey } = localSupabase();
-  const cors = { "access-control-allow-origin": "*", "content-type": "application/json" };
-  await page.route(`${url}/auth/v1/otp*`, async (route) => {
-    const body = route.request().postDataJSON() as { phone?: string } | null;
-    if (
-      route.request().method() !== "POST" ||
-      body?.phone?.replace(/^\+/, "") !== user.phone.slice(1)
-    ) {
-      return route.fallback();
-    }
-    return route.fulfill({
-      status: 200,
-      headers: cors,
-      body: JSON.stringify({ message_id: "e2e" }),
-    });
-  });
-  await page.route(`${url}/auth/v1/verify*`, async (route) => {
-    const body = route.request().postDataJSON() as { phone?: string; token?: string } | null;
-    if (
-      route.request().method() !== "POST" ||
-      body?.phone?.replace(/^\+/, "") !== user.phone.slice(1)
-    ) {
-      return route.fallback();
-    }
-    if (body?.token !== TEST_OTP) {
-      return route.fulfill({
-        status: 403,
-        headers: cors,
-        body: JSON.stringify({
-          code: 403,
-          error_code: "otp_expired",
-          msg: "Token has expired or is invalid",
-        }),
-      });
-    }
-    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: { apikey: publishableKey, "content-type": "application/json" },
-      body: JSON.stringify({ phone: user.phone, password: user.password }),
-    });
-    return route.fulfill({ status: res.status, headers: cors, body: await res.text() });
-  });
+export const FRESH_SIGNUP_PHONES = ["+923000000091", "+923000000092", "+923000000093"] as const;
+
+/** auth.users id for a phone number, if an account exists. */
+export async function findUserIdByPhone(phone: string): Promise<string | undefined> {
+  const digits = phone.replace(/^\+/, "");
+  const admin = adminClient();
+  const perPage = 200;
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const hit = data.users.find((u) => u.phone === digits);
+    if (hit) return hit.id;
+    if (data.users.length < perPage) return undefined;
+  }
+  return undefined;
+}
+
+/** Deletes the account for a phone number (profile and interests cascade). No-op if none. */
+export async function deleteUserByPhone(phone: string): Promise<void> {
+  const id = await findUserIdByPhone(phone);
+  if (id) await adminClient().auth.admin.deleteUser(id);
+}
+
+/**
+ * Picks a reserved fresh-signup number for this test (spread over workers) and removes any account
+ * a crashed earlier run left behind. Sign up with it through the real UI (`requestCodeViaUi` +
+ * `enterCodeViaUi`), and `await deleteUserByPhone(phone)` in a finally block.
+ * Needs `public_signup` on for the server under test (CI sets FLAG_OVERRIDES).
+ */
+export async function claimFreshSignupPhone(): Promise<{ phone: string; national: string }> {
+  const info = test.info();
+  const phone =
+    FRESH_SIGNUP_PHONES[(info.parallelIndex + info.retry) % FRESH_SIGNUP_PHONES.length]!;
+  await deleteUserByPhone(phone);
+  return { phone, national: phone.slice(3) };
 }

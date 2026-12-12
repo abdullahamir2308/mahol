@@ -3,16 +3,18 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  claimFreshSignupPhone,
   completeOnboardingViaUi,
   createFreshUser,
   deleteFreshUser,
+  deleteUserByPhone,
   enterCodeViaUi,
+  findUserIdByPhone,
   requestCodeViaUi,
   signInAs,
   signInFreshWithApi,
   signInWithApi,
   signInUrl,
-  stubOtpForFreshUser,
   TEST_USERS,
   type FreshUser,
 } from "../fixtures/auth";
@@ -43,18 +45,16 @@ test.describe("auth and onboarding", () => {
     page,
   }) => {
     const planPath = `/p/${await findPublicFamilyPlanId()}`;
-    let user: FreshUser | undefined;
+    // A reserved test number with no account yet: the whole flow below is real (no faked calls).
+    const { phone, national } = await claimFreshSignupPhone();
     try {
-      user = await createFreshUser();
-      await stubOtpForFreshUser(page, user);
-
       // The shared link opens without signing in (no redirect to /sign-in).
       await page.goto(planPath);
       expect(pathOf(page)).toBe(planPath);
 
       // "Join" sends the visitor to sign-in with the plan as the return URL.
       await page.goto(signInUrl(planPath));
-      await requestCodeViaUi(page, user.national);
+      await requestCodeViaUi(page, national);
       await expect(page.locator("#main form")).toContainText(
         withBrand(en.auth.signIn.otpHeading, en),
       );
@@ -70,10 +70,13 @@ test.describe("auth and onboarding", () => {
       });
       await page.waitForURL((url) => url.pathname === planPath, { timeout: 20_000 });
 
+      // The sign-in created a brand-new account, now onboarded.
+      const userId = await findUserIdByPhone(phone);
+      if (!userId) throw new Error(`no account was created for ${phone}`);
       const { data: profile } = await adminClient()
         .from("profiles")
         .select("first_name, last_initial, gender, is_18_confirmed, city_id")
-        .eq("id", user.id)
+        .eq("id", userId)
         .single();
       expect(profile).toMatchObject({
         first_name: "Sana",
@@ -84,14 +87,14 @@ test.describe("auth and onboarding", () => {
       const { count } = await adminClient()
         .from("user_interests")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id);
+        .eq("user_id", userId);
       expect(count).toBe(3);
 
       // Onboarded now: protected routes open directly.
       await page.goto("/plans");
       expect(pathOf(page)).toBe("/plans");
     } finally {
-      await deleteFreshUser(user);
+      await deleteUserByPhone(phone);
     }
   });
 
