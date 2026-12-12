@@ -3,7 +3,7 @@ import { fakeSupabase, type FakeResult, type RecordedCall } from "../plans/_lib/
 
 const HOST = "00000000-0000-4000-8000-000000000005";
 const PLAN = "99999999-9999-4999-8999-999999999999";
-const KEY = "abcDEF123_-xyz0000000";
+const KEY = "test-upload-key-0002";
 
 const mocks = vi.hoisted(() => ({
   actor: null as unknown,

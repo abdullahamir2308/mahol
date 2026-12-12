@@ -20,7 +20,7 @@ describe("coverChoiceSchema", () => {
       true,
     );
     expect(
-      coverChoiceSchema.safeParse({ kind: "upload", key: "abcDEF123_-xyz", color: "#A1B2C3" })
+      coverChoiceSchema.safeParse({ kind: "upload", key: "test-upload-key-0001", color: "#A1B2C3" })
         .success,
     ).toBe(true);
   });
@@ -32,7 +32,7 @@ describe("coverChoiceSchema", () => {
       { kind: "preset", id: "Sports/1" },
       { kind: "upload", key: "../../x", color: "#A1B2C3" },
       { kind: "upload", key: "short", color: "#A1B2C3" },
-      { kind: "upload", key: "abcDEF123_-xyz", color: "red" },
+      { kind: "upload", key: "test-upload-key-0001", color: "red" },
       { kind: "url", src: "https://evil.example/x.png" },
     ]) {
       expect(coverChoiceSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
@@ -51,15 +51,15 @@ describe("coverChoiceSchema", () => {
 
 describe("paths", () => {
   it("builds the base path and variant names", () => {
-    const base = coverBasePath(PLAN, "abcDEF123_-xyz");
-    expect(base).toBe(`${PLAN}/abcDEF123_-xyz`);
-    expect(coverObjectName(base, 800)).toBe(`${PLAN}/abcDEF123_-xyz-800.webp`);
-    expect(coverObjectName(base, 1600)).toBe(`${PLAN}/abcDEF123_-xyz-1600.webp`);
+    const base = coverBasePath(PLAN, "test-upload-key-0001");
+    expect(base).toBe(`${PLAN}/test-upload-key-0001`);
+    expect(coverObjectName(base, 800)).toBe(`${PLAN}/test-upload-key-0001-800.webp`);
+    expect(coverObjectName(base, 1600)).toBe(`${PLAN}/test-upload-key-0001-1600.webp`);
   });
 
   it("isCoverPathOf: only this plan's folder and a plain key", () => {
-    expect(isCoverPathOf(PLAN, `${PLAN}/abcDEF123_-xyz`)).toBe(true);
-    expect(isCoverPathOf(PLAN, `00000000-0000-0000-0000-000000000000/abcDEF123_-xyz`)).toBe(false);
+    expect(isCoverPathOf(PLAN, `${PLAN}/test-upload-key-0001`)).toBe(true);
+    expect(isCoverPathOf(PLAN, `00000000-0000-0000-0000-000000000000/test-upload-key-0001`)).toBe(false);
     expect(isCoverPathOf(PLAN, `${PLAN}/a/b`)).toBe(false);
     expect(isCoverPathOf(PLAN, null)).toBe(false);
   });
