@@ -4,9 +4,17 @@ title = "Mahol gitleaks"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Obviously fake values used by tests and Terraform CI plans"
 paths = [
   '''infra/envs/[a-z]+/ci\.example\.tfvars''',
   '''packages/config/ci/.*\.test\.mjs''',
 ]
+
+# A fake upload key in a test fixture on design/visual-polish (later replaced) tripped
+# generic-api-key. Narrow: only that commit AND that file. History can't be rewritten.
+[[allowlists]]
+description = "Fake cover upload key in covers.test.ts fixture (commit 0646900)"
+condition = "AND"
+commits = ["064690001aab8ab410a8ffc43e20ed4368238f16"]
+paths = ['''packages/core/src/covers\.test\.ts''']
