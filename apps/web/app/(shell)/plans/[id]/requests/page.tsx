@@ -210,11 +210,7 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
               ) : (
                 <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
                   {going.map((member) => (
-                    <li
-                      key={member.id}
-                      data-testid="going-member"
-                      className="p-4"
-                    >
+                    <li key={member.id} data-testid="going-member" className="p-4">
                       <PersonLine
                         userId={member.user_id}
                         name={nameOf(member.profile)}
@@ -243,11 +239,7 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
                   ) : null}
                   <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
                     {waitlisted.map((member) => (
-                      <li
-                        key={member.id}
-                        data-testid="waitlisted-member"
-                        className="p-4"
-                      >
+                      <li key={member.id} data-testid="waitlisted-member" className="p-4">
                         <PersonLine
                           userId={member.user_id}
                           name={nameOf(member.profile)}
