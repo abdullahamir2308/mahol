@@ -3,10 +3,72 @@
 import { libraryPhoto } from "@/lib/covers/resolve";
 import { coverVariantsExist, removeStaleCovers } from "@/lib/covers/storage";
 import { logger, withActionContext } from "@/lib/log";
-import { coverBasePath, setPlanCoverSchema } from "@mahol/core";
+import {
+  COVER_BUCKET,
+  COVER_VARIANT_WIDTHS,
+  coverBasePath,
+  coverObjectName,
+  newCoverKey,
+  setPlanCoverSchema,
+  uuidSchema,
+  type CoverVariantWidth,
+} from "@mahol/core";
+import { randomFillSync } from "node:crypto";
 import { toMaholDbError } from "@mahol/db";
 import { revalidatePath } from "next/cache";
 import { getActor } from "../plans/_lib/actor";
+
+export type CoverUploadTarget = { width: CoverVariantWidth; url: string };
+export type CreateCoverUploadResult =
+  | { status: "ok"; key: string; targets: CoverUploadTarget[] }
+  | {
+      status: "error";
+      code: "invalid_input" | "not_authenticated" | "plan_not_found" | "not_allowed" | "failed";
+    };
+
+/**
+ * Step one of an upload: signed upload URLs for `<planId>/<key>-{800,1600}.webp`, created with the
+ * host's own session, so storage RLS decides (only the plan's host may write in its folder; never
+ * the service role). The browser then PUTs the two WebP variants to them with progress, without
+ * loading the Supabase client, and `setPlanCoverAction` records the key.
+ */
+export const createCoverUploadAction = withActionContext(
+  "createCoverUpload",
+  async (input: unknown): Promise<CreateCoverUploadResult> => {
+    const planId = uuidSchema.safeParse((input as { planId?: unknown } | null)?.planId);
+    if (!planId.success) return { status: "error", code: "invalid_input" };
+
+    const actor = await getActor();
+    if (!actor.ok) return { status: "error", code: "not_authenticated" };
+    const { user, client } = actor;
+
+    const { data: plan, error: loadError } = await client
+      .from("plans")
+      .select("id, host_id, status")
+      .eq("id", planId.data)
+      .maybeSingle();
+    if (loadError) throw toMaholDbError(loadError);
+    if (!plan || plan.host_id !== user.id) return { status: "error", code: "plan_not_found" };
+    if (plan.status === "cancelled" || plan.status === "completed") {
+      return { status: "error", code: "not_allowed" };
+    }
+
+    const key = newCoverKey((bytes) => randomFillSync(bytes));
+    const base = coverBasePath(planId.data, key);
+    const targets: CoverUploadTarget[] = [];
+    for (const width of COVER_VARIANT_WIDTHS) {
+      const { data, error } = await client.storage
+        .from(COVER_BUCKET)
+        .createSignedUploadUrl(coverObjectName(base, width));
+      if (error || !data) {
+        logger.warn("cover upload url failed", { error: error?.message ?? "no data" });
+        return { status: "error", code: "failed" };
+      }
+      targets.push({ width, url: data.signedUrl });
+    }
+    return { status: "ok", key, targets };
+  },
+);
 
 export type SetPlanCoverResult =
   | { status: "ok" }
@@ -23,8 +85,8 @@ export type SetPlanCoverResult =
 
 /**
  * Sets a plan's cover after the plan itself is saved (S6 step 1). Uploads arrive first: the
- * browser puts `<planId>/<key>-{800,1600}.webp` in the plan-covers bucket with the host's own
- * session (storage RLS checks they host the plan). This action then records the choice and removes
+ * browser puts `<planId>/<key>-{800,1600}.webp` in the plan-covers bucket through signed upload
+ * URLs from `createCoverUploadAction` (storage RLS checked they host the plan). This action then records the choice and removes
  * the plan's older cover objects. A preset's colour comes from the library, never from the client.
  */
 export const setPlanCoverAction = withActionContext(

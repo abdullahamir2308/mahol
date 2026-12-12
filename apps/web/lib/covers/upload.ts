@@ -1,12 +1,13 @@
-import { COVER_BUCKET, coverBasePath, coverObjectName, newCoverKey } from "@mahol/core";
-import { supabasePublicEnv } from "@/lib/supabase/env";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import type {
+  CoverUploadTarget,
+  CreateCoverUploadResult,
+} from "@/app/(shell)/create/cover-actions";
 import type { EncodedCover } from "./process";
 
 /**
- * Uploads both cover variants to `plan-covers/<planId>/<key>-{800,1600}.webp` with the signed-in
- * host's own session (storage RLS decides; never the service role). Uses XHR for real upload
- * progress, which supabase-js doesn't expose.
+ * Uploads both cover variants to `plan-covers/<planId>/<key>-{800,1600}.webp` through signed
+ * upload URLs the server creates with the host's own session (storage RLS decides; never the
+ * service role). XHR for real upload progress; no Supabase client in the browser bundle.
  */
 export type UploadProgress = (percent: number) => void;
 
@@ -17,18 +18,17 @@ export class CoverUploadError extends Error {
   }
 }
 
-function put(
-  url: string,
-  blob: Blob,
-  headers: Record<string, string>,
-  onProgress: (loaded: number) => void,
-): Promise<void> {
+/** PUT to a Supabase signed upload URL (the same multipart body supabase-js sends). */
+function put(url: string, blob: Blob, onProgress: (loaded: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
+    const body = new FormData();
+    body.append("cacheControl", "31536000");
+    body.append("", blob);
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("x-upsert", "false");
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded);
+      if (e.lengthComputable) onProgress(Math.min(e.loaded, blob.size));
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -37,50 +37,35 @@ function put(
       } else reject(new CoverUploadError(xhr.status));
     };
     xhr.onerror = () => reject(new CoverUploadError(0));
-    xhr.send(blob);
+    xhr.send(body);
   });
 }
 
-function randomKey(): string {
-  return newCoverKey((bytes) => crypto.getRandomValues(bytes));
-}
-
-/** Returns the random key of the new upload (the server action stores `<planId>/<key>`). */
+/**
+ * Returns the random key of the new upload (the server action stores `<planId>/<key>`).
+ * `createUpload` is the server action (passed in so this module stays testable).
+ */
 export async function uploadCover(
   planId: string,
   encoded: EncodedCover,
   onProgress: UploadProgress,
+  createUpload: (input: { planId: string }) => Promise<CreateCoverUploadResult>,
 ): Promise<string> {
-  const client = createSupabaseBrowserClient();
-  const { data } = await client.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new CoverUploadError(401);
-  const { url, key: apiKey } = supabasePublicEnv();
-  const key = randomKey();
-  const base = coverBasePath(planId, key);
+  const result = await createUpload({ planId });
+  if (result.status !== "ok") {
+    throw new CoverUploadError(result.code === "not_authenticated" ? 401 : 403);
+  }
   const total = encoded[800].size + encoded[1600].size;
   let done = 0;
-  for (const width of [800, 1600] as const) {
-    const blob = encoded[width];
-    const name = coverObjectName(base, width)
-      .split("/")
-      .map((s) => encodeURIComponent(s))
-      .join("/");
+  const ordered: CoverUploadTarget[] = [...result.targets].sort((a, b) => a.width - b.width);
+  for (const target of ordered) {
+    const blob = encoded[target.width];
     const start = done;
-    await put(
-      `${url.replace(/\/+$/, "")}/storage/v1/object/${COVER_BUCKET}/${name}`,
-      blob,
-      {
-        authorization: `Bearer ${token}`,
-        apikey: apiKey,
-        "content-type": "image/webp",
-        "cache-control": "max-age=31536000",
-        "x-upsert": "false",
-      },
-      (loaded) => onProgress(Math.min(99, Math.round(((start + loaded) / total) * 100))),
+    await put(target.url, blob, (loaded) =>
+      onProgress(Math.min(99, Math.round(((start + loaded) / total) * 100))),
     );
     done += blob.size;
   }
   onProgress(100);
-  return key;
+  return result.key;
 }

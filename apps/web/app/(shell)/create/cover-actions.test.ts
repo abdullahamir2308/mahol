@@ -24,7 +24,7 @@ vi.mock("@/lib/covers/storage", () => ({
   removeStaleCovers: mocks.remove,
 }));
 
-const { setPlanCoverAction } = await import("./cover-actions");
+const { createCoverUploadAction, setPlanCoverAction } = await import("./cover-actions");
 
 function host(plan: Record<string, unknown> | null = { id: PLAN, host_id: HOST, status: "draft" }) {
   const db = fakeSupabase((call: RecordedCall): FakeResult | undefined => {
@@ -148,5 +148,72 @@ describe("setPlanCoverAction", () => {
       status: "ok",
     });
     expect(mocks.warn).toHaveBeenCalledWith("plan cover cleanup failed", { error: "storage down" });
+  });
+});
+
+describe("createCoverUploadAction", () => {
+  function withStorage(db: ReturnType<typeof host>, fail = false) {
+    const sign = vi.fn(async (path: string) =>
+      fail
+        ? { data: null, error: { message: "new row violates row-level security policy" } }
+        : {
+            data: {
+              signedUrl: `https://x.supabase.co/storage/v1/object/upload/sign/plan-covers/${path}?token=t`,
+              path,
+              token: "t",
+            },
+            error: null,
+          },
+    );
+    const from = vi.fn(() => ({ createSignedUploadUrl: sign }));
+    (db.client as unknown as { storage: unknown }).storage = { from };
+    return { sign, from };
+  }
+
+  it("signs both variants in the plan's folder with the host's own client, under a fresh random key", async () => {
+    const db = host();
+    const { sign, from } = withStorage(db);
+    const result = await createCoverUploadAction({ planId: PLAN });
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.key).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(from).toHaveBeenCalledWith("plan-covers");
+    expect(sign.mock.calls.map(([path]) => path)).toEqual([
+      `${PLAN}/${result.key}-800.webp`,
+      `${PLAN}/${result.key}-1600.webp`,
+    ]);
+    expect(result.targets.map((t) => t.width)).toEqual([800, 1600]);
+    const again = await createCoverUploadAction({ planId: PLAN });
+    expect(again.status === "ok" && again.key).not.toBe(result.key);
+  });
+
+  it("refuses bad input, signed-out users, other people's plans and finished plans", async () => {
+    expect(await createCoverUploadAction({ planId: "nope" })).toEqual({
+      status: "error",
+      code: "invalid_input",
+    });
+    expect(await createCoverUploadAction({ planId: PLAN })).toEqual({
+      status: "error",
+      code: "not_authenticated",
+    });
+    withStorage(host({ id: PLAN, host_id: "someone-else", status: "published" }));
+    expect(await createCoverUploadAction({ planId: PLAN })).toEqual({
+      status: "error",
+      code: "plan_not_found",
+    });
+    withStorage(host({ id: PLAN, host_id: HOST, status: "completed" }));
+    expect(await createCoverUploadAction({ planId: PLAN })).toEqual({
+      status: "error",
+      code: "not_allowed",
+    });
+  });
+
+  it("reports a storage refusal (RLS) as failed", async () => {
+    withStorage(host(), true);
+    expect(await createCoverUploadAction({ planId: PLAN })).toEqual({
+      status: "error",
+      code: "failed",
+    });
+    expect(mocks.warn).toHaveBeenCalled();
   });
 });

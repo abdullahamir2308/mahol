@@ -19,7 +19,7 @@ import type {
   CoverUploadStatus,
 } from "@mahol/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { setPlanCoverAction } from "../cover-actions";
+import { createCoverUploadAction, setPlanCoverAction } from "../cover-actions";
 
 /** What the plan has stored, for edit mode. */
 export interface StoredCover {
@@ -172,7 +172,7 @@ export function useCover({
           setStatus("uploading");
           setProgress(0);
           const encoded = await encodeCover(decoded, value.focus);
-          const key = await uploadCover(savedPlanId, encoded, setProgress);
+          const key = await uploadCover(savedPlanId, encoded, setProgress, createCoverUploadAction);
           choice = { kind: "upload", key, color: decoded.color };
         } else {
           choice = value.kind === "preset" ? { kind: "preset", id: value.id } : { kind: "auto" };
