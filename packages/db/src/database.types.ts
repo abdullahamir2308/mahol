@@ -301,7 +301,9 @@ export type Database = {
                     "city_id": string;
                     "cost_note": string | null;
                     "cost_per_person_pkr": number;
+                    "cover_color": string | null;
                     "cover_path": string | null;
+                    "cover_preset": string | null;
                     "created_at": string;
                     "crew_id": string | null;
                     "description": string | null;
@@ -328,7 +330,9 @@ export type Database = {
                     "city_id": string;
                     "cost_note"?: string | null;
                     "cost_per_person_pkr"?: number;
+                    "cover_color"?: string | null;
                     "cover_path"?: string | null;
+                    "cover_preset"?: string | null;
                     "created_at"?: string;
                     "crew_id"?: string | null;
                     "description"?: string | null;
@@ -354,7 +358,9 @@ export type Database = {
                     "city_id"?: string;
                     "cost_note"?: string | null;
                     "cost_per_person_pkr"?: number;
+                    "cover_color"?: string | null;
                     "cover_path"?: string | null;
+                    "cover_preset"?: string | null;
                     "created_at"?: string;
                     "crew_id"?: string | null;
                     "description"?: string | null;
@@ -713,6 +719,9 @@ export type Database = {
                     "city_name_ur": string;
                     "city_slug": string;
                     "cost_per_person_pkr": number;
+                    "cover_color": string;
+                    "cover_path": string;
+                    "cover_preset": string;
                     "ends_at": string;
                     "host_first_name": string;
                     "host_last_initial": string;
@@ -766,6 +775,9 @@ export type Database = {
                     "city_name_ur": string;
                     "city_slug": string;
                     "cost_per_person_pkr": number;
+                    "cover_color": string;
+                    "cover_path": string;
+                    "cover_preset": string;
                     "ends_at": string;
                     "host_first_name": string;
                     "host_last_initial": string;

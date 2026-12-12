@@ -40,7 +40,7 @@ export interface PlanAnswers {
 }
 
 export const STEP_HEADINGS = {
-  what: "What",
+  what: "Cover and title",
   when: "When and where",
   spots: "Spots and cost",
   audience: "Who can join",

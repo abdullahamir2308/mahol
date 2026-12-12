@@ -1,4 +1,5 @@
 import type { Story } from "@ladle/react";
+import { DotMotif } from "../brand/dot-motif";
 import { Mark } from "../brand/mark";
 import { LoadingDots } from "../components/loading-dots";
 import { Frame, Group } from "./frames";
@@ -42,5 +43,17 @@ export const Rtl: Story = () => (
       <span className="text-xl font-bold">ماحول</span>
     </div>
     <LoadingDots size={40} />
+  </Frame>
+);
+
+export const HowItWorks: Story = () => (
+  <Frame>
+    <Group title="Dot motifs for How it works: find a plan, request a spot, show up">
+      <div className="flex items-end gap-6">
+        <DotMotif step="find" />
+        <DotMotif step="request" />
+        <DotMotif step="show" />
+      </div>
+    </Group>
   </Frame>
 );

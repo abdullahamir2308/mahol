@@ -5,11 +5,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LanguageSwitcher } from "./_components/language-switcher";
 import { ShellNav, type ShellNavItem } from "./_components/shell-nav";
+import { DesktopTopBar } from "./_components/desktop-top-bar";
 
 /**
- * App shell: mobile-first column with a top bar (mark + language), the page, and the bottom nav
- * (Discover, My plans, +, Notifications, Profile). Wave 2 pages go in this route group (app/(shell)/<route>)
- * and replace the placeholder page.tsx files; the shell itself ships almost no client JavaScript.
+ * App shell (docs/design.md §2.7.2). Mobile: a 560px column with a slim header (mark + language),
+ * the page, and the bottom nav (Discover, My plans, +, Notifications, Profile). Desktop (≥1024px):
+ * a top bar (mark + wordmark at the start; Discover, My plans, "Host a plan", Notifications,
+ * Profile and language at the end), no bottom nav, and content up to 1200px with 32px gutters.
+ * The shell ships almost no client JavaScript: only the two route-aware nav lists.
  */
 export default async function ShellLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations("shell");
@@ -46,14 +49,14 @@ export default async function ShellLayout({ children }: { children: ReactNode })
 
   return (
     // 4rem = BOTTOM_NAV_HEIGHT. Toasts sit just above the nav (see --mahol-toast-offset in @mahol/ui).
-    <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col [--mahol-toast-offset:calc(4rem+env(safe-area-inset-bottom)+0.75rem)]">
+    <div className="flex min-h-dvh w-full flex-col [--mahol-toast-offset:calc(4rem+env(safe-area-inset-bottom)+0.75rem)] lg:[--mahol-toast-offset:1.5rem]">
       <a
         href="#main"
         className="sr-only z-50 rounded-pill bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:absolute focus:start-4 focus:top-2"
       >
         {t("skipToContent")}
       </a>
-      <header className="flex items-center justify-between px-4 py-2">
+      <header className="mx-auto flex w-full max-w-[35rem] items-center justify-between px-4 py-2 lg:hidden">
         <Link
           href="/discover"
           aria-label={t("homeLabel", { brand })}
@@ -63,14 +66,15 @@ export default async function ShellLayout({ children }: { children: ReactNode })
         </Link>
         <LanguageSwitcher />
       </header>
+      <DesktopTopBar />
       <main
         id="main"
         tabIndex={-1}
-        className="flex-1 px-4 pb-[calc(4rem+env(safe-area-inset-bottom)+1rem)] outline-none"
+        className="mx-auto w-full max-w-[35rem] flex-1 px-4 pb-[calc(4rem+env(safe-area-inset-bottom)+1rem)] outline-none lg:max-w-[75rem] lg:px-8 lg:pt-8 lg:pb-16"
       >
         {children}
       </main>
-      <ShellNav label={t("nav.label")} items={items} />
+      <ShellNav label={t("nav.label")} items={items} className="lg:hidden" />
     </div>
   );
 }

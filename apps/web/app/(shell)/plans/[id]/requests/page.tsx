@@ -15,7 +15,8 @@ import {
 } from "@mahol/core";
 import { getPlanDetail } from "@mahol/db";
 import { pickMessages } from "@mahol/i18n";
-import { Avatar, buttonClassName, SpotsMeter, ToastProvider } from "@mahol/ui";
+import { COVER_SIZES, planCover } from "@/lib/covers/image";
+import { Avatar, buttonClassName, CoverImage, SpotsMeter, ToastProvider } from "@mahol/ui";
 import { Info } from "lucide-react";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
@@ -32,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function Notice({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 rounded-card bg-sand p-4 text-base text-ink">
+    <p className="flex items-start gap-2 rounded-tile bg-sand p-4 text-body text-ink">
       <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
       <span>{children}</span>
     </p>
@@ -57,6 +58,21 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
 
   const { plan } = detail;
   const now = new Date();
+  const { data: category } = await supabase
+    .from("categories")
+    .select("slug")
+    .eq("id", plan.category_id)
+    .maybeSingle();
+  const { cover, color } = planCover(
+    {
+      id: plan.id,
+      categorySlug: category?.slug,
+      coverPath: plan.cover_path,
+      coverPreset: plan.cover_preset,
+      coverColor: plan.cover_color,
+    },
+    COVER_SIZES.thumb,
+  );
   const joiners = detail.members.filter((m) => m.role === "member");
   const pending = sortByRequestedAt(
     joiners
@@ -86,17 +102,29 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
     displayName(profile) ?? t("private");
 
   return (
-    <div className="flex flex-col gap-6 py-2">
-      <header className="flex flex-col gap-2">
-        <Link href="/plans" className="self-start text-base font-medium text-ink underline">
+    <div className="flex flex-col gap-8 py-2 lg:grid lg:grid-cols-12 lg:gap-12 lg:py-0">
+      <header className="flex flex-col gap-4 lg:sticky lg:top-24 lg:col-span-5 lg:self-start lg:rounded-card lg:border lg:border-line lg:bg-surface lg:p-6">
+        <Link href="/plans" className="self-start text-meta font-medium text-ink underline">
           {t("backToPlans")}
         </Link>
-        <h1 className="text-2xl font-bold break-words">{plan.title}</h1>
-        <p className="text-base text-muted">
-          <time dateTime={plan.starts_at}>{when.when(new Date(plan.starts_at), "long")}</time>
-        </p>
-        <SpotsMeter filled={spotsHeld(counts)} total={plan.capacity} />
-        <p className="text-base text-ink" data-testid="roster-summary">
+        <div className="flex items-center gap-4">
+          <CoverImage
+            image={cover}
+            color={color}
+            categorySlug={category?.slug}
+            sizes={COVER_SIZES.thumb}
+            fallbackSize="sm"
+            className="size-16 shrink-0 rounded-thumb"
+          />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h1 className="text-heading break-words">{plan.title}</h1>
+            <p className="text-meta text-muted">
+              <time dateTime={plan.starts_at}>{when.when(new Date(plan.starts_at), "short")}</time>
+            </p>
+          </div>
+        </div>
+        <SpotsMeter filled={spotsHeld(counts)} total={plan.capacity} size="lg" />
+        <p className="text-body text-ink" data-testid="roster-summary">
           {t("summary", {
             approved: counts.approved,
             requested: counts.requested,
@@ -116,125 +144,119 @@ export default async function RequestsPage({ params }: { params: Promise<{ id: s
         </div>
       </header>
 
-      <NextIntlClientProvider messages={pickMessages(messages, ["ui", "requests"])}>
-        <ToastProvider>
-          <div className="flex flex-col gap-3">
-            {plan.status === "draft" ? <Notice>{t("warnings.draft")}</Notice> : null}
-            {plan.status === "cancelled" || plan.status === "completed" ? (
-              <Notice>{t("warnings.notLive")}</Notice>
-            ) : null}
-            {live && !canApprove ? <Notice>{t("warnings.started")}</Notice> : null}
-            {live && canApprove && isPlanFull(counts) ? (
-              <Notice>{t("warnings.full")}</Notice>
-            ) : null}
-          </div>
+      <div className="flex min-w-0 flex-col gap-8 lg:col-span-7">
+        <NextIntlClientProvider messages={pickMessages(messages, ["ui", "requests"])}>
+          <ToastProvider>
+            <div className="flex flex-col gap-3">
+              {plan.status === "draft" ? <Notice>{t("warnings.draft")}</Notice> : null}
+              {plan.status === "cancelled" || plan.status === "completed" ? (
+                <Notice>{t("warnings.notLive")}</Notice>
+              ) : null}
+              {live && !canApprove ? <Notice>{t("warnings.started")}</Notice> : null}
+              {live && canApprove && isPlanFull(counts) ? (
+                <Notice>{t("warnings.full")}</Notice>
+              ) : null}
+            </div>
 
-          <section aria-labelledby="pending-heading" className="flex flex-col gap-3">
-            <h2 id="pending-heading" className="text-xl font-bold">
-              {t("pending.title")}
-            </h2>
-            {pending.length === 0 ? (
-              <p className="text-base text-muted">{t("pending.empty")}</p>
-            ) : (
-              <>
-                {declineEffect(counts) ? (
-                  <p className="text-sm text-muted">{t("warnings.declinePromotes")}</p>
-                ) : null}
-                <ul className="flex flex-col gap-3">
-                  {pending.map((member) => {
-                    const name = nameOf(member.profile);
-                    return (
-                      <li
-                        key={member.id}
-                        data-testid="pending-request"
-                        className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4"
-                      >
+            <section aria-labelledby="pending-heading" className="flex flex-col gap-3">
+              <h2 id="pending-heading" className="text-heading">
+                {t("pending.title")}
+              </h2>
+              {pending.length === 0 ? (
+                <p className="text-body text-muted">{t("pending.empty")}</p>
+              ) : (
+                <>
+                  {declineEffect(counts) ? (
+                    <p className="text-meta text-muted">{t("warnings.declinePromotes")}</p>
+                  ) : null}
+                  <ul className="flex flex-col gap-3">
+                    {pending.map((member) => {
+                      const name = nameOf(member.profile);
+                      return (
+                        <li
+                          key={member.id}
+                          data-testid="pending-request"
+                          className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <PersonLine
+                            userId={member.user_id}
+                            name={name}
+                            visible={Boolean(member.profile)}
+                            detail={t("asked", {
+                              when: when.when(new Date(member.requested_at), "short"),
+                            })}
+                          />
+                          <RequestActions
+                            memberId={member.id}
+                            name={name}
+                            canApprove={canApprove}
+                            canDecline={canDecline}
+                            lastSpot={lastSpot}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </section>
+
+            <section aria-labelledby="going-heading" className="flex flex-col gap-3">
+              <h2 id="going-heading" className="text-heading">
+                {t("going.title")}
+              </h2>
+              {going.length === 0 ? (
+                <p className="text-body text-muted">{t("going.empty")}</p>
+              ) : (
+                <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+                  {going.map((member) => (
+                    <li key={member.id} data-testid="going-member" className="p-4">
+                      <PersonLine
+                        userId={member.user_id}
+                        name={nameOf(member.profile)}
+                        visible={Boolean(member.profile)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section aria-labelledby="waitlist-heading" className="flex flex-col gap-3">
+              <h2 id="waitlist-heading" className="text-heading">
+                {t("waitlist.title")}
+              </h2>
+              {waitlisted.length === 0 ? (
+                <p className="text-body text-muted">{t("waitlist.empty")}</p>
+              ) : (
+                <>
+                  <p className="text-meta text-muted">{t("waitlist.hint")}</p>
+                  {promotable > 0 && canApprove ? (
+                    <div className="flex flex-col gap-2">
+                      <p className="text-body text-ink">{t("waitlist.promoteHint")}</p>
+                      <PromoteButton planId={plan.id} count={promotable} />
+                    </div>
+                  ) : null}
+                  <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+                    {waitlisted.map((member) => (
+                      <li key={member.id} data-testid="waitlisted-member" className="p-4">
                         <PersonLine
                           userId={member.user_id}
-                          name={name}
+                          name={nameOf(member.profile)}
                           visible={Boolean(member.profile)}
                           detail={t("asked", {
                             when: when.when(new Date(member.requested_at), "short"),
                           })}
                         />
-                        <RequestActions
-                          memberId={member.id}
-                          name={name}
-                          canApprove={canApprove}
-                          canDecline={canDecline}
-                          lastSpot={lastSpot}
-                        />
                       </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
-          </section>
-
-          <section aria-labelledby="going-heading" className="flex flex-col gap-3">
-            <h2 id="going-heading" className="text-xl font-bold">
-              {t("going.title")}
-            </h2>
-            {going.length === 0 ? (
-              <p className="text-base text-muted">{t("going.empty")}</p>
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {going.map((member) => (
-                  <li
-                    key={member.id}
-                    data-testid="going-member"
-                    className="rounded-card border border-line bg-surface p-4"
-                  >
-                    <PersonLine
-                      userId={member.user_id}
-                      name={nameOf(member.profile)}
-                      visible={Boolean(member.profile)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="waitlist-heading" className="flex flex-col gap-3">
-            <h2 id="waitlist-heading" className="text-xl font-bold">
-              {t("waitlist.title")}
-            </h2>
-            {waitlisted.length === 0 ? (
-              <p className="text-base text-muted">{t("waitlist.empty")}</p>
-            ) : (
-              <>
-                <p className="text-sm text-muted">{t("waitlist.hint")}</p>
-                {promotable > 0 && canApprove ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="text-base text-ink">{t("waitlist.promoteHint")}</p>
-                    <PromoteButton planId={plan.id} count={promotable} />
-                  </div>
-                ) : null}
-                <ul className="flex flex-col gap-3">
-                  {waitlisted.map((member) => (
-                    <li
-                      key={member.id}
-                      data-testid="waitlisted-member"
-                      className="rounded-card border border-line bg-surface p-4"
-                    >
-                      <PersonLine
-                        userId={member.user_id}
-                        name={nameOf(member.profile)}
-                        visible={Boolean(member.profile)}
-                        detail={t("asked", {
-                          when: when.when(new Date(member.requested_at), "short"),
-                        })}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        </ToastProvider>
-      </NextIntlClientProvider>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          </ToastProvider>
+        </NextIntlClientProvider>
+      </div>
     </div>
   );
 }
@@ -256,13 +278,16 @@ function PersonLine({
       <Avatar person={{ name }} />
       <div className="flex min-w-0 flex-col">
         {visible ? (
-          <Link href={`/u/${userId}`} className="truncate text-base font-bold text-ink underline">
+          <Link
+            href={`/u/${userId}`}
+            className="truncate text-body font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+          >
             {name}
           </Link>
         ) : (
-          <span className="truncate text-base font-bold text-ink">{name}</span>
+          <span className="truncate text-body font-semibold text-ink">{name}</span>
         )}
-        {detail ? <span className="text-sm text-muted">{detail}</span> : null}
+        {detail ? <span className="text-meta text-muted">{detail}</span> : null}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { buttonClassName, EmptyState } from "@mahol/ui";
+import { buttonClassName, LockedCard } from "@mahol/ui";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 
@@ -6,7 +6,8 @@ import Link from "next/link";
 export default async function ManagePlanNotFound() {
   const t = await getTranslations("plan.unavailable");
   return (
-    <EmptyState
+    <LockedCard
+      variant="page"
       headingLevel={1}
       title={t("title")}
       description={t("description")}

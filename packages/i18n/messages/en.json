@@ -43,7 +43,7 @@
       "next": "Next"
     },
     "steps": {
-      "what": "What",
+      "what": "Cover and title",
       "when": "When and where",
       "spots": "Spots and cost",
       "audience": "Who can join",
@@ -55,7 +55,8 @@
       "titleHint": "A short name people will recognise, like Sunday cricket in F-9.",
       "description": "Details",
       "descriptionHint": "What will you do, and what should people bring? Only people who sign in can read this.",
-      "skill": "Skill level"
+      "skill": "Skill level",
+      "cover": "Cover photo"
     },
     "when": {
       "city": "City",
@@ -172,11 +173,21 @@
       "save_failed": "We couldn't save your plan. Please try again.",
       "network": "No connection. Check your internet and try again.",
       "not_authenticated": "Please sign in again to continue."
+    },
+    "cover": {
+      "failedSaved": "Your plan is saved, but the photo didn't upload.",
+      "retry": "Try the photo again",
+      "skip": "Continue without it"
+    },
+    "preview": {
+      "label": "Live preview",
+      "og": "How the link looks on WhatsApp",
+      "untitled": "Your plan title"
     }
   },
   "discover": {
     "title": "Discover",
-    "heading": "Plans in {city}",
+    "heading": "Plans in <picker>{city}</picker>",
     "filters": {
       "label": "Filter plans",
       "city": "City",
@@ -187,7 +198,12 @@
       "date": "Or pick a day",
       "dateHint": "Plans starting on this day",
       "clear": "Clear filters",
-      "updating": "Updating plans"
+      "updating": "Updating plans",
+      "anyTime": "Any time",
+      "pickDay": "Pick a day",
+      "daySheet": "Plans on a day",
+      "anyDay": "Any day",
+      "showDay": "Show plans"
     },
     "list": {
       "label": "Plans",
@@ -203,6 +219,21 @@
       "filteredDescription": "Try another day or category, or host a plan yourself.",
       "host": "Host a plan",
       "clear": "Clear filters"
+    },
+    "headingWeekend": "This weekend in <picker>{city}</picker>",
+    "headingNextWeek": "Next week in <picker>{city}</picker>",
+    "headingDate": "{date} in <picker>{city}</picker>",
+    "cityPicker": {
+      "title": "Choose a city",
+      "hint": "Change city"
+    },
+    "fillingFast": {
+      "title": "Filling fast",
+      "description": "One or two spots left"
+    },
+    "day": {
+      "today": "Today · {weekday}",
+      "tomorrow": "Tomorrow · {weekday}"
     }
   },
   "landing": {
@@ -212,7 +243,25 @@
     "ctaHint": "Already have an account? The same button signs you in.",
     "previewsTitle": "Happening soon",
     "previewsEmpty": "New plans are added every week. Join to see them first.",
-    "safety": "Every plan is women-only, men-only or family. Only first names and initials are shown."
+    "safety": "Every plan is women-only, men-only or family. Only first names and initials are shown.",
+    "how": {
+      "title": "How it works",
+      "stepNumber": "Step {number}",
+      "find": {
+        "title": "Find a plan",
+        "body": "Browse small plans near you: a game, a trip, a meetup. Each one shows its open spots."
+      },
+      "request": {
+        "title": "Request a spot",
+        "body": "Ask to join with one tap. Some plans let you in straight away; others the host approves."
+      },
+      "show": {
+        "title": "Show up",
+        "body": "Get the meeting point once you're in, then meet people who like the same things."
+      }
+    },
+    "safetyTitle": "Women-only, men-only or family. First names only.",
+    "finalTitle": "There's a spot for you"
   },
   "locale": {
     "en": "English",
@@ -252,7 +301,8 @@
       "status": {
         "requested": "Request sent",
         "approved": "You're going",
-        "waitlisted": "On the waitlist"
+        "waitlisted": "On the waitlist",
+        "hosting": "Hosting"
       }
     },
     "leave": {
@@ -356,7 +406,8 @@
       "plans": "My plans",
       "create": "Host a plan",
       "notifications": "Notifications",
-      "profile": "Profile"
+      "profile": "Profile",
+      "account": "Account"
     }
   },
   "pages": {
@@ -385,7 +436,8 @@
     "notifications": {
       "title": "Notifications",
       "emptyTitle": "Nothing new",
-      "emptyDescription": "Requests, approvals and reminders will show up here."
+      "emptyDescription": "Requests, approvals and reminders will show up here.",
+      "emptyAction": "Find a plan"
     },
     "profile": {
       "title": "Profile",
@@ -483,6 +535,33 @@
         "plan_started": "This plan has already started.",
         "join_not_allowed": "You can't join this plan.",
         "generic": "Something went wrong. Please try again."
+      }
+    },
+    "back": "Back",
+    "hostRole": "Host",
+    "facts": {
+      "exactLater": "Exact spot shared once you're in"
+    },
+    "stats": {
+      "spotsLeft": "Spots left",
+      "perPerson": "Per person",
+      "level": "Level"
+    },
+    "know": {
+      "title": "Things to know",
+      "who": "Who can join",
+      "cost": "Cost",
+      "joining": "Joining",
+      "costFree": "Free to join.",
+      "costSplit": "{amount} each, paid in person. The app takes no payments.",
+      "audience": {
+        "women_only": "Women only. Men can't see or join this plan.",
+        "men_only": "Men only. Women can't see or join this plan.",
+        "family": "Everyone is welcome, including families."
+      },
+      "joinMode": {
+        "open": "Join straight away while spots last.",
+        "approval": "The host looks at each request before you're in."
       }
     }
   },
@@ -626,7 +705,8 @@
         "full": "Full",
         "cancelled": "Cancelled",
         "past": "Finished"
-      }
+      },
+      "going": "{count, plural, =0 {Be the first to join} other {# going}}"
     },
     "costSplit": {
       "title": "Cost per person",
@@ -650,6 +730,50 @@
       "errorTitle": "Something went wrong",
       "errorDescription": "We could not load this. Check your connection and try again.",
       "retry": "Try again"
+    },
+    "share": "Share",
+    "back": "Back",
+    "facepile": {
+      "two": "{a} and {b}",
+      "many": "{a}, {b} and {count, plural, one {# other} other {# others}}",
+      "anonymous": "{count, plural, one {# person} other {# people}}",
+      "oneAndOthers": "{a} and {count, plural, one {# other} other {# others}}"
+    },
+    "cover": {
+      "fallback": "{category} plan"
+    },
+    "categoryRail": {
+      "all": "All"
+    },
+    "progressDots": {
+      "step": "Step {current} of {total}: {name}",
+      "done": "done",
+      "current": "current"
+    },
+    "coverPicker": {
+      "label": "Cover photo",
+      "library": "Photos",
+      "upload": "Upload",
+      "libraryHint": "Pick a photo of the activity. No photo? We choose one for you.",
+      "auto": "Choose for me",
+      "autoHint": "We pick a photo for the category",
+      "photo": "Photo {n}",
+      "libraryEmpty": "Pick a category first to see photos.",
+      "choose": "Choose a photo",
+      "chooseHint": "JPEG, PNG, WebP or HEIC. We resize it and remove location data.",
+      "replace": "Replace photo",
+      "remove": "Remove photo",
+      "dragHint": "Drag the photo to choose what shows in the 4:3 frame.",
+      "processing": "Preparing your photo",
+      "uploading": "Uploading {progress}%",
+      "uploaded": "Photo ready",
+      "retry": "Try again",
+      "errors": {
+        "unsupported": "This file isn't a photo we can open. Try a JPEG or PNG.",
+        "tooLarge": "This photo is too large even after resizing. Try another one.",
+        "failed": "The upload didn't finish. Check your connection and try again."
+      },
+      "preview": "Cover preview"
     }
   }
 }

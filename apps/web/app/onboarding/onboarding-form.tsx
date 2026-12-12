@@ -7,7 +7,15 @@ import {
   type OnboardingField,
   type ProfileLocale,
 } from "@mahol/core";
-import { Button, ChipGroup, Input, Select, type ChipOption, type SelectOption } from "@mahol/ui";
+import {
+  Button,
+  CategoryIconCircle,
+  ChipGroup,
+  Input,
+  Select,
+  type ChipOption,
+  type SelectOption,
+} from "@mahol/ui";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
@@ -16,6 +24,8 @@ import { toOnboardingErrors, type OnboardingErrorCode, type OnboardingErrors } f
 
 export interface InterestGroup {
   id: string;
+  /** Category slug: picks the group's tint and icon. */
+  slug?: string;
   label: string;
   options: ChipOption[];
 }
@@ -137,8 +147,8 @@ export function OnboardingForm({
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="text-base text-muted">{t("intro")}</p>
+        <h1 className="text-title">{t("title")}</h1>
+        <p className="text-body text-muted">{t("intro")}</p>
       </div>
 
       <ChoiceField legend={t("age")} error={under18 ? undefined : message(errors.isAdult)}>
@@ -159,8 +169,8 @@ export function OnboardingForm({
           role="alert"
           className="flex flex-col gap-2 rounded-card border border-line bg-sand p-4"
         >
-          <h2 className="text-lg font-bold">{t("under18Title", { brand })}</h2>
-          <p className="text-base">{t("under18Body")}</p>
+          <h2 className="text-heading">{t("under18Title", { brand })}</h2>
+          <p className="text-body">{t("under18Body")}</p>
         </div>
       ) : (
         <>
@@ -229,7 +239,10 @@ export function OnboardingForm({
             <div id="onb-interestIds" tabIndex={-1} className="flex flex-col gap-4">
               {interestGroups.map((group) => (
                 <div key={group.id} className="flex flex-col gap-2">
-                  <p className="text-sm font-medium text-muted">{group.label}</p>
+                  <p className="flex items-center gap-2 text-meta font-medium text-ink">
+                    <CategoryIconCircle slug={group.slug} size="sm" />
+                    {group.label}
+                  </p>
                   <ChipGroup
                     label={group.label}
                     options={group.options}
@@ -253,7 +266,7 @@ export function OnboardingForm({
             </div>
           </ChoiceField>
           {errors.form ? (
-            <p role="alert" className="text-sm font-medium text-accent-text">
+            <p role="alert" className="text-meta font-medium text-accent-text">
               {message(errors.form)}
             </p>
           ) : null}

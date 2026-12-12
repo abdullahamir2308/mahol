@@ -10,7 +10,12 @@ export interface AvatarPerson {
   photoUrl?: string | null;
 }
 
-const sizes = { sm: "size-7 text-xs", md: "size-9 text-sm" } as const;
+const sizes = {
+  sm: "size-7 text-xs",
+  md: "size-9 text-sm",
+  lg: "size-16 text-2xl",
+  xl: "size-24 text-display",
+} as const;
 
 export interface AvatarProps {
   person: Pick<AvatarPerson, "name" | "photoUrl">;

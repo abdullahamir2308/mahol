@@ -30,6 +30,8 @@ export interface PlanView {
   /** Never part of the public read; only signed-in viewers get it. */
   description: string | null;
   host: { name: string | null; verified: boolean };
+  /** Cover fields as stored (resolved to a picture by lib/covers). */
+  cover: { path: string | null; preset: string | null; color: string | null };
 }
 
 const pick = (row: { en: string; ur: string }, locale: Locale) =>
@@ -61,6 +63,7 @@ export function fromPublicPlan(plan: PublicPlanFull, locale: Locale): PlanView {
       }),
       verified: false,
     },
+    cover: { path: plan.cover_path, preset: plan.cover_preset, color: plan.cover_color },
   };
 }
 
@@ -88,6 +91,7 @@ export function fromPlanDetail(
     skillLevel: plan.skill_level,
     description: plan.description?.trim() ? plan.description : null,
     host: { name: displayName(detail.host), verified: detail.host?.is_verified_host ?? false },
+    cover: { path: plan.cover_path, preset: plan.cover_preset, color: plan.cover_color },
   };
 }
 

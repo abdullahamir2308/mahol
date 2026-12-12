@@ -1,7 +1,8 @@
 "use server";
 
 import { trackServer } from "@/lib/analytics/server";
-import { withActionContext } from "@/lib/log";
+import { removeStaleCovers } from "@/lib/covers/storage";
+import { logger, withActionContext } from "@/lib/log";
 import { isLateCancellation, uuidSchema } from "@mahol/core";
 import { cancelMembership, toMaholDbError } from "@mahol/db";
 import { revalidatePath } from "next/cache";
@@ -75,6 +76,16 @@ export const deleteDraftAction = withActionContext(
     if (!parsed.success) return deleteFailure("invalid_input");
     const actor = await getActor();
     if (!actor.ok) return deleteFailure("not_authenticated");
+
+    // Cover objects first: storage RLS only lets the host remove them while the plan exists.
+    // RLS also makes this a no-op for anyone else's plan.
+    try {
+      await removeStaleCovers(actor.client, parsed.data.planId, null);
+    } catch (cleanupError) {
+      logger.warn("draft cover cleanup failed", {
+        error: cleanupError instanceof Error ? cleanupError.message : "unknown",
+      });
+    }
 
     const { data, error } = await actor.client
       .from("plans")

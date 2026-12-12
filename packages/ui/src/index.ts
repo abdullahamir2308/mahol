@@ -3,6 +3,7 @@ export * from "../tokens";
 
 // Brand
 export { Mark, type MarkProps } from "./brand/mark";
+export { DotMotif, type DotMotifProps, type DotMotifStep } from "./brand/dot-motif";
 export { MARK, MARK_POSITIONS } from "./brand/geometry";
 
 // Components (P1, design.md 2.3)
@@ -41,9 +42,57 @@ export {
   PlanCard,
   PlanCardSkeleton,
   type PlanCardProps,
+  type PlanCardStatusPill,
   type PlanStatus,
 } from "./components/plan-card";
+
+// Visual direction v2 (design.md 2.7.5)
+export {
+  CategoryIcon,
+  CategoryIconCircle,
+  categoryIcon,
+  categoryTintClass,
+  categoryTintKey,
+} from "./components/category";
+export {
+  CategoryFallbackCover,
+  type CategoryFallbackCoverProps,
+} from "./components/cover-fallback";
+export { CoverImage, type CoverImageProps, type CoverSource } from "./components/cover-image";
+export {
+  DateTile,
+  FactRow,
+  StatTiles,
+  type DateTileProps,
+  type FactRowProps,
+  type StatTile,
+} from "./components/facts";
+export { Facepile, type FacepileProps } from "./components/facepile";
+export {
+  ACTION_BAR_HEIGHT,
+  ActionCard,
+  StickyActionBar,
+  type ActionCardProps,
+  type StickyActionBarProps,
+} from "./components/action-card";
+export { LockedCard, type LockedCardProps } from "./components/locked-card";
+export {
+  CategoryRail,
+  type CategoryRailOption,
+  type CategoryRailProps,
+} from "./components/category-rail";
+export {
+  CoverPicker,
+  type CoverFocus,
+  type CoverLibraryItem,
+  type CoverPickerProps,
+  type CoverPickerValue,
+  type CoverUploadError,
+  type CoverUploadStatus,
+} from "./components/cover-picker";
+export { ProgressDots, type ProgressDotsProps } from "./components/progress-dots";
 export { Sheet, type SheetProps } from "./components/sheet";
+export { LazySheet, type LazySheetProps } from "./components/lazy-sheet";
 export { Dialog, type DialogProps } from "./components/dialog";
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/tabs";
 export {
@@ -72,3 +121,4 @@ export { fromWallTime, isWallDate, KARACHI, toWallTime } from "./lib/datetime";
 export { isValidPkMobile, normalizeNationalNumber, PK_COUNTRY_CODE, toE164 } from "./lib/phone";
 export { parseRupees, splitCost, type CostSplitResult } from "./lib/cost";
 export { initialOf } from "./lib/initials";
+export { isolateLtr } from "./lib/use-when";

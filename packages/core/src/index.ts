@@ -6,3 +6,4 @@ export * from "./schemas";
 export * from "./plans";
 export * from "./plans-membership";
 export * from "./plans-requests";
+export * from "./covers";

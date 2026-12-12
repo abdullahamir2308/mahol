@@ -51,7 +51,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
   return (
     <NextIntlClientProvider messages={pickMessages(messages, ["ui", "create", "plan", "share"])}>
       <ToastProvider>
-        <div className="py-2">
+        <div className="py-2 lg:py-0">
           <PlanForm
             planId={plan.id}
             planStatus={plan.status}
@@ -66,6 +66,11 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
             cities={options.cities}
             categories={options.categories}
             nowIso={new Date().toISOString()}
+            initialCover={{
+              path: plan.cover_path,
+              preset: plan.cover_preset,
+              color: plan.cover_color,
+            }}
           />
         </div>
       </ToastProvider>

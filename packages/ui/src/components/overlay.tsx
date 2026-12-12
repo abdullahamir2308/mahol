@@ -33,9 +33,11 @@ const variants = {
   dialog:
     "fixed inset-0 z-50 m-auto flex h-fit max-h-[85dvh] w-[calc(100%-2rem)] max-w-md flex-col gap-4 overflow-y-auto " +
     "rounded-card border border-line bg-surface p-5 animate-mahol-dialog-in",
+  // Slides up from the bottom on phones; pops over as a centred card from 1024px (design.md 2.7.7).
   sheet:
     "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-xl flex-col gap-4 overflow-y-auto " +
-    "rounded-t-sheet border border-b-0 border-line bg-surface px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-mahol-sheet-in",
+    "rounded-t-sheet border border-b-0 border-line bg-surface px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-float animate-mahol-sheet-in " +
+    "lg:inset-0 lg:m-auto lg:h-fit lg:max-w-md lg:rounded-card lg:border-b lg:p-6 lg:animate-mahol-pop-in",
 } as const;
 
 /** Shared implementation of Dialog (centred) and Sheet (bottom sheet). Radix Dialog gives focus trap, scroll lock, Escape and aria. */
@@ -76,7 +78,10 @@ export function Overlay({
           data-variant={variant}
         >
           {variant === "sheet" ? (
-            <div aria-hidden="true" className="mx-auto h-1 w-10 shrink-0 rounded-pill bg-line" />
+            <div
+              aria-hidden="true"
+              className="mx-auto h-1 w-10 shrink-0 rounded-pill bg-line lg:hidden"
+            />
           ) : null}
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">

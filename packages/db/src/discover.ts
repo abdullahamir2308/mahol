@@ -4,7 +4,7 @@ import { toMaholDbError } from "./errors";
 
 /** Columns a plan card needs. The exact meeting point is never here (it lives in plan_private). */
 export const DISCOVER_COLUMNS =
-  "id, host_id, category_id, city_id, title, starts_at, ends_at, is_multi_day, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr, cost_note, audience, join_mode, skill_level, status, cover_path" as const;
+  "id, host_id, category_id, city_id, title, starts_at, ends_at, is_multi_day, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr, cost_note, audience, join_mode, skill_level, status, cover_path, cover_preset, cover_color" as const;
 
 export const DISCOVER_DEFAULT_LIMIT = 20;
 export const DISCOVER_MAX_LIMIT = 50;

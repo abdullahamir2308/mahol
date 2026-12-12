@@ -138,7 +138,8 @@ describe("proxy", () => {
     const forged = new NextRequest("http://localhost:3000/", {
       headers: { "x-request-id": "bad id level=error" },
     });
-    expect((await proxy(forged)).headers.get("x-request-id")).not.toContain("bad");
+    // A fresh UUID replaces it. (Not `not.toContain("bad")`: a random UUID can contain "bad".)
+    expect((await proxy(forged)).headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("does not lock people out when the profile can't be read", async () => {

@@ -36,6 +36,19 @@ const COVERAGE: Record<string, string> = {
   Toast: "toast",
   DateTimePicker: "date-time-picker",
   CostSplit: "cost-split",
+  // Visual direction v2 (design.md 2.7.5)
+  CoverImage: "cover-image",
+  CategoryFallbackCover: "cover-image",
+  DateTile: "facts",
+  FactRow: "facts",
+  StatTiles: "facts",
+  Facepile: "facepile",
+  StickyActionBar: "action-card",
+  ActionCard: "action-card",
+  LockedCard: "locked-card",
+  CategoryRail: "category-rail",
+  CoverPicker: "cover-picker",
+  ProgressDots: "progress-dots",
 };
 
 const isStory = (key: string, mod: StoryModule) =>

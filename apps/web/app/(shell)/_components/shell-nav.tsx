@@ -15,11 +15,20 @@ export function isActive(pathname: string, href: string): boolean {
  * The only client component in the shell. Labels and icons arrive already translated/rendered from the
  * server layout, so no next-intl code ships to the browser for the shell: it just marks the current route.
  */
-export function ShellNav({ label, items }: { label: string; items: readonly ShellNavItem[] }) {
+export function ShellNav({
+  label,
+  items,
+  className,
+}: {
+  label: string;
+  items: readonly ShellNavItem[];
+  className?: string;
+}) {
   const pathname = usePathname();
   return (
     <BottomNav
       label={label}
+      className={className}
       linkAs={Link}
       items={items.map((item) => ({
         ...item,

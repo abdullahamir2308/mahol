@@ -19,7 +19,14 @@ import {
   type PlanStep,
 } from "@mahol/core";
 import { TIME_ZONE } from "@mahol/i18n";
-import { Button, buttonClassName, Sheet, useToast, type SelectOption } from "@mahol/ui";
+import {
+  Button,
+  buttonClassName,
+  ProgressDots,
+  Sheet,
+  useToast,
+  type SelectOption,
+} from "@mahol/ui";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +36,8 @@ import { savePlanAction, type SavePlanResult } from "../actions";
 import type { PlanFormErrorCode } from "../_lib/errors";
 import { toRuleInput, type PlanFormValues } from "../_lib/form";
 import type { SharePayload } from "../_lib/share-payload";
+import { useCover, type StoredCover } from "../_lib/use-cover";
+import { PlanPreview, type PreviewInput } from "./plan-preview";
 import { ReviewStep } from "./review-step";
 import { StepAudience, StepSpots, StepWhat, StepWhen, type StepProps } from "./steps";
 
@@ -51,6 +60,8 @@ export interface PlanFormProps {
   categories: CategoryOption[];
   /** Server time, so the earliest start is the same on the server and in the browser. */
   nowIso: string;
+  /** The stored cover (edit mode). */
+  initialCover?: StoredCover | null;
 }
 
 type Intent = "draft" | "publish";
@@ -78,10 +89,16 @@ export function PlanForm(props: PlanFormProps) {
     null,
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
+  /** A save whose plan is stored but whose cover upload failed: retry or skip, then finish. */
+  const [coverPending, setCoverPending] = useState<{
+    result: Extract<SavePlanResult, { status: "saved" }>;
+    intent: Intent;
+  } | null>(null);
 
   const live = status !== null && status !== "draft";
   const stepIndex = PLAN_STEPS.indexOf(step);
   const slug = categories.find((c) => c.id === values.categoryId)?.slug ?? null;
+  const cover = useCover({ planId, categorySlug: slug, stored: props.initialCover ?? null });
 
   const context = (): PlanRuleContext => ({
     now: Date.now(),
@@ -201,14 +218,32 @@ export function PlanForm(props: PlanFormProps) {
       }
       setPlanId(result.planId);
       setStatus(result.planStatus);
-      if (result.publishedNow && result.share) {
-        setShare(result.share);
-      } else if (intent === "draft" && !live) {
-        toast({ title: t("saved.draft"), tone: "success" });
-      } else {
-        toast({ title: t("saved.changes"), tone: "success" });
-        router.push(`/p/${result.planId}`);
+      if (!(await cover.save(result.planId))) {
+        setCoverPending({ result, intent });
+        return;
       }
+      finish(result, intent);
+    });
+  }
+
+  function finish(result: Extract<SavePlanResult, { status: "saved" }>, intent: Intent) {
+    setCoverPending(null);
+    if (result.publishedNow && result.share) {
+      setShare(result.share);
+    } else if (intent === "draft" && !live) {
+      toast({ title: t("saved.draft"), tone: "success" });
+    } else {
+      toast({ title: t("saved.changes"), tone: "success" });
+      router.push(`/p/${result.planId}`);
+    }
+  }
+
+  function retryCover() {
+    const pendingSave = coverPending;
+    if (!pendingSave) return;
+    startTransition(async () => {
+      if (await cover.save(pendingSave.result.planId))
+        finish(pendingSave.result, pendingSave.intent);
     });
   }
 
@@ -224,6 +259,34 @@ export function PlanForm(props: PlanFormProps) {
     slug,
     audienceLocked: isAudienceLocked(status),
     spotsTaken: existing?.spotsTaken ?? 0,
+    cover: {
+      value: cover.value,
+      onChange: cover.change,
+      onFile: cover.pick,
+      library: cover.library,
+      autoPreview: cover.autoPreview,
+      status: cover.status,
+      progress: cover.progress,
+      error: cover.error,
+      onRetry: coverPending ? retryCover : undefined,
+      disabled: pending,
+    },
+  };
+
+  const city = props.cities.find((c) => c.value === values.cityId)?.label ?? "";
+  const previewInput: PreviewInput = {
+    title: values.title,
+    startsAt: values.startsAt,
+    area: values.areaName,
+    city,
+    categoryName: categories.find((c) => c.id === values.categoryId)?.name,
+    categorySlug: slug,
+    audience: values.audience,
+    capacity: values.capacity,
+    spotsTaken: existing?.spotsTaken ?? 0,
+    costTotal: values.costTotal,
+    cover: cover.preview,
+    nowIso: props.nowIso,
   };
 
   const stepName = t(`steps.${step}`);
@@ -231,109 +294,105 @@ export function PlanForm(props: PlanFormProps) {
 
   return (
     <>
-      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6" data-step={step}>
-        <header className="flex flex-col gap-3">
-          <h1 className="text-2xl font-bold">{title}</h1>
-          <nav aria-label={t("stepper.label")}>
-            <ol className="flex gap-1.5">
-              {PLAN_STEPS.map((name, index) => (
-                <li
-                  key={name}
-                  aria-current={name === step ? "step" : undefined}
-                  className={
-                    index <= stepIndex
-                      ? "h-1.5 flex-1 rounded-pill bg-ink"
-                      : "h-1.5 flex-1 rounded-pill bg-line"
-                  }
-                >
-                  <span className="sr-only">{t(`steps.${name}`)}</span>
-                </li>
-              ))}
-            </ol>
-          </nav>
-          <p className="text-sm font-medium text-muted" aria-live="polite">
-            {t("stepper.progress", { current: stepIndex + 1, total: PLAN_STEPS.length })}
-          </p>
-          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">
-            {stepName}
-          </h2>
-        </header>
+      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-12">
+        <form
+          noValidate
+          onSubmit={onSubmit}
+          className="flex min-w-0 flex-col gap-6 lg:col-span-7"
+          data-step={step}
+        >
+          <header className="flex flex-col gap-4">
+            <h1 className="text-title">{title}</h1>
+            <div className="flex items-center justify-between gap-3">
+              <ProgressDots
+                label={t("stepper.label")}
+                steps={PLAN_STEPS.map((name) => t(`steps.${name}`))}
+                current={stepIndex}
+              />
+              <p className="text-meta text-muted num" aria-live="polite">
+                {t("stepper.progress", { current: stepIndex + 1, total: PLAN_STEPS.length })}
+              </p>
+            </div>
+            <h2 ref={headingRef} tabIndex={-1} className="text-heading outline-none">
+              {stepName}
+            </h2>
+          </header>
 
-        {step === "what" ? <StepWhat {...stepProps} /> : null}
-        {step === "when" ? <StepWhen {...stepProps} /> : null}
-        {step === "spots" ? <StepSpots {...stepProps} /> : null}
-        {step === "audience" ? <StepAudience {...stepProps} /> : null}
-        {step === "review" ? (
-          <ReviewStep
-            values={values}
-            categories={categories}
-            cities={props.cities}
-            live={live}
-            format={{
-              when: (iso) =>
-                format.dateTime(new Date(iso), {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  hour: "numeric",
-                  minute: "2-digit",
-                  timeZone: TIME_ZONE,
-                }),
-              money: (amount) =>
-                format.number(amount, {
-                  style: "currency",
-                  currency: "PKR",
-                  maximumFractionDigits: 0,
-                }),
-            }}
-            onChange={(target) => setStep(target)}
-          />
-        ) : null}
+          {step === "what" ? <StepWhat {...stepProps} /> : null}
+          {step === "when" ? <StepWhen {...stepProps} /> : null}
+          {step === "spots" ? <StepSpots {...stepProps} /> : null}
+          {step === "audience" ? <StepAudience {...stepProps} /> : null}
+          {step === "review" ? (
+            <div className="lg:hidden">
+              <PlanPreview input={previewInput} withOg />
+            </div>
+          ) : null}
+          {step === "review" ? (
+            <ReviewStep
+              values={values}
+              categories={categories}
+              cities={props.cities}
+              live={live}
+              format={{
+                when: (iso) =>
+                  format.dateTime(new Date(iso), {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    timeZone: TIME_ZONE,
+                  }),
+                money: (amount) =>
+                  format.number(amount, {
+                    style: "currency",
+                    currency: "PKR",
+                    maximumFractionDigits: 0,
+                  }),
+              }}
+              onChange={(target) => setStep(target)}
+            />
+          ) : null}
 
-        {formError ? (
-          <p role="alert" className="text-base font-medium text-accent-text">
-            {t(`errors.${formError}`)}
-          </p>
-        ) : null}
+          {formError ? (
+            <p role="alert" className="text-body font-medium text-accent-text">
+              {t(`errors.${formError}`)}
+            </p>
+          ) : null}
 
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-          {stepIndex > 0 ? (
-            <Button type="button" variant="secondary" onClick={back} disabled={pending}>
-              {t("stepper.back")}
-            </Button>
-          ) : (
-            <span />
-          )}
-          {step !== "review" ? (
-            <div className="flex flex-col gap-3 sm:flex-row">
-              {!live ? (
+          {coverPending ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-tile border border-line bg-surface p-4"
+            >
+              <p className="text-body text-ink">{t("cover.failedSaved")}</p>
+              <div className="flex flex-wrap gap-3">
+                <Button type="button" onClick={retryCover} loading={pending}>
+                  {t("cover.retry")}
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"
-                  loading={busy === "draft"}
                   disabled={pending}
-                  onClick={() => submit("draft")}
+                  onClick={() => finish(coverPending.result, coverPending.intent)}
                 >
-                  {t("review.saveDraft")}
+                  {t("cover.skip")}
                 </Button>
-              ) : null}
-              <Button type="button" onClick={next} disabled={pending}>
-                {t("stepper.next")}
-              </Button>
+              </div>
             </div>
-          ) : (
-            <div className="flex flex-col gap-3 sm:flex-row">
-              {live ? (
-                <Button
-                  type="button"
-                  loading={busy === "publish" || busy === "draft"}
-                  disabled={pending}
-                  onClick={() => submit("draft")}
-                >
-                  {t("review.saveChanges")}
-                </Button>
-              ) : (
-                <>
+          ) : null}
+
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+            {stepIndex > 0 ? (
+              <Button type="button" variant="secondary" onClick={back} disabled={pending}>
+                {t("stepper.back")}
+              </Button>
+            ) : (
+              <span />
+            )}
+            {step !== "review" ? (
+              <div className="flex flex-col gap-3 sm:flex-row">
+                {!live ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -343,23 +402,62 @@ export function PlanForm(props: PlanFormProps) {
                   >
                     {t("review.saveDraft")}
                   </Button>
+                ) : null}
+                <Button type="button" onClick={next} disabled={pending}>
+                  {t("stepper.next")}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 sm:flex-row">
+                {live ? (
                   <Button
                     type="button"
-                    loading={busy === "publish"}
+                    loading={busy === "publish" || busy === "draft"}
                     disabled={pending}
-                    onClick={() => submit("publish")}
+                    onClick={() => submit("draft")}
                   >
-                    {t("review.publish")}
+                    {t("review.saveChanges")}
                   </Button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      </form>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={busy === "draft"}
+                      disabled={pending}
+                      onClick={() => submit("draft")}
+                    >
+                      {t("review.saveDraft")}
+                    </Button>
+                    <Button
+                      type="button"
+                      loading={busy === "publish"}
+                      disabled={pending}
+                      onClick={() => submit("publish")}
+                    >
+                      {t("review.publish")}
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </form>
+        <aside className="hidden lg:col-span-5 lg:block">
+          <div className="sticky top-24 flex flex-col gap-3">
+            <p className="text-meta text-muted">{t("preview.label")}</p>
+            <PlanPreview input={previewInput} withOg={step === "review"} />
+          </div>
+        </aside>
+      </div>
 
       {share && planId ? (
-        <ShareSheet planId={planId} share={share} onClose={() => router.push("/plans")} />
+        <ShareSheet
+          planId={planId}
+          share={share}
+          preview={previewInput}
+          onClose={() => router.push("/plans")}
+        />
       ) : null}
     </>
   );
@@ -369,10 +467,12 @@ export function PlanForm(props: PlanFormProps) {
 function ShareSheet({
   planId,
   share,
+  preview,
   onClose,
 }: {
   planId: string;
   share: SharePayload;
+  preview: PreviewInput;
   onClose: () => void;
 }) {
   const t = useTranslations("create.share");
@@ -388,12 +488,14 @@ function ShareSheet({
       description={t("description")}
     >
       <div className="flex flex-col gap-5">
+        <PlanPreview input={preview} compact />
         <ShareActions
           url={share.url}
           title={share.title}
           message={share.message}
           whatsappHref={share.whatsappHref}
           labels={{
+            title: tShare("title"),
             whatsapp: tShare("whatsapp"),
             copy: tShare("copy"),
             copied: tShare("copied"),

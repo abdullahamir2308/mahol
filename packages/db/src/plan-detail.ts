@@ -2,7 +2,7 @@ import { isUuid, type MaholClient } from "./client";
 import { toMaholDbError } from "./errors";
 
 export const PLAN_DETAIL_COLUMNS =
-  "id, host_id, category_id, city_id, title, description, starts_at, ends_at, is_multi_day, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr, cost_note, audience, join_mode, skill_level, status, cover_path, created_at, updated_at" as const;
+  "id, host_id, category_id, city_id, title, description, starts_at, ends_at, is_multi_day, area_name, capacity, spots_taken, waitlist_count, cost_per_person_pkr, cost_note, audience, join_mode, skill_level, status, cover_path, cover_preset, cover_color, created_at, updated_at" as const;
 
 export const PUBLIC_PROFILE_COLUMNS =
   "id, first_name, last_initial, city_id, bio, avatar_path, is_verified_host, reliability_score" as const;

@@ -26,7 +26,7 @@ export default async function CreatePage() {
   return (
     <NextIntlClientProvider messages={pickMessages(messages, ["ui", "create", "plan", "share"])}>
       <ToastProvider>
-        <div className="py-2">
+        <div className="py-2 lg:py-0">
           <PlanForm
             planId={null}
             planStatus={null}

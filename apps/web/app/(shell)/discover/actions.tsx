@@ -3,14 +3,14 @@
 import { logger, withActionContext } from "@/lib/log";
 import { decodeCursor } from "@mahol/db";
 import { getLocale } from "next-intl/server";
-import type { ReactNode } from "react";
-import { PlanItems } from "./_components/plan-items";
+import { feedGroups } from "./_components/feed";
+import type { FeedGroup } from "./_components/plan-list";
 import { loadDiscoverContext, loadPlansPage } from "./_lib/data";
 import { parseDiscoverFilters } from "./_lib/filters";
 import { getViewer } from "./_lib/session";
 
 export type LoadMoreResult =
-  { ok: true; items: ReactNode; nextCursor: string | null } | { ok: false };
+  { ok: true; groups: FeedGroup[]; nextCursor: string | null } | { ok: false };
 
 /**
  * "Show more plans": the next page for the same filters, already rendered on the server. `query` is the
@@ -36,14 +36,11 @@ export const loadMorePlans = withActionContext(
       return {
         ok: true,
         nextCursor: page.nextCursor,
-        items: (
-          <PlanItems
-            plans={page.items}
-            hosts={page.hosts}
-            city={context.city}
-            categories={context.categories}
-          />
-        ),
+        groups: await feedGroups(page.items, {
+          hosts: page.hosts,
+          city: context.city,
+          categories: context.categories,
+        }),
       };
     } catch (error) {
       logger.error("discover: loading more plans failed", { error });

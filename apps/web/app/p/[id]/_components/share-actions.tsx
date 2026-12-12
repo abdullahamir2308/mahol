@@ -6,6 +6,7 @@ import { Copy, MessageCircle, Share2 } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 export interface ShareLabels {
+  title: string;
   whatsapp: string;
   copy: string;
   copied: string;
@@ -19,7 +20,7 @@ const canNativeShare = () =>
   typeof navigator !== "undefined" && typeof navigator.share === "function";
 
 /**
- * Share row: WhatsApp first (the link people actually use in Pakistan), then copy-link with a toast, and
+ * Share actions: WhatsApp first (the link people actually use in Pakistan), then copy-link with a toast, and
  * the device's own share sheet when the browser has one (Web Share API).
  */
 export function ShareActions({
@@ -28,6 +29,7 @@ export function ShareActions({
   message,
   whatsappHref,
   labels,
+  compact = false,
 }: {
   /** Absolute link to the plan. */
   url: string;
@@ -36,6 +38,8 @@ export function ShareActions({
   message: string;
   whatsappHref: string;
   labels: ShareLabels;
+  /** A quiet row of secondary actions (under the plan page's action card) instead of big buttons. */
+  compact?: boolean;
 }) {
   const { toast } = useToast();
   // False on the server and during hydration, so the markup matches; true afterwards where supported.
@@ -58,6 +62,31 @@ export function ShareActions({
     } catch {
       // Closing the share sheet rejects with AbortError; nothing to report.
     }
+  }
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => track("plan_shared", { channel: "whatsapp" })}
+          className="inline-flex min-h-11 items-center gap-2 text-meta font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+        >
+          <MessageCircle aria-hidden="true" className="size-5" />
+          {labels.whatsapp}
+        </a>
+        <button
+          type="button"
+          onClick={copy}
+          className="inline-flex min-h-11 items-center gap-2 text-meta font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+        >
+          <Copy aria-hidden="true" className="size-5" />
+          {labels.copy}
+        </button>
+      </div>
+    );
   }
 
   return (
