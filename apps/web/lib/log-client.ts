@@ -5,7 +5,7 @@
 //   useEffect(() => reportError(error), [error]);
 //
 // Use this instead of importing `@sentry/nextjs` in client code: a static import puts the whole SDK
-// (about 54 KB gzipped) into the initial JavaScript, against the 170 KB budget (docs/ops.md §8.6).
+// (about 55 KB gzipped) into the initial JavaScript, against the 150 KB budget (docs/ops.md §8.6).
 // React error boundaries catch errors before `window.onerror` sees them, so without this call a
 // render error in a client component would never reach Sentry.
 //

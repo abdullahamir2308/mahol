@@ -61,7 +61,7 @@ describe("release and deploy environment", () => {
   });
 });
 
-describe("bundle size (initial JS budget 170 KB gz, docs/ops.md §8.6)", () => {
+describe("bundle size (initial JS budget 150 KB gz, docs/ops.md §8.6)", () => {
   type Optimizations = Record<string, boolean>;
   const optimizationsFor = (env: Record<string, string>) => {
     sentry.withSentryConfig.mockClear();

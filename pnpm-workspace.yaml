@@ -3,5 +3,9 @@ packages:
   - "packages/*"
   - "e2e"
 allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
   # core-js (a posthog-js dependency) only prints a funding banner in its install script.
   core-js: false
+  esbuild: false
+  msw: false

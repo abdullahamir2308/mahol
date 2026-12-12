@@ -58,7 +58,7 @@ OTP success is `otp_verified` divided by `otp_requested`. In PostHog (production
 
 ## Request ids (for the auth workstream)
 
-`apps/web/lib/log` reads `x-request-id` from the incoming request and makes one when it is missing, so logs are correlated per handler today. There is **no `middleware.ts` from W1.7** (the auth workstream owns it). To correlate across middleware, set the header there:
+`apps/web/lib/log` reads `x-request-id` from the incoming request and makes one when it is missing, so logs are correlated per handler today. There is **no `middleware.ts` from W1.7** (the auth workstream owns it; Next 16 also accepts the file as `proxy.ts`, the same code works in either). To correlate across middleware, set the header there:
 
 ```ts
 // middleware.ts: add to the existing function, for every response it returns (redirects too)
@@ -167,7 +167,7 @@ Rules:
 - **Adding an event:** add it to `AnalyticsEvents` and `ALLOWED_PROPERTIES` in `events.ts` (the compiler checks they agree), to the §13 list in docs/00-overview.md, and add a test.
 - **Adding a flag:** add it with its safe default to `apps/web/lib/flags/defaults.ts`, name an owner and a removal date in `docs/DECISIONS.md` (§10.5), create it in PostHog. A flag that is evaluated for access control must be read on the server.
 - **E2E without PostHog:** with no key `public_signup` is false, so new sign-ups are refused. Tests that need sign-up set `FLAG_OVERRIDES='{"public_signup":true}'` for the server under test.
-- **Do not import `@sentry/nextjs` or `posthog-js` in client code.** A static import puts about 54 KB gz of Sentry into the initial JavaScript. The browser loads Sentry after hydration through `sentry.lazy.config.ts`, and PostHog on first `track`. Measured on the blank app: initial JS 132.5 KB gz, Sentry async chunk 53.5 KB gz, against the 170 KB budget (§8.6).
+- **Do not import `@sentry/nextjs` or `posthog-js` in client code.** A static import puts about 55 KB gz of Sentry into the initial JavaScript. The browser loads Sentry (and the PII scrubbers) after hydration through `sentry.lazy.config.ts`, and PostHog on first `track`. Measured with `pnpm --filter @mahol/web size` on `/discover` at the merge of W1.3: 141.3 KB gz initial JS with the observability code, 140.8 KB without it (+0.5 KB), against the 150 KB budget; the Sentry chunk is 54.7 KB gz and loads only when a DSN is set.
 - **Server errors** need no code: `instrumentation.ts` reports them. A page that wants a custom error UI still reports client render errors with `reportError`.
 
 ## Source maps in CI

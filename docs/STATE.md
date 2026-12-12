@@ -1,18 +1,24 @@
 # Mahol state
 Updated: 2026-12-11 PKT by Orchestrator
-Current phase: 1 — in progress (Wave 1 running)
+Current phase: 1 — in progress (Wave 1 merging, Wave 2 starting)
 Last tag: none   Staging: Supabase hhptefoldwnxcgdwmewy (ap-south-1), no web deploy yet   Prod: not yet
-Repo: https://github.com/abdullahamir2308/mahol (private)
+Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 ## Done (by workstream, PR links)
-- Bootstrap: docs + minimal pnpm/Turbo/Next.js scaffold (first commit on main).
+- Bootstrap scaffold + plan (#1), Supabase staging MCP + decisions (#2).
+- W1.1 platform foundation: CI, deploy-staging, release (software gate), Terraform, runbooks (#4).
 ## In progress / parked (why)
-- Wave 1: W1.1 platform, W1.2 db, W1.3 design system (see docs/phases/phase-1-plan.md).
+- W1.2 DB (#3): CI green including the real pgTAP job; awaiting reviewer.
+- W1.3 design system: agent still running (worktree agent-ab168b86850c3bb6a).
+- W1.7 observability: started early; no-ops until accounts exist.
+- W1.4–W1.6: start (fresh agents) after #3 and W1.3 merge.
 ## Decisions since last phase (link DECISIONS.md entries)
-- 2026-12-11: bootstrap scaffold committed directly; TypeScript pinned to 5.9; Supabase CLI as npm devDependency.
+- 2026-12-11 entries: bootstrap, TS 5.9, Supabase CLI via npm, free GitHub, Supabase staging on Free, logged-out plan access, Women's circles = women_only, tooling pins, config.jsonc.
 ## Known issues
-- Branch protection and required reviewers on the `production` environment need GitHub Pro (private repo on the free plan returns 403).
-- GitHub MCP server fails to connect (OAuth dynamic client registration unsupported); `gh` CLI is used instead.
+- No branch protection (free GitHub); release.yml uses a software gate.
+- GitHub MCP doesn't connect (OAuth DCR unsupported); `gh` is used.
+- Vercel workflow steps are UNVERIFIED until the Vercel project exists.
 ## Needs from Abdullah
-- ENABLE REQUEST 2026-12-11: Supabase login ✅ (staging created), GitHub Pro ✗ (staying free, see DECISIONS). Still open: SUPABASE_ACCESS_TOKEN for CI, Supabase Pro or slot for prod, Vercel Pro, Twilio, Sentry, PostHog, Better Stack, HCP Terraform, domain/Cloudflare).
+- Open: Vercel Pro, Twilio, Sentry, PostHog, Better Stack, HCP Terraform, domain/Cloudflare, prod Supabase (Pro or a free slot).
+- Done: Supabase login, SUPABASE_ACCESS_TOKEN (staging).
 ## Next step
-- Merge Wave 1 PRs (order W1.1 → W1.2 → W1.3), then start Wave 2.
+- Merge #3 after review, then W1.3 PR; then spawn W1.4, W1.5, W1.6 fresh.

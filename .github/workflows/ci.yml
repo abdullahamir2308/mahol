@@ -68,11 +68,11 @@ jobs:
       - name: Detect Supabase project and @mahol/db
         id: detect
         run: |
-          if [ -f supabase/config.toml ] && [ -f packages/db/package.json ]; then
+          if { [ -f supabase/config.toml ] || [ -f supabase/config.jsonc ]; } && [ -f packages/db/package.json ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=db job skipped::needs supabase/config.toml and packages/db (W1.2); not both present yet."
+            echo "::notice title=db job skipped::needs supabase/config.(toml|jsonc) and packages/db (W1.2); not both present yet."
           fi
       - uses: ./.github/actions/setup
         if: steps.detect.outputs.present == 'true'

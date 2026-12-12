@@ -1,0 +1,32 @@
+{
+  "name": "@mahol/db",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/database.types.ts"
+  },
+  "scripts": {
+    "db:start": "supabase start --workdir ../..",
+    "db:stop": "supabase stop --workdir ../..",
+    "db:reset": "supabase db reset --workdir ../..",
+    "db:test": "supabase test db --workdir ../..",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "gen:types": "node scripts/gen-types.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "node scripts/check-migrations.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "postgres": "4.3.0",
+    "supabase": "3.6.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

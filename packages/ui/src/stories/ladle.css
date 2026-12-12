@@ -1,0 +1,35 @@
+/* Ladle entry stylesheet: Tailwind v4 + the Mahol preset + the two brand fonts (design.md 2.2). */
+@import "tailwindcss";
+@import "../../preset.css";
+
+/* Workspace sources are scanned explicitly. */
+@source "../";
+
+/*
+ * Fonts, mirroring what next/font does in the app: Outfit with the Latin subset only, and Noto Naskh Arabic with
+ * the Arabic subset only. That keeps Latin letters in Urdu text (brand names, "PKR", "6:00 PM") falling back to
+ * Outfit exactly as in production, instead of using Naskh's own serif Latin glyphs.
+ */
+@font-face {
+  font-family: "Outfit Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Noto Naskh Arabic Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("../../node_modules/@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2")
+    format("woff2-variations");
+}
+
+/* In stories the font variables are not set by next/font, so point them at the families above. */
+:root {
+  --font-outfit: "Outfit Variable";
+  --font-naskh: "Noto Naskh Arabic Variable";
+}

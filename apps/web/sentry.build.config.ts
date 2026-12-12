@@ -81,7 +81,7 @@ export function withSentry(config: NextConfig, env: BuildEnv = process.env): Nex
         upload: settings.uploadsSourceMaps,
         delete: true,
       },
-      // Keeps the browser bundle inside the 170 KB gz initial-JS budget (docs/ops.md §8.6). The SDK
+      // Keeps the browser bundle inside the 150 KB gz initial-JS budget (docs/ops.md §8.6). The SDK
       // adds its tracing integration to every page unless told otherwise, and tracing is a "Later"
       // item (§9.2). Debug logging and session replay code are never wanted.
       bundleSizeOptimizations: {
