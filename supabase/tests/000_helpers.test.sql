@@ -27,7 +27,8 @@ begin
   values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated',
           jsonb_build_object('test_key', p_key), '{}'::jsonb, now(), now());
   update public.profiles
-     set first_name = initcap(replace(p_key, '_', ' ')),
+     -- Names follow the onboarding rules (profiles_first_name_format): digits in keys are dropped.
+     set first_name = initcap(btrim(regexp_replace(replace(p_key, '_', ' '), '[0-9]', '', 'g'))),
          last_initial = 'T',
          gender = p_gender,
          role = p_role,

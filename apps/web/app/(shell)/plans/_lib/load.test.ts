@@ -34,16 +34,19 @@ function db(over: {
   profiles?: unknown[];
   error?: { table: string };
 }) {
-  return fakeSupabase((call: RecordedCall) => {
-    if (over.error?.table === call.table) return { error: { message: "boom", code: "XX000" } };
-    if (call.table === "categories") return { data: CATEGORIES };
-    if (call.table === "plans") return { data: over.hosted ?? [] };
-    if (call.table === "plan_members" && call.columns === "plan_id")
-      return { data: over.requested ?? [] };
-    if (call.table === "plan_members") return { data: over.joined ?? [] };
-    if (call.table === "public_profiles") return { data: over.profiles ?? [] };
-    return {};
-  });
+  return fakeSupabase(
+    (call: RecordedCall) => {
+      if (over.error?.table === call.table) return { error: { message: "boom", code: "XX000" } };
+      if (call.table === "categories") return { data: CATEGORIES };
+      if (call.table === "plans") return { data: over.hosted ?? [] };
+      if (call.table === "plan_members" && call.columns === "plan_id")
+        return { data: over.requested ?? [] };
+      if (call.table === "plan_members") return { data: over.joined ?? [] };
+      return {};
+    },
+    // Profiles come from the get_public_profiles RPC (the view is closed to clients).
+    (name) => (name === "get_public_profiles" ? { data: over.profiles ?? [] } : undefined),
+  );
 }
 
 describe("toMyPlan", () => {
@@ -61,7 +64,7 @@ describe("toMyPlan", () => {
 
 describe("loadMyPlans", () => {
   it("puts hosted and joined plans in their tabs and counts requests waiting on each hosted plan", async () => {
-    const { client, calls } = db({
+    const { client, calls, rpcCalls } = db({
       hosted: [
         row("h1"),
         row("draft1", { status: "draft" }),
@@ -78,6 +81,7 @@ describe("loadMyPlans", () => {
     expect(data.buckets.past.map((e) => e.plan.id)).toEqual(["old"]);
     expect(data.pending.get("h1")).toBe(2);
     expect(data.hosts.get(HOST)?.first_name).toBe("Ali");
+    expect(rpcCalls).toEqual([{ name: "get_public_profiles", args: { p_ids: [HOST] } }]);
     expect(data.categories).toEqual([{ id: "c1", slug: "sports", name: "Sports" }]);
 
     // Only live hosted plans are asked about (a draft cannot have requests).

@@ -33,6 +33,8 @@ export const GUARD_ERROR_CODES = [
   "audience_locked",
   "capacity_below_taken",
   "category_requires_women_only",
+  // plans_before_update: publishing or moving a plan the caller may no longer host (can_host_plan).
+  "host_not_allowed",
 ] as const;
 
 export type GuardErrorCode = (typeof GUARD_ERROR_CODES)[number];
