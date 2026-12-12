@@ -25,6 +25,12 @@ export interface PublicPlanFull {
   host_first_name: string | null;
   /** Always null for logged-out viewers (first name only); otherwise as host_first_name. */
   host_last_initial: string | null;
+  /** Upload base path in the plan-covers bucket (`<plan_id>/<random>`); variants -800/-1600.webp. */
+  cover_path: string | null;
+  /** Curated library id `<category-slug>/<n>`; null with cover_path null = automatic. */
+  cover_preset: string | null;
+  /** `#RRGGBB` placeholder shown while the cover loads. */
+  cover_color: string | null;
 }
 
 /**
@@ -53,6 +59,10 @@ export interface PublicPlanRestricted {
   spots_left?: null;
   host_first_name?: null;
   host_last_initial?: null;
+  /** Restricted plans never carry a cover: render the brand fallback. */
+  cover_path?: null;
+  cover_preset?: null;
+  cover_color?: null;
 }
 
 export type PublicPlan = PublicPlanFull | PublicPlanRestricted;

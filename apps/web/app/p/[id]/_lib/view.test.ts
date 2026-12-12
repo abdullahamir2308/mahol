@@ -24,6 +24,9 @@ const pub: PublicPlanFull = {
   spots_left: 3,
   host_first_name: "Fahad",
   host_last_initial: null,
+  cover_path: null,
+  cover_preset: null,
+  cover_color: null,
 };
 
 describe("fromPublicPlan", () => {

@@ -57,6 +57,17 @@ Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_pri
   (row hidden from non-female viewers) and `photo_visibility` (`avatar_path` null when not
   allowed). No `gender`, `birth_year` or privacy flags. `profiles` is owner/admin only.
 - `plans.crew_id` is always `NULL` for client writes until Phase 2 adds crews.
+- Plan covers (design.md §2.7.4): `plans.cover_path` (upload base `<plan_id>/<random>`, the app
+  appends `-800.webp` / `-1600.webp`), `plans.cover_preset` (curated id `<category-slug>/<n>`) and
+  `plans.cover_color` (`#RRGGBB` placeholder). At most one of path/preset is set; neither means
+  the app assigns a library photo deterministically from the plan id. `cover_path` must sit in
+  the plan's own folder (check constraint).
+- Storage bucket `plan-covers`: public read through the object URL, 2 MB, `image/webp` only.
+  `storage.objects` RLS: insert/update/delete only by the active host of the plan named by the
+  first path segment while the plan isn't cancelled or completed; names must be
+  `<plan_id>/<random>-{800,1600}.webp`. The host (and active admins) can list the folder;
+  admins can delete. No public select policy, so folders can't be enumerated. Upload with the
+  user's own session; never the service role.
 - Realtime: `plans`, `plan_members`, `plan_private` and `profiles` are deliberately in no
   publication (a pgTAP tripwire fails if one is added without audience-safe channels).
 
@@ -66,7 +77,8 @@ Suspended, banned and soft-deleted users get **no rows** from `plans`, `plan_pri
   Published/full plans only (draft, cancelled, completed → `null`). Anon + `family`: public fields
   (title, category, city, area, times, cost, capacity, `spots_left`, host first name only for
   anon, first name + last initial when signed in; host name `null` if the host has
-  `hide_from_men`). `men_only`/`women_only` with an
+  `hide_from_men`; cover fields `cover_path`, `cover_preset`, `cover_color`, always `null` on
+  restricted rows). `men_only`/`women_only` with an
   unknown viewer gender (logged out, or signed in without finishing onboarding): only
   `{ id, audience, restricted: true }`, every other field `null` (no city, category, time, title,
   area or host); render "A plan for women/men. Sign in to see it." Signed in with a gender: normal
