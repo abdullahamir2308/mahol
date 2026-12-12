@@ -11,6 +11,8 @@
   "devDependencies": {
     "@mahol/config": "workspace:*",
     "@playwright/test": "1.65.2",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
     "@types/node": "24.19.5",
     "typescript": "5.9.3"
   }

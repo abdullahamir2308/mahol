@@ -1,0 +1,244 @@
+"use client";
+
+import { formatPkPhone, nationalPhoneSchema, otpSchema, pkNationalToE164 } from "@mahol/core";
+import { Button, OtpInput, PhoneInput } from "@mahol/ui";
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  authErrorCode,
+  formatCountdown,
+  resendSecondsLeft,
+  type AuthErrorCode,
+} from "../../../lib/auth-errors";
+import { continuePath } from "../../../lib/auth-paths";
+import { createSupabaseBrowserClient } from "../../../lib/supabase/client";
+
+type Step = "phone" | "otp";
+
+const ltr = (chunks: ReactNode) => <bdi dir="ltr">{chunks}</bdi>;
+
+function offline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+/**
+ * S2: phone (+92) -> 6-digit SMS code -> /auth/continue?next=... (onboarding or the destination).
+ * OTP calls go from the browser straight to Supabase Auth, so Auth's per-IP limits apply per user,
+ * and the session is stored in cookies (@supabase/ssr) for the server to read.
+ */
+export function SignInForm({ next, locale }: { next: string; locale: string }) {
+  const t = useTranslations("auth");
+  const brand = useTranslations("brand")("name");
+
+  const [step, setStep] = useState<Step>("phone");
+  const [national, setNational] = useState("");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [pending, setPending] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const [error, setError] = useState<AuthErrorCode | null>(null);
+  const [status, setStatus] = useState("");
+  const busy = useRef(false);
+
+  const secondsLeft = resendSecondsLeft(sentAt, now);
+
+  // Resend timer: tick once a second while it runs.
+  useEffect(() => {
+    if (step !== "otp" || secondsLeft <= 0) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [step, secondsLeft]);
+
+  async function requestCode(e164: string): Promise<boolean> {
+    if (offline()) {
+      setError("network");
+      return false;
+    }
+    try {
+      const { error: authError } = await createSupabaseBrowserClient().auth.signInWithOtp({
+        phone: e164,
+        // `locale` seeds profiles.locale for brand-new users (handle_new_user trigger).
+        options: { channel: "sms", shouldCreateUser: true, data: { locale } },
+      });
+      if (authError) {
+        setError(authErrorCode(authError, { step: "request" }));
+        return false;
+      }
+    } catch (err) {
+      setError(authErrorCode(err, { step: "request" }));
+      return false;
+    }
+    // TODO(analytics): otp_requested
+    const sent = Date.now();
+    setSentAt(sent);
+    setNow(sent);
+    return true;
+  }
+
+  async function onSubmitPhone(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy.current) return;
+    const parsed = nationalPhoneSchema.safeParse(national);
+    if (!parsed.success) {
+      setError("invalid_phone");
+      return;
+    }
+    const e164 = pkNationalToE164(parsed.data);
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    // TODO(analytics): signup_started
+    const ok = await requestCode(e164);
+    busy.current = false;
+    setPending(false);
+    if (ok) {
+      setPhone(e164);
+      setCode("");
+      setStatus("");
+      setStep("otp");
+    }
+  }
+
+  async function verify(token: string) {
+    if (busy.current || redirecting) return;
+    if (!otpSchema.safeParse(token).success) {
+      setError("invalid_code");
+      return;
+    }
+    if (offline()) {
+      setError("network");
+      return;
+    }
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      const { error: authError } = await createSupabaseBrowserClient().auth.verifyOtp({
+        phone,
+        token,
+        type: "sms",
+      });
+      if (authError) {
+        setError(authErrorCode(authError, { step: "verify", sentAt }));
+        setCode("");
+        busy.current = false;
+        setPending(false);
+        return;
+      }
+    } catch (err) {
+      setError(authErrorCode(err, { step: "verify", sentAt }));
+      busy.current = false;
+      setPending(false);
+      return;
+    }
+    // TODO(analytics): otp_verified
+    // A full navigation so the server sees the new session cookies on the very next request.
+    setRedirecting(true);
+    window.location.assign(continuePath(next));
+  }
+
+  async function resend() {
+    if (busy.current || secondsLeft > 0) return;
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    setStatus("");
+    const ok = await requestCode(phone);
+    busy.current = false;
+    setPending(false);
+    if (ok) {
+      setCode("");
+      setStatus(t("signIn.resent"));
+    }
+  }
+
+  function changeNumber() {
+    setStep("phone");
+    setCode("");
+    setError(null);
+    setStatus("");
+  }
+
+  const errorText = error ? t(`errors.${error}`) : undefined;
+
+  if (step === "phone") {
+    return (
+      <form noValidate onSubmit={onSubmitPhone} className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-bold">{t("signIn.heading")}</h1>
+          <p className="text-base text-muted">{t("signIn.intro")}</p>
+        </div>
+        <PhoneInput
+          name="phone"
+          label={t("signIn.phoneLabel")}
+          hint={t("signIn.phoneHint")}
+          value={national}
+          onValueChange={(value) => {
+            setNational(value);
+            if (error) setError(null);
+          }}
+          error={errorText}
+          autoFocus
+          required
+        />
+        <Button type="submit" size="lg" fullWidth loading={pending}>
+          {t("signIn.sendCode")}
+        </Button>
+        <p className="text-sm text-muted">{t("signIn.terms", { brand })}</p>
+      </form>
+    );
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void verify(code);
+      }}
+      className="flex flex-col gap-6"
+    >
+      <div className="flex flex-col gap-2">
+        <h1 className="text-2xl font-bold">{t("signIn.otpHeading")}</h1>
+        <p className="text-base text-muted">
+          {t.rich("signIn.sentTo", { phone: formatPkPhone(phone), ltr })}
+        </p>
+      </div>
+      <OtpInput
+        name="code"
+        value={code}
+        onValueChange={(value) => {
+          setCode(value);
+          if (error) setError(null);
+        }}
+        onComplete={(value) => void verify(value)}
+        error={errorText}
+        disabled={redirecting}
+        autoFocus
+      />
+      <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>
+        {redirecting ? t("signIn.redirecting") : t("signIn.verify")}
+      </Button>
+      <div className="flex flex-col items-stretch gap-2">
+        <Button
+          variant="secondary"
+          fullWidth
+          disabled={secondsLeft > 0 || redirecting}
+          onClick={() => void resend()}
+        >
+          {secondsLeft > 0
+            ? t.rich("signIn.resendIn", { time: formatCountdown(secondsLeft), ltr })
+            : t("signIn.resend")}
+        </Button>
+        <Button variant="ghost" fullWidth disabled={redirecting} onClick={changeNumber}>
+          {t("signIn.changeNumber")}
+        </Button>
+      </div>
+      <p role="status" aria-live="polite" className="text-sm text-muted">
+        {status}
+      </p>
+    </form>
+  );
+}

@@ -1,13 +1,92 @@
 {
+  "auth": {
+    "signIn": {
+      "title": "Sign in",
+      "heading": "Join with your phone",
+      "intro": "We will text you a 6-digit code. No password needed. New here? The same steps create your account.",
+      "phoneLabel": "Mobile number",
+      "phoneHint": "Pakistani mobile number, without the leading 0",
+      "sendCode": "Send code",
+      "otpHeading": "Enter your code",
+      "sentTo": "We sent a 6-digit code to <ltr>{phone}</ltr>.",
+      "verify": "Verify and continue",
+      "resend": "Send a new code",
+      "resendIn": "You can ask for a new code in <ltr>{time}</ltr>",
+      "resent": "New code sent.",
+      "changeNumber": "Change number",
+      "redirecting": "Signing you in",
+      "terms": "By continuing you confirm you are 18 or older and will use {brand} to make friends, not to date."
+    },
+    "errors": {
+      "invalid_phone": "Enter a valid Pakistani mobile number, for example 300 1234567.",
+      "invalid_code": "That code is not right. Check the SMS and try again.",
+      "expired": "This code has expired. Tap “Send a new code” to get another one.",
+      "rate_limited": "Too many tries. Please wait a few minutes, then try again.",
+      "network": "No connection. Check your internet and try again.",
+      "sms_failed": "We could not send the SMS. Check the number or try again later.",
+      "unknown": "Something went wrong. Please try again."
+    },
+    "signOut": "Sign out"
+  },
   "brand": {
     "name": "Mahol",
     "tagline": "find your people, find your plan",
     "logoAlt": "{brand} logo"
   },
+  "landing": {
+    "title": "Make friends through plans you will enjoy",
+    "description": "Join small plans with open spots: sports, trips, tech, gaming, bikes and more. Not a dating app.",
+    "cta": "Join with phone",
+    "ctaHint": "Already have an account? The same button signs you in.",
+    "previewsTitle": "Happening soon",
+    "previewsEmpty": "New plans are added every week. Join to see them first.",
+    "safety": "Every plan is women-only, men-only or family. Only first names and initials are shown."
+  },
   "locale": {
     "en": "English",
     "ur": "اردو",
     "switchTo": "Switch language to {language}"
+  },
+  "onboarding": {
+    "title": "Set up your profile",
+    "intro": "A few details so hosts know who is joining. Others only see your first name and last initial.",
+    "firstName": "First name",
+    "lastInitial": "First letter of your last name",
+    "lastInitialHint": "One letter, for example K",
+    "gender": "Gender",
+    "genderHint": "This decides which women-only or men-only plans you can see. It cannot be changed later.",
+    "genderLocked": "Your gender is already set and cannot be changed.",
+    "male": "Man",
+    "female": "Woman",
+    "age": "Are you 18 or older?",
+    "ageYes": "Yes, I am 18 or older",
+    "ageNo": "No, I am under 18",
+    "under18Title": "{brand} is for people aged 18 and over",
+    "under18Body": "You cannot create a profile yet. We would love to see you when you turn 18.",
+    "city": "City",
+    "cityPlaceholder": "Choose your city",
+    "interests": "Interests",
+    "interestsHint": "Pick at least 3. Plans you might like will show up first.",
+    "interestsCount": "{count} selected",
+    "language": "Language",
+    "submit": "Finish and continue",
+    "errors": {
+      "first_name_required": "Enter your first name.",
+      "first_name_too_long": "Use 50 letters or fewer.",
+      "first_name_invalid": "Use letters only (spaces, hyphens and apostrophes are fine).",
+      "last_initial_required": "Enter the first letter of your last name.",
+      "last_initial_invalid": "Enter a single letter.",
+      "gender_required": "Choose your gender.",
+      "gender_locked": "Your gender is already set and cannot be changed.",
+      "age_required": "Tell us if you are 18 or older.",
+      "under_18": "You need to be 18 or older to use {brand}.",
+      "city_required": "Choose your city.",
+      "interests_min": "Pick at least 3 interests.",
+      "interests_max": "Pick 20 interests or fewer.",
+      "language_required": "Choose a language.",
+      "save_failed": "We could not save your profile. Please try again.",
+      "network": "No connection. Check your internet and try again."
+    }
   },
   "shell": {
     "skipToContent": "Skip to content",
