@@ -72,6 +72,56 @@ describe("PhoneInput", () => {
     expect(screen.getByText("+44")).toBeInTheDocument();
   });
 
+  it("keeps a fixed prefix with a single country (no picker)", () => {
+    renderUi(
+      <Controlled countries={[{ value: "PK", label: "Pakistan", dialCode: "+92" }]} country="PK" />,
+    );
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByText("+92")).toBeInTheDocument();
+  });
+
+  it("shows a country picker when two or more countries are enabled", async () => {
+    const user = userEvent.setup();
+    const onCountryChange = vi.fn();
+    renderUi(
+      <Controlled
+        countries={[
+          { value: "PK", label: "Pakistan", dialCode: "+92" },
+          { value: "AE", label: "United Arab Emirates", dialCode: "+971" },
+        ]}
+        country="PK"
+        onCountryChange={onCountryChange}
+      />,
+    );
+    const picker = screen.getByRole("combobox", { name: "Country code" });
+    expect(picker).toHaveValue("PK");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await user.selectOptions(picker, "AE");
+    expect(onCountryChange).toHaveBeenCalledWith("AE");
+  });
+
+  it("stops at the country's longest national number", () => {
+    renderUi(<Controlled countryCode="+971" maxDigits={9} />);
+    const input = screen.getByLabelText("Mobile number");
+    fireEvent.change(input, { target: { value: "5012345678" } });
+    expect(input).toHaveValue("501234567");
+    fireEvent.change(input, { target: { value: "+971 50 123 4567" } });
+    expect(input).toHaveValue("501234567");
+  });
+
+  it("passes axe with the picker", async () => {
+    const { container } = renderUi(
+      <Controlled
+        countries={[
+          { value: "PK", label: "Pakistan", dialCode: "+92" },
+          { value: "AE", label: "UAE", dialCode: "+971" },
+        ]}
+        country="PK"
+      />,
+    );
+    await expectNoA11yViolations(container);
+  });
+
   it("error and loading states", () => {
     renderUi(<Controlled error="Enter a valid number." loading />);
     const input = screen.getByLabelText("Mobile number");

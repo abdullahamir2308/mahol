@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "../../../lib/auth";
 import { continuePath, safeNextPath } from "../../../lib/auth-paths";
 import { isFeatureEnabled } from "../../../lib/flags";
+import { loadPhoneCountries } from "../../../lib/phone-countries";
+import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import { AuthFrame } from "../_components/auth-frame";
 import { SignInForm } from "./sign-in-form";
 
@@ -19,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("auth.signIn"))("title") };
 }
 
-/** S2 sign-in: phone (+92) -> SMS code. `?next=` (relative paths only) is where to return after. */
+/** S2 sign-in: phone (enabled countries; +92 only today) -> SMS code. `?next=` (relative paths only) is where to return after. */
 export default async function SignInPage({
   searchParams,
 }: {
@@ -34,15 +36,17 @@ export default async function SignInPage({
   // Invite-only unless `public_signup` is on: existing accounts can always sign in. This only
   // shapes the UI; the database hook is the real gate (both must be on to open sign-up).
   // Fails closed (false) when PostHog is missing or slow.
-  const [messages, locale, allowSignup] = await Promise.all([
+  // Which countries can sign in is database config (allowed_phone_countries); Pakistan if unknown.
+  const [messages, locale, allowSignup, countries] = await Promise.all([
     getMessages(),
     getLocale(),
     isFeatureEnabled("public_signup", SIGNUP_GATE_DISTINCT_ID, { sendEvents: false }),
+    createSupabaseServerClient().then(loadPhoneCountries),
   ]);
   return (
     <AuthFrame>
       <NextIntlClientProvider messages={pickMessages(messages, ["ui", "auth", "brand"])}>
-        <SignInForm next={next} locale={locale} allowSignup={allowSignup} />
+        <SignInForm next={next} locale={locale} allowSignup={allowSignup} countries={countries} />
       </NextIntlClientProvider>
     </AuthFrame>
   );

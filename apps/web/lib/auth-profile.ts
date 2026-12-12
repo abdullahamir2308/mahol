@@ -10,7 +10,7 @@ export type OnboardingProfileFields = Pick<
 
 /**
  * True once S3 is finished: name, initial, gender, 18+ confirmed and city. The database's own
- * notion ("onboarded" for public_profiles and join_plan) is a subset of this, so anyone this
+ * notion ("onboarded" for get_public_profiles and join_plan) is a subset of this, so anyone this
  * accepts can use every Phase 1 feature.
  */
 export function isProfileOnboarded(profile: OnboardingProfileFields | null | undefined): boolean {
