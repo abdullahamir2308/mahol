@@ -84,7 +84,9 @@ test("host publishes, a second user requests, the host approves, the member sees
   const request = guest.getByRole("button", { name: "Request to join" });
   await hydrated(request);
   await request.click();
-  await expect(guest.getByText("Request sent")).toBeVisible();
+  // The inline state and the toast both say "Request sent" (the toast is gone after a few seconds).
+  await expect(guest.locator("[data-join-state]")).toHaveAttribute("data-join-state", "requested");
+  await expect(guest.locator("[data-join-state]")).toContainText("Request sent");
 
   // --- The host sees the request under My plans, and answers it in S7 -------------------------------
   await host.goto("/plans");
