@@ -204,7 +204,7 @@ jobs:
       - name: Apply migrations and deploy Edge Functions
         run: |
           .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
-          .github/scripts/supabase.sh db push --yes
+          .github/scripts/supabase.sh db push --remote --yes
           if [ -n "$(find supabase/functions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ]; then
             .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
           fi
