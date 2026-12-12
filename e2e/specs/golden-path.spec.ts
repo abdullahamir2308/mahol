@@ -51,8 +51,12 @@ test("host publishes, a second user requests, the host approves, the member sees
     audience: "family",
   });
 
-  // The review shows what people will see, and warns that the audience is final.
-  await expect(host.getByText(TITLE)).toBeVisible();
+  // The review shows what people will see (the details and a live card preview), and warns that
+  // the audience is final.
+  await expect(host.locator('[data-review="title"]')).toHaveText(TITLE);
+  await expect(
+    host.getByRole("group", { name: "Live preview" }).getByRole("heading", { name: TITLE }),
+  ).toBeVisible();
   await expect(host.getByText("You can't change who can join after you publish.")).toBeVisible();
   await host.getByRole("button", { name: "Publish plan", exact: true }).click();
 

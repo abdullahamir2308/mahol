@@ -553,7 +553,7 @@
       "cost": "Cost",
       "joining": "Joining",
       "costFree": "Free to join.",
-      "costSplit": "{amount} per person, paid in person. Mahol takes no payments.",
+      "costSplit": "{amount} each, paid in person. The app takes no payments.",
       "audience": {
         "women_only": "Women only. Men can't see or join this plan.",
         "men_only": "Men only. Women can't see or join this plan.",

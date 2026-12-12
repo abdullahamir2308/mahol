@@ -135,10 +135,14 @@ test.afterAll(async () => {
 const discover = (params: Record<string, string> = {}) =>
   `/discover?${new URLSearchParams({ city: city.slug, ...params })}`;
 
-// Direct children only: each card holds its own little lists (date, area).
-const cards = (page: Page) => page.locator("ul[aria-label=Plans] > li");
-const titles = async (page: Page) =>
-  page.getByRole("list", { name: "Plans" }).getByRole("heading", { level: 2 }).allInnerTexts();
+// The feed is a region of day sections (h2 day headers); each card is an li[data-plan-card] with an
+// h3 title. The "Filling fast" rail sits outside the region, so it never doubles the counts.
+const feed = (page: Page) => page.getByRole("region", { name: "Plans" });
+const cards = (page: Page) => feed(page).locator("li[data-plan-card]");
+const titles = async (page: Page) => feed(page).getByRole("heading", { level: 3 }).allInnerTexts();
+/** The city in the heading opens a sheet of city links. */
+const cityButton = (page: Page, name: string) =>
+  page.getByRole("heading", { level: 1 }).getByRole("button", { name, exact: true });
 
 test.describe("as a man", () => {
   test.beforeEach(async ({ context, baseURL }) => {
@@ -192,6 +196,7 @@ test.describe("as a man", () => {
     const chip = page.getByRole("button", { name: travel.name_en });
     await hydrated(chip);
     await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await expect(cards(page).first()).toBeVisible();
     const allCount = await cards(page).count();
 
     await chip.click();
@@ -232,9 +237,9 @@ test.describe("as a man", () => {
       "aria-pressed",
       "true",
     );
-    await expect(page.getByText(T.nextWeek)).toBeVisible();
-    await expect(page.getByText(T.far)).toHaveCount(0);
-    await expect(page.getByText(T.plan(1))).toHaveCount(0);
+    await expect(feed(page).getByText(T.nextWeek)).toBeVisible();
+    await expect(feed(page).getByText(T.far)).toHaveCount(0);
+    await expect(feed(page).getByText(T.plan(1))).toHaveCount(0);
 
     await page.getByRole("button", { name: "This weekend" }).click();
     await expect(page).toHaveURL(/when=weekend/);
@@ -242,9 +247,9 @@ test.describe("as a man", () => {
       "aria-pressed",
       "false",
     );
-    await expect(page.getByText(T.nextWeek)).toHaveCount(0); // a different week
-    await expect(page.getByText(T.far)).toHaveCount(0);
-    if (hasWeekendPlan) await expect(page.getByText(T.weekend)).toBeVisible();
+    await expect(feed(page).getByText(T.nextWeek)).toHaveCount(0); // a different week
+    await expect(feed(page).getByText(T.far)).toHaveCount(0);
+    if (hasWeekendPlan) await expect(feed(page).getByText(T.weekend)).toBeVisible();
     else
       test
         .info()
@@ -253,20 +258,25 @@ test.describe("as a man", () => {
 
   test("pick a day: only plans starting that Karachi day", async ({ page }) => {
     await page.goto(discover({ when: "next-week" }));
-    const day = page.getByLabel("Or pick a day");
-    await hydrated(day);
+    const pick = page.getByRole("button", { name: "Pick a day" });
+    await hydrated(pick);
 
-    await day.fill(datedYmd);
+    // The day sheet: a date field, then "Show plans".
+    await pick.click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Or pick a day").fill(datedYmd);
+    await sheet.getByRole("button", { name: "Show plans" }).click();
     await expect(page).toHaveURL(new RegExp(`date=${datedYmd}`));
     await expect(page).not.toHaveURL(/when=/); // a day replaces the preset
-    await expect(page.getByText(T.dated)).toBeVisible();
-    await expect(page.getByText(T.otherDay)).toHaveCount(0);
+    await expect(feed(page).getByText(T.dated)).toBeVisible();
+    await expect(feed(page).getByText(T.otherDay)).toHaveCount(0);
     await expect(cards(page)).toHaveCount(1);
 
     // Choosing a preset clears the day.
     await page.getByRole("button", { name: "This weekend" }).click();
     await expect(page).not.toHaveURL(/date=/);
-    await expect(day).toHaveValue("");
+    await page.getByRole("button", { name: "Pick a day" }).click();
+    await expect(page.getByRole("dialog").getByLabel("Or pick a day")).toHaveValue("");
   });
 
   test("a day that is over shows the empty state instead of failing", async ({ page }) => {
@@ -296,11 +306,16 @@ test.describe("as a man", () => {
 
   test("city switcher changes the URL and the list", async ({ page }) => {
     await page.goto(discover());
-    const select = page.getByLabel("City", { exact: true });
-    await hydrated(select);
-    await expect(select).toHaveValue(city.slug);
+    const button = cityButton(page, city.name);
+    await hydrated(button);
 
-    await select.selectOption("lahore");
+    await button.click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("link", { name: city.name })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await sheet.getByRole("link", { name: "Lahore", exact: true }).click();
     await expect(page).toHaveURL(/city=lahore/);
     await expect(page.getByRole("heading", { level: 1, name: "Plans in Lahore" })).toBeVisible();
     expect(await titles(page)).not.toContain(T.plan(1));
@@ -343,7 +358,7 @@ test.describe("as a woman", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: `Plans in ${home!.name_en}` }),
     ).toBeVisible();
-    await expect(page.getByLabel("City", { exact: true })).toHaveValue(home!.slug);
+    await expect(cityButton(page, home!.name_en)).toBeVisible();
   });
 });
 

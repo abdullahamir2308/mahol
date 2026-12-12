@@ -20,9 +20,10 @@ test("peek", async ({ browser, baseURL }) => {
   }
   const page = await context.newPage();
   page.on("console", (msg) => {
-    if (msg.type() === "error" || msg.type() === "warning") console.log(`[${msg.type()}]`, msg.text().slice(0, 400));
+    if (msg.type() === "error" || msg.type() === "warning")
+      console.warn(`[${msg.type()}]`, msg.text().slice(0, 400));
   });
-  page.on("pageerror", (err) => console.log("[pageerror]", err.message.slice(0, 400)));
+  page.on("pageerror", (err) => console.warn("[pageerror]", err.message.slice(0, 400)));
   await page.goto(process.env.PEEK_PATH ?? "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
   for (const name of (process.env.PEEK_CLICK ?? "").split("|").filter(Boolean)) {
