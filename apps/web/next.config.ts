@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { supabaseCoverPatterns } from "./lib/covers/remote-patterns";
 import { withSentry } from "./sentry.build.config";
 
 // Locale comes from a cookie / Accept-Language (no /en or /ur URL prefix), see i18n/request.ts.
@@ -10,6 +11,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Workspace packages ship TypeScript source.
   transpilePackages: ["@mahol/ui", "@mahol/i18n"],
+  images: {
+    remotePatterns: supabaseCoverPatterns(),
+    formats: ["image/webp"],
+    // Library covers are immutable static files; keep optimised variants for 31 days.
+    minimumCacheTTL: 2_678_400,
+  },
   experimental: {
     // Import only the icons/components that are used from these barrels.
     optimizePackageImports: ["lucide-react", "@mahol/ui"],
@@ -34,7 +41,7 @@ const nextConfig: NextConfig = {
       },
       {
         // Icons and brand images are content-addressed by file name when they change; a day is safe.
-        source: "/(icons|brand)/:path*",
+        source: "/(icons|brand|covers)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
       },
     ];

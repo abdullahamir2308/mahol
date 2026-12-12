@@ -12,9 +12,15 @@ const mocks = vi.hoisted(() => ({
   revalidate: vi.fn(),
   cancel: vi.fn(),
   after: vi.fn((fn: () => unknown) => void fn()),
+  removeCovers: vi.fn(),
+  warn: vi.fn(),
 }));
 
-vi.mock("@/lib/log", () => ({ withActionContext: (_name: string, fn: unknown) => fn }));
+vi.mock("@/lib/log", () => ({
+  withActionContext: (_name: string, fn: unknown) => fn,
+  logger: { warn: mocks.warn },
+}));
+vi.mock("@/lib/covers/storage", () => ({ removeStaleCovers: mocks.removeCovers }));
 vi.mock("@/lib/analytics/server", () => ({ trackServer: mocks.track }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/server", () => ({ after: mocks.after }));
@@ -43,6 +49,8 @@ beforeEach(() => {
   mocks.revalidate.mockReset();
   mocks.cancel.mockReset().mockResolvedValue({});
   mocks.after.mockClear();
+  mocks.removeCovers.mockReset().mockResolvedValue(0);
+  mocks.warn.mockReset();
 });
 
 describe("leavePlanAction", () => {
@@ -123,6 +131,21 @@ describe("deleteDraftAction", () => {
       { kind: "eq", column: "status", value: "draft" },
     ]);
     expect(mocks.revalidate).toHaveBeenCalledWith("/plans");
+  });
+
+  it("removes the draft's cover objects first, as the host (storage RLS), all of them", async () => {
+    const db = signedIn((call) => (call.op === "delete" ? { data: [{ id: PLAN }] } : undefined));
+    await deleteDraftAction({ planId: PLAN });
+    expect(mocks.removeCovers).toHaveBeenCalledWith(db.client, PLAN, null);
+  });
+
+  it("still deletes the draft when cover cleanup fails, and logs it", async () => {
+    mocks.removeCovers.mockRejectedValue(new Error("storage down"));
+    signedIn((call) => (call.op === "delete" ? { data: [{ id: PLAN }] } : undefined));
+    expect(await deleteDraftAction({ planId: PLAN })).toEqual({ status: "ok" });
+    expect(mocks.warn).toHaveBeenCalledWith("draft cover cleanup failed", {
+      error: "storage down",
+    });
   });
 
   it("says the plan is gone when nothing matched (not theirs, not a draft, or deleted)", async () => {
