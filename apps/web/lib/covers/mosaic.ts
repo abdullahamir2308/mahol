@@ -10,9 +10,9 @@ const MOSAIC_COUNT = 4;
  */
 export const MOSAIC_CANDIDATES = [
   "travel-trips/6",
-  "sports/3",
   "womens-circles/5",
   "bikes-cars/4",
+  "sports/3",
   "gaming-esports/5",
   "tech-startups/3",
   "travel-trips/1",
