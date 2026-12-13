@@ -1,0 +1,84 @@
+name: Lighthouse
+
+# docs/ops.md §8.1: Lighthouse runs nightly (budgets run per PR in ci.yml). Mobile emulation with
+# Lighthouse's simulated slow 4G, 3 runs per page, median. Landing, Discover (signed in) and a plan page,
+# against a production build on the local Supabase stack (the same setup as the e2e job).
+# Not part of "CI passed": a shared 2-core runner is noisy, so this reports instead of blocking merges.
+# Runs on a PR only when the Lighthouse files themselves change. Local run: docs/qa/phase-1/lighthouse.md.
+on:
+  schedule:
+    - cron: "0 22 * * *" # 03:00 Pakistan time
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/lighthouse.yml"
+      - "e2e/scripts/lighthouse.mjs"
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  lighthouse:
+    name: lighthouse (mobile, slow 4G, median of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - name: supabase start
+        run: pnpm db:start
+      - name: Export local Supabase URL and keys (local CLI defaults, not secrets)
+        run: |
+          pnpm --silent --filter @mahol/db exec supabase status -o json --workdir ../.. \
+            | sed -n '/^{/,$p' > "$RUNNER_TEMP/sb.json"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' "$RUNNER_TEMP/sb.json")"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(jq -r '.PUBLISHABLE_KEY // .ANON_KEY' "$RUNNER_TEMP/sb.json")"
+          } >> "$GITHUB_ENV"
+      - name: Build web against local Supabase
+        run: pnpm --filter @mahol/web build
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+      - name: Install Chromium
+        run: pnpm --filter @mahol/e2e exec playwright install --with-deps chromium
+      - name: Start the production server
+        run: |
+          pnpm --filter @mahol/web exec next start --port 3100 > "$RUNNER_TEMP/next.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fsS http://localhost:3100/api/health > /dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/next.log"
+          echo "::error::next start did not become healthy"
+          exit 1
+        env:
+          GIT_COMMIT_SHA: ${{ github.sha }}
+      - name: Lighthouse
+        run: pnpm --filter @mahol/e2e run lighthouse
+        env:
+          LH_BASE_URL: http://localhost:3100
+          LH_MIN_PERF: "85"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f e2e/.lighthouseci/summary.md ]; then cat e2e/.lighthouseci/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lighthouse-reports
+          path: e2e/.lighthouseci
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: supabase stop
+        if: always()
+        run: pnpm db:stop
