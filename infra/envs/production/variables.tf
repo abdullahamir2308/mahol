@@ -188,3 +188,9 @@ variable "github_reviewer_user_ids" {
   type        = list(number)
   default     = []
 }
+
+variable "before_user_created_hook" {
+  description = "Enable the Auth Before User Created hook (private.hook_before_user_created). Keep false until the first release has run the migrations that create the function, then true (infra/MANUAL.md)."
+  type        = bool
+  default     = false
+}
