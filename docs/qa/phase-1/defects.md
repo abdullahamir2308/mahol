@@ -17,10 +17,10 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
 | D-7 | Low | Discover LCP about 3.0 s on simulated slow 4G (goal 2.5 s) | **Open** |
 | D-8 | Low | `measure-bundle.mjs` crashed on Windows and silently measured a redirect target | Fixed in PR #33 |
 | D-9 | Low | Next 16.5 writes `apps/web/AGENTS.md` and rewrites tracked `next-env.d.ts` | Fixed in PR #34 |
-| D-10 | Low | Urdu plan page: the full stop after the host name shows before the name | Fixed in this PR |
-| D-11 | Low | Urdu sign-in: the `+92` prefix sits to the right of the digits | Fixed in this PR (decision: always left) |
-| D-12 | Low | Back-to-back local e2e runs hit the Auth OTP rate limits (30 SMS per hour) and slow down | Fixed in this PR (local stack needs a restart) |
-| D-13 | Info | Docs disagree on the first-load JS budget (150 KB vs 170 KB) | Decided; docs and ratchet spec updated in this PR |
+| D-10 | Low | Urdu plan page: the full stop after the host name shows before the name | Fixed in PR #40 |
+| D-11 | Low | Urdu sign-in: the `+92` prefix sits to the right of the digits | Fixed in PR #40 (decision: always left) |
+| D-12 | Low | Back-to-back local e2e runs hit the Auth OTP rate limits (30 SMS per hour) and slow down | Fixed in PR #40 (local stack needs a restart) |
+| D-13 | Info | Docs disagree on the first-load JS budget (150 KB vs 170 KB) | Decided; docs and ratchet spec updated in PR #40 |
 
 ## Details
 
@@ -72,24 +72,25 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
 - Repro: run `pnpm dev` or `pnpm build`. A new `apps/web/AGENTS.md` appears and `next-env.d.ts` shows as modified. Fix: `agentRules: false`,
   `experimental.agentUpgrade: false`, `next-env.d.ts` untracked and ignored, typecheck runs `next typegen` first. A unit test pins it.
 
-### D-10 (Low, fixed in this PR): bidi problem in the Urdu host card
+### D-10 (Low, fixed in PR #40): bidi problem in the Urdu host card
 - Repro: set the language to Urdu, sign in as any member and open a plan that shows a host (`/p/<id>`). Evidence: `img/37-urdu-host-card.jpg`.
 - Expected: "میزبان: Fahad F." with the full stop at the end of the name. Actual: the full stop is drawn before "Fahad" (".Fahad F") because the Latin name
   is a left-to-right run inside right-to-left text and the trailing "." takes the paragraph direction.
 - Fix idea: render names inside `<bdi>` (or add Unicode isolates) in `apps/web/app/p/[id]/page.tsx` where `planCard.hostedBy` is interpolated; check the other
   `{name}` messages ("Plans hosted by", requests list) the same way. Names are not translated, so Latin names in Urdu strings will hit this wherever they end a sentence.
 - Fix: `withBdiName()` and `isolateName()` in `apps/web/app/p/[id]/_lib/person-name.ts`. Visible text wraps the name in `<bdi>` (plan page host card, "Plans hosted by" on `/u/<id>`); strings that cannot hold
-  markup (the Approve/Decline `aria-label`s and the approved toast on the requests page) use the Unicode isolate (U+2068 ... U+2069). Catalog strings are unchanged. Unit tests use the real `en` and `ur` catalogs.
-  Not fixed here (outside this PR's paths): `Facepile` (`ui.facepile.two/many/oneAndOthers`) and `AvatarStack` (`ui.avatarStack.goingNames`) in `packages/ui` put names in sentences the same way.
+  markup (the Approve/Decline `aria-label`s and the approved toast on the requests page) use the Unicode isolate (U+2068 ... U+2069) in Urdu only, so English names and accessible names stay plain. Catalog strings are unchanged. Unit tests use the real `en` and `ur` catalogs.
+  Not touched (outside this PR's paths, no visible bug today): `Facepile` (`ui.facepile.*`) and `AvatarStack` (`ui.avatarStack.goingNames`) in `packages/ui` also put names in sentences, but they only receive first
+  names (no trailing full stop), so nothing is misplaced. If a name there ever carries punctuation, wrap it with `<bdi>` (or an isolate in the `aria-label`) in those components.
 
-### D-11 (Low, fixed in this PR): `+92` prefix position in Urdu
+### D-11 (Low, fixed in PR #40): `+92` prefix position in Urdu
 - Repro: open `/sign-in` with the language set to Urdu (`img/38-urdu-signin.jpg`). The prefix is at the start edge, which is the right in RTL, so the number
   reads "3001234567 +92". `packages/ui/src/components/phone-input.tsx` says this is on purpose ("prefix sits at the start edge"). Digits are correctly left-to-right.
   Ask design whether the prefix should stay left of the digits in both languages.
 - Decision (DECISIONS.md 2026-12-13): the phone field is always left-to-right, prefix on the visual left in en and ur. Fix: `dir="ltr"` on the field group in `phone-input.tsx`; the logical
   utilities inside it then resolve to left and right. Label, hint and error still follow the page. Tests check the direction under an RTL page and that no physical left/right classes are used.
 
-### D-12 (Low, fixed in this PR): local OTP rate limits make repeated e2e runs slow and flaky
+### D-12 (Low, fixed in PR #40): local OTP rate limits make repeated e2e runs slow and flaky
 - Repro: run `pnpm e2e` twice, or the suite and the walkthrough, within an hour on the same local stack. Each worker signs in through the real OTP API
   (`signInWithApi`), and `supabase/config.jsonc` caps `sms_sent` at 30 per hour (and `sign_in_sign_ups` / `token_verifications` at 30 per 5 minutes per IP).
 - Expected: the second run is as fast as the first. Actual: the API answers 429 and the fixture waits 5.5 s per retry (up to 6), so single tests take

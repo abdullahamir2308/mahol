@@ -66,14 +66,25 @@ describe("withBdiName", () => {
 });
 
 describe("isolateName", () => {
-  it("adds a first-strong isolate around the name for strings that cannot hold markup", () => {
-    expect(isolateName("Fahad F.")).toBe(`${FSI}Fahad F.${PDI}`);
-    expect(isolateName("")).toBe("");
+  it("adds a first-strong isolate around the name in a right-to-left locale", () => {
+    expect(isolateName("Fahad F.", "ur")).toBe(`${FSI}Fahad F.${PDI}`);
+    expect(isolateName("", "ur")).toBe("");
+  });
+
+  it("leaves the name alone in English, so accessible names and on-screen text stay plain", async () => {
+    expect(isolateName("Fahad F.", "en")).toBe("Fahad F.");
+    const { requests } = await translator("en");
+    expect(requests("pending.approveLabel", { name: isolateName("Bilal B.", "en") })).toBe(
+      "Approve Bilal B.",
+    );
+    expect(requests("toast.approved", { name: isolateName("Bilal B.", "en") })).toBe(
+      "Bilal B. approved",
+    );
   });
 
   it("keeps the name isolated inside the Approve and Decline labels and the toast (Urdu)", async () => {
     const { requests } = await translator("ur");
-    const who = isolateName("Fahad F.");
+    const who = isolateName("Fahad F.", "ur");
     expect(requests("pending.approveLabel", { name: who })).toBe(
       `${FSI}Fahad F.${PDI} کو قبول کریں`,
     );

@@ -1,3 +1,4 @@
+import { dirOf, type Locale } from "@mahol/i18n";
 import { createElement, Fragment, type ReactNode } from "react";
 
 /**
@@ -10,7 +11,9 @@ import { createElement, Fragment, type ReactNode } from "react";
  *
  *   - Visible text: `withBdiName()` wraps the name in `<bdi>`.
  *   - Strings that cannot hold markup (aria-label, toast titles): `isolateName()` adds the Unicode
- *     first-strong isolate (FSI ... PDI), which is what `<bdi>` does in the browser.
+ *     first-strong isolate (FSI ... PDI), which is what `<bdi>` does in the browser. Only in right-to-left
+ *     locales: in left-to-right text it changes nothing visible, and the extra characters would end up in
+ *     accessible names and on-screen text that tests and search match.
  */
 
 /** A character no name or catalog string contains; marks where the name goes while the message is formatted. */
@@ -38,7 +41,7 @@ export function withBdiName(format: (name: string) => string, name: string): Rea
 const FSI = String.fromCodePoint(0x2068);
 const PDI = String.fromCodePoint(0x2069);
 
-/** The name, isolated, for a string that cannot contain markup (`aria-label`, toast titles). */
-export function isolateName(name: string): string {
-  return name ? `${FSI}${name}${PDI}` : name;
+/** The name, isolated in right-to-left locales, for a string that cannot contain markup (`aria-label`, toast titles). */
+export function isolateName(name: string, locale: Locale): string {
+  return name && dirOf(locale) === "rtl" ? `${FSI}${name}${PDI}` : name;
 }

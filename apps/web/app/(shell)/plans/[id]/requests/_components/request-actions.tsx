@@ -2,7 +2,7 @@
 
 import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import { Button, Sheet, useToast } from "@mahol/ui";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { decideRequestAction } from "../actions";
@@ -27,8 +27,9 @@ export function RequestActions({
   lastSpot: boolean;
 }) {
   const t = useTranslations("requests");
+  const locale = useLocale();
   // Names are Latin even in Urdu text; isolate them so the full stop stays with the name (D-10).
-  const who = isolateName(name);
+  const who = isolateName(name, locale);
   const router = useRouter();
   const { toast } = useToast();
   const [confirming, setConfirming] = useState(false);
