@@ -1,7 +1,7 @@
 # Mahol state
-Updated: 2026-12-13 PKT by Orchestrator (handoff: start the next session from here)
-Current phase: 1 — in progress (Wave 3 mostly done; staging web deploy and production setup remain)
-Last tag: none   Staging: Supabase hhptefoldwnxcgdwmewy (ap-south-1), all 18 migrations applied by CI; Vercel project `mahol-staging` created (Hobby), no web deploy yet (waits for VERCEL_TOKEN)   Prod: not yet
+Updated: 2026-12-13 PKT (afternoon) by Orchestrator (handoff: start the next session from here)
+Current phase: 1 — in progress (staging is live; production setup and the gate remain)
+Last tag: none   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, functions in bom1, Vercel Authentication on; share link from the dashboard) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 ## Done (by workstream, PR links)
 - Bootstrap + plan (#1), Supabase staging MCP + decisions (#2), Wave 1 notes (#6), Dependabot @types/node rule (#7).
@@ -20,26 +20,28 @@ Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 - Staging on Vercel Hobby: project `mahol-staging`, env vars, bypass secret, workflow (#32).
 - QA: e2e hardening + privacy specs, 70/70 (#29); bundle trims + per-route ratchet (#33); no AGENTS.md/next-env churn (#34); Lighthouse script + nightly workflow (#35); browser walkthrough 44/44 PASS + defects log (#37, docs/qa/phase-1/).
 - Lighthouse mobile (median, CI runner): landing 96, Discover 86, plan page 97 (DoD ≥ 85 locally; staging not yet measured).
+## Session 2026-12-13 (afternoon), done
+- QA follow-ups D-10..D-13: bidi names, LTR phone field, local OTP limits, hard JS budgets (#40).
+- Hosted staging Auth applied by CI: test OTP numbers, before_user_created hook, SMS cap, inert Twilio placeholders, staging-only allow-list; demo seed on first run (#39, reviewed, 9 findings fixed). Verified: test number signs in, male user sees 10 men_only + 20 family plans and no women_only; real numbers get sms_send_failed.
+- VERCEL_TOKEN set; first staging web deploys. Smoke fix (local-stack auth specs skip on a deployed URL) + functions pinned to bom1 (#42). Run 49096320385: deploy + smoke green (5 passed); x-vercel-id shows bom1. Auto-rollback was exercised for real once (run 49094931412 reverted after a smoke failure). Issues #41, #43 closed.
 ## In progress / parked (why)
-- QA follow-ups, decided but not built (agent hit a usage limit): D-13 budgets = shell ≤150 KB, Discover/plan ≤170 KB, signed-in routes ratchet (≤200 by Phase 2), update design.md §2.7.4 and the ratchet spec; D-11 phone field always LTR with the prefix on the visual left in both locales; D-10 `<bdi>` around Latin names in Urdu text; D-12 raise the local-only OTP rate limit in config.jsonc. See docs/qa/phase-1/defects.md.
-- First staging web deploy: waits for Abdullah's VERCEL_TOKEN (GitHub → Settings → Environments → staging).
-- Hosted staging auth: enable test OTP numbers and the before_user_created hook on hhptefoldwnxcgdwmewy so sign-in works on staging. The Send SMS hook needs an Edge Function (HTTP hook) on hosted projects; until then Twilio Geo Permissions (Pakistan only) is the guard.
+- Small follow-ups: docs/qa/phase-1/bundle-budget.md lines 5-6, 41 still say 150 KB; shared local stacks need `supabase stop && supabase start` for the new rate limits (also D-1); the 4 skipped auth specs could run on staging if the smoke step gets the staging URL + publishable key.
+- HTTP Send SMS hook (Edge Function) for hosted projects: not built; until then Twilio Geo Permissions (Pakistan only) is the guard.
 ## Decisions since last phase (link DECISIONS.md entries)
 - See the 2026-12-11 and 2026-12-12 entries (bootstrap, TS 5.9, Supabase CLI via npm, free GitHub, staging on Free, logged-out plan access, Women's circles, tooling pins, config.jsonc, DB-enforced sign-up gate, accepted closed-beta auth risks, accepted plan-cover risks, visual direction v2 approved).
 ## Known issues
 - No branch protection (free GitHub); release.yml uses a software gate.
-- Auth hooks (before_user_created, send_sms) and test OTPs are in local config only; hosted staging/prod need them (see In progress).
+- Production Auth (hook, Twilio) is manual (docs/runbooks/deploy.md, infra/MANUAL.md); hook defaults off in infra/envs/production until the first release ran migrations.
+- Staging is demo-only: public test numbers + code 123456 let anyone with the share link sign in as a test user (accepted, no real PII on staging). Public sign-up UI is off (no PostHog flag), so only seeded test users can sign in.
 - First-load JS after #33: / 144, /sign-in 157, /p 157, /discover 160, /plans 175, /profile 188, /create 231 KB gz (budgets decided, see D-13). Discover LCP ~3.0 s vs 2.5 s goal (D-7).
 - OG images use a Latin font only (Urdu titles fall back to the category name).
-- Vercel deploy steps are unverified until the first run with VERCEL_TOKEN.
 - Stale local worktrees/branches under .claude/worktrees and a stale local Supabase stack `mahol-w14` need cleanup at the gate (needs Abdullah's OK).
 - Local only: two env files at the repo root (`.env`, `.env.local`, created 12 Dec by tooling, likely `vercel link`) break the Supabase CLI's `stop/start`; Abdullah to check or move them. A stash `orch-tool-generated-20261213` holds redundant tool edits (.gitignore, next-env.d.ts) and can be dropped.
 ## Needs from Abdullah
-- Now: VERCEL_TOKEN in the GitHub `staging` environment (unblocks the staging site).
 - Open: Vercel Pro (before launch), Twilio (with Geo Permissions = Pakistan only), Sentry, PostHog, Better Stack, HCP Terraform, domain/Cloudflare, prod Supabase (Pro or a free slot).
-- Done: Supabase login, SUPABASE_ACCESS_TOKEN (staging).
+- Done: Supabase login, SUPABASE_ACCESS_TOKEN (staging), VERCEL_TOKEN (staging).
+- Decided: keep mahol-staging NOT Git-connected in Vercel; deploys go only through deploy-staging.yml (migrations first, smoke, auto-rollback).
 ## Next step (new session)
-1. QA follow-ups D-10..D-13 (one small PR, Sonnet).
-2. When VERCEL_TOKEN is set: hosted staging auth config, first staging deploy, e2e + Lighthouse on staging, rollback rehearsal on staging (DoD).
-3. Production: needs the accounts above; then Terraform, release.yml once, invite-only flag off.
-4. Gate: phase-1-report.md, tag phase-1-complete, cleanup.
+1. Measure Lighthouse on staging (DoD: Discover and plan page >= 85) and do one deliberate rollback rehearsal on staging (runbook), record evidence.
+2. Production: needs the accounts above; then Terraform, release.yml once, invite-only flag off.
+3. Gate: phase-1-report.md, tag phase-1-complete, cleanup (stale worktrees/branches, needs Abdullah's OK).
