@@ -66,6 +66,46 @@ describe("PhoneInput", () => {
     expect(screen.getByLabelText(/موبائل|Mobile number/)).toHaveAttribute("dir", "ltr");
   });
 
+  // D-11: the field group is always left-to-right, so the "+92" prefix sits on the visual left of the
+  // digits in Urdu as well. jsdom has no layout, so these check the direction the browser lays out with.
+  it("keeps the whole field group left-to-right under an RTL page, prefix before the digits", () => {
+    renderUi(<Controlled label="موبائل نمبر" />, { locale: "ur" });
+    const input = screen.getByLabelText("موبائل نمبر");
+    const group = input.parentElement!;
+    expect(group).toHaveAttribute("dir", "ltr");
+    // The page itself stays right-to-left.
+    expect(group.closest("[lang]")).toHaveAttribute("dir", "rtl");
+    // Prefix first, then the digits (flex rows start at the left edge in a ltr group).
+    const prefix = screen.getByText("+92");
+    expect(group.firstElementChild).toBe(prefix.closest("span"));
+    expect(group.firstElementChild!.compareDocumentPosition(input)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("leaves the label, hint and error on the page direction", () => {
+    renderUi(<Controlled label="موبائل نمبر" hint="ہم کوڈ بھیجیں گے۔" error="غلط نمبر" />, {
+      locale: "ur",
+    });
+    const group = screen.getByLabelText("موبائل نمبر").parentElement!;
+    for (const text of ["موبائل نمبر", "ہم کوڈ بھیجیں گے۔", "غلط نمبر"]) {
+      const el = screen.getByText(text);
+      expect(group.contains(el)).toBe(false);
+      expect(el.closest("[dir]")).toHaveAttribute("dir", "rtl");
+    }
+  });
+
+  it("sets the group direction in English too, and uses logical spacing only", () => {
+    const { container } = renderUi(<Controlled />);
+    const group = screen.getByLabelText("Mobile number").parentElement!;
+    expect(group).toHaveAttribute("dir", "ltr");
+    // Logical utilities resolve against the group's dir; no physical left/right classes (CLAUDE.md).
+    const physical =
+      /^(?:-?[mp][lr]-|text-(?:left|right)$|(?:left|right)-|(?:rounded|border)-[lr]\b)/;
+    const classes = [...container.querySelectorAll("[class]")].flatMap((el) => [...el.classList]);
+    expect(classes.filter((c) => physical.test(c.replace(/^.*:/, "")))).toEqual([]);
+  });
+
   it("supports another country code", () => {
     const onValue = vi.fn();
     renderUi(<Controlled countryCode="+44" onValue={onValue} />);

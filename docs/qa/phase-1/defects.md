@@ -4,7 +4,7 @@ Found while hardening the e2e suite, running the browser walkthrough ([walkthrou
 Lighthouse. Severity: High = data leak, broken core flow or release blocker. Med = a gate or flow is unreliable or misses its budget.
 Low = polish or a minor deviation. Info = needs a decision, not a code change.
 
-**Totals: High 0, Med 5 (3 fixed, 1 partly fixed, 1 open), Low 7 (3 fixed, 4 open), Info 1.** No auth, RLS or migration defect was found.
+**Totals: High 0, Med 5 (3 fixed, 1 partly fixed, 1 open), Low 7 (6 fixed, 1 open), Info 1 (decided).** No auth, RLS or migration defect was found.
 
 | ID | Sev | Defect | Status |
 |---|---|---|---|
@@ -13,14 +13,14 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
 | D-3 | Low | Golden-path test asserts text that matches two elements | Fixed in PR #29 |
 | D-4 | Med | e2e tests time out under CPU load (5 s expect timeout) | Fixed in PR #29 |
 | D-5 | Med | `/sign-in` first-load JS was 266.8 KB gzip (budget 150) | Fixed in PR #33 (now 156.8) |
-| D-6 | Med | Discover 159.7 and plan page 156.6 KB gzip are above the 150 KB target (within ops.md 170); My plans 174.5, Profile 187.5, Create 231.0 are above both | **Partly fixed** in PR #33, rest open |
+| D-6 | Med | Discover 159.7, plan page 156.6 and sign-in 156.1 KB gzip now meet the 170 KB hard budget (D-13); My plans 174.5, Profile 187.5 and Create 231.0 are above the 170 KB line and sit on the ratchet (target 200 KB by Phase 2) | **Partly fixed** in PR #33, signed-in routes open |
 | D-7 | Low | Discover LCP about 3.0 s on simulated slow 4G (goal 2.5 s) | **Open** |
 | D-8 | Low | `measure-bundle.mjs` crashed on Windows and silently measured a redirect target | Fixed in PR #33 |
 | D-9 | Low | Next 16.5 writes `apps/web/AGENTS.md` and rewrites tracked `next-env.d.ts` | Fixed in PR #34 |
-| D-10 | Low | Urdu plan page: the full stop after the host name shows before the name | **Open** |
-| D-11 | Low | Urdu sign-in: the `+92` prefix sits to the right of the digits | **Open** (design call) |
-| D-12 | Low | Back-to-back local e2e runs hit the Auth OTP rate limits (30 SMS per hour) and slow down | **Open** (local config, Orchestrator) |
-| D-13 | Info | Docs disagree on the first-load JS budget (150 KB vs 170 KB) | **Open** (decision) |
+| D-10 | Low | Urdu plan page: the full stop after the host name shows before the name | Fixed in this PR |
+| D-11 | Low | Urdu sign-in: the `+92` prefix sits to the right of the digits | Fixed in this PR (decision: always left) |
+| D-12 | Low | Back-to-back local e2e runs hit the Auth OTP rate limits (30 SMS per hour) and slow down | Fixed in this PR (local stack needs a restart) |
+| D-13 | Info | Docs disagree on the first-load JS budget (150 KB vs 170 KB) | Decided; docs and ratchet spec updated in this PR |
 
 ## Details
 
@@ -72,19 +72,24 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
 - Repro: run `pnpm dev` or `pnpm build`. A new `apps/web/AGENTS.md` appears and `next-env.d.ts` shows as modified. Fix: `agentRules: false`,
   `experimental.agentUpgrade: false`, `next-env.d.ts` untracked and ignored, typecheck runs `next typegen` first. A unit test pins it.
 
-### D-10 (Low, open): bidi problem in the Urdu host card
+### D-10 (Low, fixed in this PR): bidi problem in the Urdu host card
 - Repro: set the language to Urdu, sign in as any member and open a plan that shows a host (`/p/<id>`). Evidence: `img/37-urdu-host-card.jpg`.
 - Expected: "میزبان: Fahad F." with the full stop at the end of the name. Actual: the full stop is drawn before "Fahad" (".Fahad F") because the Latin name
   is a left-to-right run inside right-to-left text and the trailing "." takes the paragraph direction.
 - Fix idea: render names inside `<bdi>` (or add Unicode isolates) in `apps/web/app/p/[id]/page.tsx` where `planCard.hostedBy` is interpolated; check the other
   `{name}` messages ("Plans hosted by", requests list) the same way. Names are not translated, so Latin names in Urdu strings will hit this wherever they end a sentence.
+- Fix: `withBdiName()` and `isolateName()` in `apps/web/app/p/[id]/_lib/person-name.ts`. Visible text wraps the name in `<bdi>` (plan page host card, "Plans hosted by" on `/u/<id>`); strings that cannot hold
+  markup (the Approve/Decline `aria-label`s and the approved toast on the requests page) use the Unicode isolate (U+2068 ... U+2069). Catalog strings are unchanged. Unit tests use the real `en` and `ur` catalogs.
+  Not fixed here (outside this PR's paths): `Facepile` (`ui.facepile.two/many/oneAndOthers`) and `AvatarStack` (`ui.avatarStack.goingNames`) in `packages/ui` put names in sentences the same way.
 
-### D-11 (Low, open, design call): `+92` prefix position in Urdu
+### D-11 (Low, fixed in this PR): `+92` prefix position in Urdu
 - Repro: open `/sign-in` with the language set to Urdu (`img/38-urdu-signin.jpg`). The prefix is at the start edge, which is the right in RTL, so the number
   reads "3001234567 +92". `packages/ui/src/components/phone-input.tsx` says this is on purpose ("prefix sits at the start edge"). Digits are correctly left-to-right.
   Ask design whether the prefix should stay left of the digits in both languages.
+- Decision (DECISIONS.md 2026-12-13): the phone field is always left-to-right, prefix on the visual left in en and ur. Fix: `dir="ltr"` on the field group in `phone-input.tsx`; the logical
+  utilities inside it then resolve to left and right. Label, hint and error still follow the page. Tests check the direction under an RTL page and that no physical left/right classes are used.
 
-### D-12 (Low, open, Orchestrator): local OTP rate limits make repeated e2e runs slow and flaky
+### D-12 (Low, fixed in this PR): local OTP rate limits make repeated e2e runs slow and flaky
 - Repro: run `pnpm e2e` twice, or the suite and the walkthrough, within an hour on the same local stack. Each worker signs in through the real OTP API
   (`signInWithApi`), and `supabase/config.jsonc` caps `sms_sent` at 30 per hour (and `sign_in_sign_ups` / `token_verifications` at 30 per 5 minutes per IP).
 - Expected: the second run is as fast as the first. Actual: the API answers 429 and the fixture waits 5.5 s per retry (up to 6), so single tests take
@@ -92,10 +97,15 @@ Low = polish or a minor deviation. Info = needs a decision, not a code change.
   and CI starts a fresh stack.
 - Fix idea (auth config, so not done by me): raise `sms_sent`, `sign_in_sign_ups` and `token_verifications` in the local `supabase/config.jsonc`
   (these keys are local-only), or have the fixtures sign test users in with a password instead of an OTP.
+- Fix: `sms_sent`, `sign_in_sign_ups` and `token_verifications` are 1000 in `supabase/config.jsonc`, with a comment that they are local-only (hosted projects are configured separately; CI never pushes config).
+  The auth container reads its limits when it is created, so an existing local stack needs `supabase stop && supabase start` (same as D-1) before the change takes effect.
 
-### D-13 (Info, open): conflicting budget figures
+### D-13 (Info, decided): conflicting budget figures
 - `docs/design.md` 2.7.4 says the shell's initial JS stays at or under 150 KB gz; `docs/ops.md` 8.6 says 170 KB for Discover and the plan page. The task brief used 150 KB
   for both. Pick one number and scope so the ratchet in `bundle-budget.spec.ts` can become a hard budget.
+- Decision (DECISIONS.md 2026-12-13), gzip: `/` at most 150 KB; `/sign-in`, `/discover` and `/p/[id]` at most 170 KB, as hard budgets; signed-in routes (`/plans`, `/profile`, `/create`; `/onboarding` once measured)
+  stay on the ratchet (cannot grow), target 200 KB or less by Phase 2. `bundle-budget.spec.ts`, `design.md` 2.7.4 and `ops.md` 8.6 now state the same numbers. Note: the hard limits for `/sign-in`, `/discover`
+  and `/p/[id]` are looser than the old ratchets (162, 166 and 162), so a route can now grow by up to about 10 KB before the spec fails; `docs/qa/phase-1/bundle-budget.md` still describes the old 150 KB reading.
 
 ## Checks that held (no defect)
 - A man cannot see a women-only plan: not in Discover, and `/p/<id>` says "This plan isn't available" (walkthrough 6.1, plus `privacy.spec.ts` in PR #29, and `plan-page.spec.ts`).

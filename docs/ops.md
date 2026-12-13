@@ -85,7 +85,7 @@ Roles: `anon`, `user_male`, `user_female`, `owner`, `host`, `approved_member`, `
 
 ### 8.6 Performance budgets
 
-Initial JS per route ≤ 170 KB gz (Discover, plan page), LCP < 2.5s and INP < 200ms on mobile 4G emulation, images ≤ 150 KB, plan page TTFB < 600 ms from Pakistan (measure with Better Stack checks from the nearest region).
+Initial JS (gzip, measured on the production build by `e2e/specs/bundle-budget.spec.ts`; the same numbers are in `docs/design.md` §2.7.4): the landing shell `/` ≤ 150 KB; `/sign-in`, `/discover` and `/p/[id]` ≤ 170 KB, as hard budgets. The signed-in routes `/plans`, `/profile` and `/create` (and `/onboarding`, once measured) may not grow past their measured size (a ratchet), with a target of ≤ 200 KB by Phase 2. LCP < 2.5s and INP < 200ms on mobile 4G emulation, images ≤ 150 KB, plan page TTFB < 600 ms from Pakistan (measure with Better Stack checks from the nearest region).
 
 ## 9. Monitoring and observability
 

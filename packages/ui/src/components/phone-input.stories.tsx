@@ -45,6 +45,7 @@ export const Error: Story = () => (
   </Frame>
 );
 
+/** Label, hint and error follow the page (right-to-left); the field group stays left-to-right with "+92" on the left (D-11). */
 export const Rtl: Story = () => (
   <Frame locale="ur">
     <Controlled

@@ -1,5 +1,6 @@
 "use client";
 
+import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import { Button, Sheet, useToast } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -26,6 +27,8 @@ export function RequestActions({
   lastSpot: boolean;
 }) {
   const t = useTranslations("requests");
+  // Names are Latin even in Urdu text; isolate them so the full stop stays with the name (D-10).
+  const who = isolateName(name);
   const router = useRouter();
   const { toast } = useToast();
   const [confirming, setConfirming] = useState(false);
@@ -41,7 +44,7 @@ export function RequestActions({
           toast({ title: result.message, tone: "error" });
         } else {
           toast({
-            title: approve ? t("toast.approved", { name }) : t("toast.declined"),
+            title: approve ? t("toast.approved", { name: who }) : t("toast.declined"),
             tone: "success",
           });
           router.refresh();
@@ -60,7 +63,7 @@ export function RequestActions({
       <Button
         loading={busy === "approve"}
         disabled={!canApprove || pending}
-        aria-label={t("pending.approveLabel", { name })}
+        aria-label={t("pending.approveLabel", { name: who })}
         onClick={() => (lastSpot ? setConfirming(true) : decide(true))}
       >
         {t("pending.approve")}
@@ -69,7 +72,7 @@ export function RequestActions({
         variant="secondary"
         loading={busy === "decline"}
         disabled={!canDecline || pending}
-        aria-label={t("pending.declineLabel", { name })}
+        aria-label={t("pending.declineLabel", { name: who })}
         onClick={() => decide(false)}
       >
         {t("pending.decline")}
