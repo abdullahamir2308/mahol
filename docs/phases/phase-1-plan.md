@@ -26,4 +26,4 @@ Docs + minimal scaffold (root `package.json`, `pnpm-workspace.yaml`, `turbo.json
 ## Status
 - Wave 1: merged (#4, #3, #9).
 - Wave 2: merged (#12, #14, #17, #16, #22). Design v2 (#26) merged between Wave 2 and Wave 3 at Abdullah's request.
-- Wave 3: started 12 Dec 2026.
+- Wave 3: QA, security review and fixes merged (#28–#37, see STATE). Remaining: QA follow-ups, staging web deploy, production.
