@@ -64,6 +64,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm test
+      # Root scripts (scripts/**): plain node:test, fetch mocked, no network or secrets.
+      - name: Root script tests
+        run: node --test "scripts/**/*.test.mjs"
       # TODO(core): fail when coverage of packages/core is below 85% once that package exists.
 
   db:

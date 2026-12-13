@@ -20,7 +20,7 @@ Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm 
 |---|---|---|
 | `static` | Prettier check, ESLint (root and packages), `tsc --noEmit`, actionlint | any error or warning |
 | `gitleaks` | secret scan of the full history (`.gitleaks.toml`) | a secret is found |
-| `unit` | `pnpm test` (Vitest, all packages) | a test fails |
+| `unit` | `pnpm test` (Vitest, all packages), then `node --test "scripts/**/*.test.mjs"` (root scripts) | a test fails |
 | `db` | migration lint, then (via the root `db:*` scripts that delegate to `@mahol/db`) `db:start`, `db:reset`, `db:test` (pgTAP), `test:integration` (50-way `join_plan` concurrency, audience checks through the Data API), and a check that `gen:types` output is committed | any fail. Skips with a notice unless both `supabase/config.toml` and `packages/db` exist |
 | `build` | `pnpm build`, then the service-role guard on `apps/web/.next/static`, uploads the build | build error or a service-role reference in a client bundle |
 | `e2e` | Playwright smoke (Pixel 5 profile) against `next start` on the artifact from `build`: `/` and `/api/health` including the commit SHA | a spec fails |
@@ -54,7 +54,7 @@ Every workflow change is tested before merge:
    ```
 
    On Windows Git Bash prefix `MSYS_NO_PATHCONV=1`.
-2. **Run the logic that is not YAML.** Gate and guard logic lives in scripts with unit tests: `packages/config/ci/*.test.mjs` runs `release-gate.sh`, `check-client-bundle.mjs` and `lint-migrations.mjs` (`pnpm test`). Root `scripts/` use plain `node:test` with a mocked `fetch`: `node --test "scripts/**/*.test.mjs"`. These are not part of `pnpm test` yet; `deploy-staging.yml` runs them right before it applies the Auth config, so a broken script never reaches staging.
+2. **Run the logic that is not YAML.** Gate and guard logic lives in scripts with unit tests: `packages/config/ci/*.test.mjs` runs `release-gate.sh`, `check-client-bundle.mjs` and `lint-migrations.mjs` (`pnpm test`). Root `scripts/` use plain `node:test` with a mocked `fetch`: `node --test "scripts/**/*.test.mjs"`. They run in `ci.yml` job `unit` (step "Root script tests") on every PR, without any secret.
 3. **Run it for real on the PR.** `ci.yml` and `infra.yml` run on the pull request that changes them, so the PR's own checks are the dry run. For `deploy-staging.yml` use Run workflow on the branch (staging steps skip themselves when credentials are missing). `release.yml` can only be exercised by its gate: dispatching it with a wrong `confirm` must fail in job `gate`.
 4. **Optional, local:** [`act`](https://github.com/nektos/act) can run `ci.yml` jobs in Docker (`act -j unit`). It is not required and cannot run the `db`, Docker-in-Docker or Vercel steps faithfully.
 

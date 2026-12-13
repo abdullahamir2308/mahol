@@ -131,15 +131,20 @@ jobs:
       # what differs and verifies. The script refuses any --env but staging.
       - name: Apply staging Auth config
         if: steps.plan.outputs.auth == 'true'
-        run: |
-          node --test "scripts/**/*.test.mjs"
-          node scripts/supabase/hosted-auth-config.mjs --env staging
+        run: node scripts/supabase/hosted-auth-config.mjs --env staging
 
       # seed.sql is not idempotent (plain inserts with fixed ids), so it runs once: only when the first
       # demo user is missing, and inside one transaction so a failure leaves nothing behind.
       # Re-seeding is manual (docs/runbooks/deploy.md, "Staging demo data").
-      - name: Seed staging demo data (first run only)
+      # First the same allow-list as the Auth step (project name must contain "staging"), on its own
+      # so the seed is guarded even when the Auth step is skipped (no STAGING_URL).
+      - name: Check the target is the staging project
+        id: project
         if: steps.plan.outputs.seed == 'true'
+        run: node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
+
+      - name: Seed staging demo data (first run only)
+        if: steps.plan.outputs.seed == 'true' && steps.project.outcome == 'success'
         run: |
           db_query() { .github/scripts/supabase.sh db query --remote --agent no "$@"; }
           seeded="$(db_query --read-only --output-format json \

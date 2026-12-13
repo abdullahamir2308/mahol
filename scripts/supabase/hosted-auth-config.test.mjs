@@ -39,14 +39,27 @@ const EXPECTED_NUMBERS = [
   "923000000093",
 ];
 
-/** A fake Management API: GET returns the stored state, PATCH merges into it. */
-function fakeApi({ name = "mahol-staging", auth = {}, ignoreKeys = [], failWith } = {}) {
+/**
+ * A fake Management API: GET returns the stored state, PATCH merges into it. `glitches` are
+ * returned first, one per call: a status number, or "network" to throw like fetch does.
+ */
+function fakeApi({
+  project = { id: REF, name: "mahol-staging" },
+  auth = {},
+  ignoreKeys = [],
+  failWith,
+  glitches = [],
+} = {}) {
   const state = { ...auth };
   const calls = [];
+  const queue = [...glitches];
   const fetchImpl = async (url, init) => {
     calls.push({ url, method: init.method, headers: init.headers, body: init.body });
+    const glitch = queue.shift();
+    if (glitch === "network") throw new TypeError("fetch failed");
+    if (glitch) return new Response("try later", { status: glitch });
     if (failWith) return new Response(failWith.body, { status: failWith.status });
-    if (url.endsWith(`/v1/projects/${REF}`)) return Response.json({ id: REF, name });
+    if (url.endsWith(`/v1/projects/${REF}`)) return Response.json(project);
     if (url.endsWith(`/v1/projects/${REF}/config/auth`)) {
       if (init.method === "PATCH") {
         for (const [key, value] of Object.entries(JSON.parse(init.body))) {
@@ -60,7 +73,7 @@ function fakeApi({ name = "mahol-staging", auth = {}, ignoreKeys = [], failWith 
   return { fetchImpl, calls, state };
 }
 
-async function invoke(argv, { env = ENV, api = fakeApi() } = {}) {
+async function invoke(argv, { env = ENV, api = fakeApi(), sleeps = [] } = {}) {
   const out = [];
   const err = [];
   const code = await run({
@@ -70,6 +83,9 @@ async function invoke(argv, { env = ENV, api = fakeApi() } = {}) {
     stdout: (line) => out.push(line),
     stderr: (line) => err.push(line),
     now: NOW,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
   });
   return { code, out: out.join("\n"), err: err.join("\n"), api };
 }
@@ -119,6 +135,7 @@ describe("parseArgs", () => {
     assert.deepEqual(parseArgs(["--env", "staging", "--dry-run"]), {
       env: "staging",
       dryRun: true,
+      checkProject: false,
       help: false,
     });
     assert.equal(parseArgs(["--env=staging"]).env, "staging");
@@ -155,12 +172,76 @@ describe("refusals (no network call is made)", () => {
     }
   });
 
-  it("refuses a project whose name says prod, before reading its auth config", async () => {
-    const api = fakeApi({ name: "mahol-prod" });
-    const { code, err } = await invoke(["--env", "staging"], { api });
-    assert.equal(code, 2);
-    assert.match(err, /refusing/);
+  // Allow-list: only a name containing "staging" passes, in both modes.
+  for (const [label, project] of [
+    ["named mahol-prod", { id: REF, name: "mahol-prod" }],
+    ["named mahol", { id: REF, name: "mahol" }],
+    ["with no name", { id: REF }],
+    ["with a non-string name", { id: REF, name: null }],
+  ]) {
+    for (const mode of [[], ["--check-project"]]) {
+      it(`refuses a project ${label}${mode.length ? " (--check-project)" : ""}`, async () => {
+        const api = fakeApi({ project });
+        const { code, err } = await invoke(["--env", "staging", ...mode], { api });
+        assert.equal(code, 2);
+        assert.match(err, /refusing: .*only a project whose name contains "staging"/);
+        assert.equal(api.calls.length, 1, "nothing after the project lookup");
+      });
+    }
+  }
+});
+
+describe("--check-project", () => {
+  it("passes for a staging project with one GET, without STAGING_URL", async () => {
+    const api = fakeApi();
+    const env = { ...ENV, STAGING_URL: "" };
+    const { code, out } = await invoke(["--env", "staging", "--check-project"], { api, env });
+    assert.equal(code, 0);
+    assert.match(out, /Project check passed/);
+    assert.deepEqual(
+      api.calls.map((c) => [c.method, c.url]),
+      [["GET", `https://api.supabase.com/v1/projects/${REF}`]],
+    );
+  });
+
+  it("still needs --env staging and a token", async () => {
+    assert.equal((await invoke(["--check-project"])).code, 2);
+    const env = { ...ENV, SUPABASE_ACCESS_TOKEN: "" };
+    assert.equal((await invoke(["--env", "staging", "--check-project"], { env })).code, 2);
+  });
+});
+
+describe("retries", () => {
+  it("retries 429, 5xx and network errors twice with growing backoff, then succeeds", async () => {
+    const sleeps = [];
+    const api = fakeApi({ glitches: [503, 429] });
+    const { code, out } = await invoke(["--env", "staging", "--check-project"], { api, sleeps });
+    assert.equal(code, 0);
+    assert.deepEqual(sleeps, [1000, 3000]);
+    assert.equal(api.calls.length, 3);
+    assert.match(out, /HTTP 503, retrying in 1000 ms/);
+
+    const net = fakeApi({ glitches: ["network"] });
+    assert.equal((await invoke(["--env", "staging", "--check-project"], { api: net })).code, 0);
+  });
+
+  it("gives up after two retries", async () => {
+    const sleeps = [];
+    const api = fakeApi({ glitches: [500, 502, 504] });
+    const { code, err } = await invoke(["--env", "staging", "--check-project"], { api, sleeps });
+    assert.equal(code, 1);
+    assert.match(err, /HTTP 504/);
+    assert.equal(api.calls.length, 3);
+    assert.deepEqual(sleeps, [1000, 3000]);
+  });
+
+  it("does not retry other 4xx", async () => {
+    const sleeps = [];
+    const api = fakeApi({ glitches: [403] });
+    const { code } = await invoke(["--env", "staging", "--check-project"], { api, sleeps });
+    assert.equal(code, 1);
     assert.equal(api.calls.length, 1);
+    assert.deepEqual(sleeps, []);
   });
 });
 
@@ -176,6 +257,8 @@ describe("dry run", () => {
     assert.match(out, /Dry run: nothing applied/);
     assert.ok(!out.includes(TOKEN) && !err.includes(TOKEN));
     assert.ok(!out.includes("real-looking-secret"));
+    assert.match(out, /sms_test_otp: \(empty\) -> "923000000001=\*{6},/);
+    assert.ok(!out.includes("123456"), "test OTP codes are not printed");
     assert.equal(api.calls[0].headers.Authorization, `Bearer ${TOKEN}`);
   });
 });
@@ -260,6 +343,25 @@ describe("desiredPatch", () => {
     assert.deepEqual(desiredPatch(current, opts), {});
   });
 
+  it("never writes placeholders when any provider id is set, even for another provider", () => {
+    const blank = Object.fromEntries(Object.keys(PLACEHOLDER_TWILIO).map((k) => [k, ""]));
+    const current = {
+      ...upToDate,
+      ...blank,
+      sms_provider: "twilio",
+      sms_twilio_verify_account_sid: "AC_real_verify_sid",
+    };
+    const patch = desiredPatch(current, opts);
+    for (const key of Object.keys(PLACEHOLDER_TWILIO)) assert.ok(!(key in patch), key);
+    assert.deepEqual(patch, {});
+  });
+
+  it("writes placeholders only when every provider id is empty", () => {
+    const blank = Object.fromEntries(Object.keys(PLACEHOLDER_TWILIO).map((k) => [k, ""]));
+    const patch = desiredPatch({ ...upToDate, ...blank, sms_provider: null }, opts);
+    assert.deepEqual(patch, PLACEHOLDER_TWILIO);
+  });
+
   it("keeps redirect URLs added by hand and appends the missing ones", () => {
     const patch = desiredPatch({ ...upToDate, uri_allow_list: "https://preview.test/**" }, opts);
     assert.equal(
@@ -283,11 +385,20 @@ describe("desiredPatch", () => {
     assert.deepEqual(desiredPatch({ ...upToDate, rate_limit_sms_sent: 5 }, opts), {});
   });
 
-  it("diffLines redacts secret values", () => {
-    const lines = diffLines({}, { sms_twilio_auth_token: "x", hook_send_sms_secrets: "y", site_url: "u" });
+  it("diffLines redacts secret values and test OTP codes", () => {
+    const lines = diffLines(
+      { sms_test_otp: "923000000001=654321" },
+      {
+        sms_twilio_auth_token: "x",
+        hook_send_sms_secrets: "y",
+        site_url: "u",
+        sms_test_otp: "923000000002=123456,923000000001=123456",
+      },
+    );
     assert.deepEqual(lines, [
       "  hook_send_sms_secrets: (empty) -> [redacted]",
       '  site_url: null -> "u"',
+      '  sms_test_otp: "923000000001=******" -> "923000000001=******,923000000002=******"',
       "  sms_twilio_auth_token: (empty) -> [redacted]",
     ]);
   });

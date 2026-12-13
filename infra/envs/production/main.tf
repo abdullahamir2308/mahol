@@ -14,6 +14,9 @@ module "supabase" {
   additional_redirect_urls = var.additional_redirect_urls
   disable_signup           = var.disable_signup
   twilio_verify            = var.twilio_verify
+  # Off until the first release has applied the migrations that create the hook function
+  # (infra/MANUAL.md, "Supabase": order). Then set the workspace variable to true and apply.
+  before_user_created_hook = var.before_user_created_hook
   # No test OTP numbers in production.
 }
 

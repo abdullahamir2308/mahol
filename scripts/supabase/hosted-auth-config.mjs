@@ -4,11 +4,15 @@
 //
 //   node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run]
 //
+//   node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
+//     (only checks that the project is a staging project; used to guard the seed step)
+//
 // Environment: SUPABASE_ACCESS_TOKEN (never printed), SUPABASE_PROJECT_REF, STAGING_URL.
 //
 // Staging only. It sets fixed test OTPs and, when no SMS provider is configured, inert placeholder
-// Twilio credentials, so it refuses every --env except `staging` and any project whose name says
-// "prod". Production Auth is configured by hand (docs/runbooks/deploy.md). Plain Node, no deps.
+// Twilio credentials, so it refuses every --env except `staging` and any project whose name does
+// not contain "staging" (an allow-list: a missing name is refused too). Production Auth is
+// configured by hand (docs/runbooks/deploy.md). Plain Node, no deps.
 
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -38,25 +42,38 @@ const DEFAULT_CONFIG = resolve(
   "config.jsonc",
 );
 const SECRET_KEY = /token|secret|password|api_key|access_key|private_key/i;
-/** A provider counts as configured when its identifying field is set (real or placeholder). */
-const PROVIDER_ID_FIELD = {
-  twilio: "sms_twilio_account_sid",
-  twilio_verify: "sms_twilio_verify_account_sid",
-  messagebird: "sms_messagebird_access_key",
-  textlocal: "sms_textlocal_api_key",
-  vonage: "sms_vonage_api_key",
-};
+/** Only projects whose name matches this are touched (allow-list, never a deny-list). */
+export const STAGING_NAME = /staging/i;
+/**
+ * Identifying fields of every SMS provider. If ANY is set (whatever sms_provider says), a provider
+ * counts as configured and placeholders are never written over it.
+ */
+export const PROVIDER_ID_FIELDS = [
+  "sms_twilio_account_sid",
+  "sms_twilio_message_service_sid",
+  "sms_twilio_verify_account_sid",
+  "sms_twilio_verify_message_service_sid",
+  "sms_messagebird_access_key",
+  "sms_messagebird_originator",
+  "sms_textlocal_api_key",
+  "sms_textlocal_sender",
+  "sms_vonage_api_key",
+  "sms_vonage_from",
+];
+/** Retries for HTTP 429/5xx and network errors (two retries, growing backoff). */
+export const RETRY_DELAYS_MS = [1000, 3000];
 
-const USAGE = `Usage: node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run]
+const USAGE = `Usage: node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run | --check-project]
 Env: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, STAGING_URL (https, no trailing slash needed).`;
 
 export class UsageError extends Error {}
 
 export function parseArgs(argv) {
-  const args = { env: undefined, dryRun: false, help: false };
+  const args = { env: undefined, dryRun: false, checkProject: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--check-project") args.checkProject = true;
     else if (arg === "--help" || arg === "-h") args.help = true;
     else if (arg === "--env") args.env = argv[++i];
     else if (arg.startsWith("--env=")) args.env = arg.slice("--env=".length);
@@ -150,8 +167,7 @@ function splitList(value) {
 }
 
 export function smsProviderConfigured(auth) {
-  const field = PROVIDER_ID_FIELD[auth.sms_provider];
-  return Boolean(field && auth[field]);
+  return PROVIDER_ID_FIELDS.some((field) => Boolean(auth[field]));
 }
 
 export function usesPlaceholderSms(auth) {
@@ -211,6 +227,11 @@ export function desiredPatch(current, { siteUrl, testOtp, now }) {
 
 function show(key, value) {
   if (SECRET_KEY.test(key)) return value ? "[redacted]" : "(empty)";
+  // Numbers are shown so the diff is reviewable; the codes are not.
+  if (key === "sms_test_otp") {
+    const phones = Object.keys(parseTestOtp(value)).sort();
+    return phones.length ? JSON.stringify(phones.map((p) => `${p}=******`).join(",")) : "(empty)";
+  }
   return JSON.stringify(value ?? null);
 }
 
@@ -243,6 +264,8 @@ export async function run({
   stderr = console.error,
   now = Date.now(),
   configPath = DEFAULT_CONFIG,
+  sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+  retryDelaysMs = RETRY_DELAYS_MS,
 } = {}) {
   const token = env.SUPABASE_ACCESS_TOKEN ?? "";
   // Belt and braces: whatever is printed, the token never is.
@@ -275,38 +298,65 @@ export async function run({
   try {
     if (!token) throw new UsageError("SUPABASE_ACCESS_TOKEN is not set");
     if (!/^[a-z0-9]{20}$/.test(ref)) throw new UsageError("SUPABASE_PROJECT_REF is missing or malformed");
-    siteUrl = normaliseSiteUrl(env.STAGING_URL);
+    if (args.checkProject && args.dryRun) throw new UsageError("--check-project and --dry-run do not combine");
+    if (!args.checkProject) siteUrl = normaliseSiteUrl(env.STAGING_URL);
   } catch (err) {
     fail(err.message);
     return 2;
   }
 
+  // Every call here is safe to repeat (GETs, and a PATCH of absolute values), so 429, 5xx and
+  // network errors are retried. Other 4xx fail at once.
   const request = async (method, path, body) => {
-    const response = await fetchImpl(`${API_BASE}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-        ...(body ? { "Content-Type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      throw new Error(`${method} ${path} failed: HTTP ${response.status} ${text.slice(0, 500)}`);
+    for (let attempt = 0; ; attempt++) {
+      let response;
+      let networkError;
+      try {
+        response = await fetchImpl(`${API_BASE}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+            ...(body ? { "Content-Type": "application/json" } : {}),
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch (err) {
+        networkError = err;
+      }
+      const retryable = networkError || response.status === 429 || response.status >= 500;
+      if (retryable && attempt < retryDelaysMs.length) {
+        const why = networkError ? networkError.message : `HTTP ${response.status}`;
+        log(`${method} ${path}: ${why}, retrying in ${retryDelaysMs[attempt]} ms`);
+        await sleep(retryDelaysMs[attempt]);
+        continue;
+      }
+      if (networkError) throw new Error(`${method} ${path} failed: ${networkError.message}`);
+      const text = await response.text();
+      if (!response.ok) {
+        throw new Error(`${method} ${path} failed: HTTP ${response.status} ${text.slice(0, 500)}`);
+      }
+      return text ? JSON.parse(text) : {};
     }
-    return text ? JSON.parse(text) : {};
   };
 
   try {
-    const testOtp = await readTestOtp(configPath);
-
     const project = await request("GET", `/v1/projects/${ref}`);
-    if (/prod/i.test(project?.name ?? "")) {
-      fail(`refusing: project ${ref} is named "${project.name}". Test OTPs are staging only.`);
+    const name = typeof project?.name === "string" ? project.name : "";
+    if (!STAGING_NAME.test(name)) {
+      fail(
+        `refusing: project ${ref} is named ${name ? `"${name}"` : "(no name)"}; ` +
+          `only a project whose name contains "staging" is allowed. Test OTPs are staging only.`,
+      );
       return 2;
     }
-    log(`Project ${ref} (${project?.name ?? "unnamed"})${args.dryRun ? ", dry run" : ""}`);
+    log(`Project ${ref} (${name})${args.dryRun ? ", dry run" : ""}`);
+    if (args.checkProject) {
+      log("Project check passed: this is a staging project.");
+      return 0;
+    }
+
+    const testOtp = await readTestOtp(configPath);
 
     const current = await request("GET", `/v1/projects/${ref}/config/auth`);
     const patch = desiredPatch(current, { siteUrl, testOtp, now });

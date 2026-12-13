@@ -56,8 +56,9 @@ resource "supabase_settings" "this" {
 
   lifecycle {
     precondition {
-      condition     = var.test_otp == null || !can(regex("(?i)prod", var.name))
-      error_message = "test_otp is staging only (docs/00-overview.md §3.6); never set it on a production project."
+      # Allow-list: test OTPs only on a project whose name contains "staging".
+      condition     = var.test_otp == null || can(regex("(?i)staging", var.name))
+      error_message = "test_otp is staging only (docs/00-overview.md §3.6): allowed only when the project name contains \"staging\"."
     }
   }
 }
