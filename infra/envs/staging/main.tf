@@ -14,6 +14,8 @@ module "supabase" {
   additional_redirect_urls = concat(["http://localhost:3000/**"], var.additional_redirect_urls)
   twilio_verify            = var.twilio_verify
   test_otp                 = var.test_otp
+  # Also applied by CI (deploy-staging.yml, scripts/supabase/hosted-auth-config.mjs) with the same values.
+  before_user_created_hook = true
 }
 
 module "vercel" {

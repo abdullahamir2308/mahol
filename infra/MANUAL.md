@@ -19,8 +19,11 @@ docs/ops.md §11.1: anything Terraform cannot (or should not) manage, with exact
 ## Supabase
 
 - Staging exists. Production (`mahol-prod`, Pro plan, daily backups): create it in the dashboard or let Terraform create it.
-- Phone auth: Authentication, Providers, Phone. If `twilio_verify` is not passed to Terraform, enable Phone, choose Twilio Verify, paste the Account SID, Auth Token and Verify Service SID in the dashboard.
-- Staging test OTP numbers (docs/00-overview.md §3.6): Auth settings, test phone numbers; or Terraform variable `test_otp`.
+- Staging Auth is applied by CI on every staging deploy (`deploy-staging.yml`, `scripts/supabase/hosted-auth-config.mjs --env staging`): site URL, redirect URLs, phone provider, the 8 test OTP numbers from `supabase/config.jsonc`, the Before User Created hook and the SMS rate limit. Nothing to do by hand. Details: `docs/runbooks/deploy.md`, "Auth hooks".
+- Staging SMS provider: until Twilio exists, CI sets inert placeholder Twilio IDs, so only the test numbers can sign in on staging. When the Twilio account exists, configure it in the dashboard (below); CI then leaves the provider alone.
+- Phone auth (production, and staging once Twilio exists): Authentication, Providers, Phone. If `twilio_verify` is not passed to Terraform, enable Phone, choose Twilio Verify, paste the Account SID, Auth Token and Verify Service SID in the dashboard. Set Twilio Geo Permissions to Pakistan only.
+- Production Auth hooks: Authentication, Hooks, Before User Created, Postgres function `private.hook_before_user_created` (or Terraform, `before_user_created_hook`, default on). Do not point Send SMS at the Postgres function; the HTTP Send SMS hook (Edge Function) is a follow-up. Never add test OTP numbers to production (Terraform refuses `test_otp` on a `*prod*` project).
+- Staging demo data: seeded once by CI (`docs/runbooks/deploy.md`, "Staging demo data"). Production is never seeded.
 - API keys: the publishable, anon, service-role and secret keys come from Project Settings, API Keys. Copy them to the HCP workspace variables and the GitHub Environment through the prompts above.
 - Captcha (Cloudflare Turnstile) on OTP request: Phase 2.
 - Custom SMTP, log drains, PITR add-on: when the scaling trigger in docs/ops.md §11.2 is hit.

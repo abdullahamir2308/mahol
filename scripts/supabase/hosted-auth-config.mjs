@@ -1,0 +1,348 @@
+#!/usr/bin/env node
+// Applies Mahol's Auth settings to a HOSTED Supabase project through the Management API
+// (GET, then PATCH only what differs, then GET again to verify). docs/runbooks/deploy.md, "Auth hooks".
+//
+//   node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run]
+//
+// Environment: SUPABASE_ACCESS_TOKEN (never printed), SUPABASE_PROJECT_REF, STAGING_URL.
+//
+// Staging only. It sets fixed test OTPs and, when no SMS provider is configured, inert placeholder
+// Twilio credentials, so it refuses every --env except `staging` and any project whose name says
+// "prod". Production Auth is configured by hand (docs/runbooks/deploy.md). Plain Node, no deps.
+
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export const API_BASE = "https://api.supabase.com";
+export const BEFORE_USER_CREATED_URI = "pg-functions://postgres/private/hook_before_user_created";
+/** Auth SMS sends per hour. Kept low (SMS pumping); a lower value set by hand is kept. */
+export const SMS_RATE_LIMIT_MAX = 30;
+/** Test OTPs expire; CI keeps pushing the date out, so they lapse if staging deploys stop. */
+export const TEST_OTP_VALID_DAYS = 90;
+export const TEST_OTP_REFRESH_DAYS = 30;
+/** Same placeholders as supabase/config.jsonc locally: no real number can receive an SMS. */
+export const PLACEHOLDER_TWILIO = {
+  sms_provider: "twilio",
+  sms_twilio_account_sid: `AC${"0".repeat(32)}`,
+  sms_twilio_message_service_sid: `MG${"0".repeat(32)}`,
+  sms_twilio_auth_token: "0".repeat(32),
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_CONFIG = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "supabase",
+  "config.jsonc",
+);
+const SECRET_KEY = /token|secret|password|api_key|access_key|private_key/i;
+/** A provider counts as configured when its identifying field is set (real or placeholder). */
+const PROVIDER_ID_FIELD = {
+  twilio: "sms_twilio_account_sid",
+  twilio_verify: "sms_twilio_verify_account_sid",
+  messagebird: "sms_messagebird_access_key",
+  textlocal: "sms_textlocal_api_key",
+  vonage: "sms_vonage_api_key",
+};
+
+const USAGE = `Usage: node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run]
+Env: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, STAGING_URL (https, no trailing slash needed).`;
+
+export class UsageError extends Error {}
+
+export function parseArgs(argv) {
+  const args = { env: undefined, dryRun: false, help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--dry-run") args.dryRun = true;
+    else if (arg === "--help" || arg === "-h") args.help = true;
+    else if (arg === "--env") args.env = argv[++i];
+    else if (arg.startsWith("--env=")) args.env = arg.slice("--env=".length);
+    else throw new UsageError(`unknown argument: ${arg}`);
+  }
+  return args;
+}
+
+/** JSON with // and /* comments and trailing commas (the supabase/config.jsonc dialect). */
+export function parseJsonc(text) {
+  let noComments = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      noComments += ch;
+      if (ch === "\\") noComments += text[++i] ?? "";
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+      noComments += ch;
+    } else if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      noComments += "\n";
+    } else if (ch === "/" && text[i + 1] === "*") {
+      i = text.indexOf("*/", i + 2);
+      if (i === -1) throw new SyntaxError("unterminated block comment");
+      i++;
+    } else {
+      noComments += ch;
+    }
+  }
+  let out = "";
+  inString = false;
+  for (let i = 0; i < noComments.length; i++) {
+    const ch = noComments[i];
+    if (inString) {
+      out += ch;
+      if (ch === "\\") out += noComments[++i] ?? "";
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === ",") {
+      const next = noComments.slice(i + 1).match(/^\s*(.)/s);
+      if (!next || (next[1] !== "}" && next[1] !== "]")) out += ch;
+    } else {
+      out += ch;
+    }
+  }
+  return JSON.parse(out);
+}
+
+/** The test numbers from supabase/config.jsonc (auth.sms.test_otp): one source of truth. */
+export async function readTestOtp(configPath = DEFAULT_CONFIG) {
+  const config = parseJsonc(await readFile(configPath, "utf8"));
+  const otp = config?.auth?.sms?.test_otp;
+  if (!otp || typeof otp !== "object" || Object.keys(otp).length === 0) {
+    throw new Error(`no auth.sms.test_otp entries in ${configPath}`);
+  }
+  for (const [phone, code] of Object.entries(otp)) {
+    if (!/^\d{8,15}$/.test(phone) || !/^\d{6}$/.test(String(code))) {
+      throw new Error(`bad test_otp entry in ${configPath}: ${phone}`);
+    }
+  }
+  return Object.fromEntries(Object.entries(otp).map(([p, c]) => [p, String(c)]));
+}
+
+/** Management API format: "923000000001=123456,923000000002=123456", sorted for stable diffs. */
+export function formatTestOtp(map) {
+  return Object.keys(map)
+    .sort()
+    .map((phone) => `${phone}=${map[phone]}`)
+    .join(",");
+}
+
+export function parseTestOtp(value) {
+  const map = {};
+  for (const pair of String(value ?? "").split(",")) {
+    const [phone, code] = pair.split(/[=:]/).map((s) => s.trim()); // API uses "=", GoTrue env ":"
+    if (phone && code) map[phone.replace(/^\+/, "")] = code;
+  }
+  return map;
+}
+
+function splitList(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function smsProviderConfigured(auth) {
+  const field = PROVIDER_ID_FIELD[auth.sms_provider];
+  return Boolean(field && auth[field]);
+}
+
+export function usesPlaceholderSms(auth) {
+  return (
+    auth.sms_provider === "twilio" &&
+    auth.sms_twilio_account_sid === PLACEHOLDER_TWILIO.sms_twilio_account_sid
+  );
+}
+
+/**
+ * The smallest PATCH body that brings `current` (GET /config/auth) to the staging settings.
+ * Empty object = already up to date. Never touches a real SMS provider or an HTTP Send SMS hook.
+ */
+export function desiredPatch(current, { siteUrl, testOtp, now }) {
+  const patch = {};
+  const set = (key, value) => {
+    if (current[key] !== value) patch[key] = value;
+  };
+
+  set("site_url", siteUrl);
+  // Add the staging and local redirect URLs, keep any added by hand (preview URLs).
+  const existing = splitList(current.uri_allow_list);
+  const missing = [`${siteUrl}/**`, "http://localhost:3000/**"].filter(
+    (url) => !existing.includes(url),
+  );
+  if (missing.length > 0) patch.uri_allow_list = [...existing, ...missing].join(",");
+
+  set("external_phone_enabled", true);
+  // Hosted Auth only enables phone sign-in with an SMS provider. Without one, use inert
+  // placeholders (as config.jsonc does locally); a real provider configured later is left alone.
+  if (!smsProviderConfigured(current)) {
+    for (const [key, value] of Object.entries(PLACEHOLDER_TWILIO)) set(key, value);
+  }
+
+  const currentOtp = parseTestOtp(current.sms_test_otp);
+  if (formatTestOtp(currentOtp) !== formatTestOtp(testOtp)) {
+    patch.sms_test_otp = formatTestOtp(testOtp);
+  }
+  const validUntil = Date.parse(current.sms_test_otp_valid_until ?? "");
+  if (Number.isNaN(validUntil) || validUntil - now < TEST_OTP_REFRESH_DAYS * DAY_MS) {
+    patch.sms_test_otp_valid_until = new Date(now + TEST_OTP_VALID_DAYS * DAY_MS).toISOString();
+  }
+
+  set("hook_before_user_created_enabled", true);
+  set("hook_before_user_created_uri", BEFORE_USER_CREATED_URI);
+  // A Postgres Send SMS hook cannot deliver SMS: every SMS would silently stop (runbook).
+  if (current.hook_send_sms_enabled && /^pg-functions:/.test(current.hook_send_sms_uri ?? "")) {
+    patch.hook_send_sms_enabled = false;
+  }
+
+  const limit = current.rate_limit_sms_sent;
+  if (typeof limit !== "number" || limit > SMS_RATE_LIMIT_MAX) {
+    patch.rate_limit_sms_sent = SMS_RATE_LIMIT_MAX;
+  }
+  return patch;
+}
+
+function show(key, value) {
+  if (SECRET_KEY.test(key)) return value ? "[redacted]" : "(empty)";
+  return JSON.stringify(value ?? null);
+}
+
+/** One line per changed key; secret values are never shown. */
+export function diffLines(current, patch) {
+  return Object.keys(patch)
+    .sort()
+    .map((key) => `  ${key}: ${show(key, current[key])} -> ${show(key, patch[key])}`);
+}
+
+function normaliseSiteUrl(raw) {
+  const value = String(raw ?? "")
+    .trim()
+    .replace(/\/+$/, "");
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new UsageError("STAGING_URL must be an absolute https URL");
+  }
+  if (url.protocol !== "https:") throw new UsageError("STAGING_URL must use https");
+  return value;
+}
+
+export async function run({
+  argv = [],
+  env = {},
+  fetchImpl = globalThis.fetch,
+  stdout = console.log,
+  stderr = console.error,
+  now = Date.now(),
+  configPath = DEFAULT_CONFIG,
+} = {}) {
+  const token = env.SUPABASE_ACCESS_TOKEN ?? "";
+  // Belt and braces: whatever is printed, the token never is.
+  const scrub = (text) => (token ? String(text).split(token).join("[redacted]") : String(text));
+  const log = (text) => stdout(scrub(text));
+  const fail = (text) => stderr(scrub(`hosted-auth-config: ${text}`));
+
+  let args;
+  try {
+    args = parseArgs(argv);
+  } catch (err) {
+    fail(`${err.message}\n${USAGE}`);
+    return 2;
+  }
+  if (args.help) {
+    log(USAGE);
+    return 0;
+  }
+  if (args.env !== "staging") {
+    fail(
+      `${args.env ? `--env ${args.env} is not supported` : "--env staging is required"}. ` +
+        "This script sets test OTP numbers and placeholder SMS credentials, which must never reach " +
+        "production. Production Auth is configured by hand: docs/runbooks/deploy.md, 'Auth hooks'.",
+    );
+    return 2;
+  }
+
+  const ref = env.SUPABASE_PROJECT_REF ?? "";
+  let siteUrl;
+  try {
+    if (!token) throw new UsageError("SUPABASE_ACCESS_TOKEN is not set");
+    if (!/^[a-z0-9]{20}$/.test(ref)) throw new UsageError("SUPABASE_PROJECT_REF is missing or malformed");
+    siteUrl = normaliseSiteUrl(env.STAGING_URL);
+  } catch (err) {
+    fail(err.message);
+    return 2;
+  }
+
+  const request = async (method, path, body) => {
+    const response = await fetchImpl(`${API_BASE}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`${method} ${path} failed: HTTP ${response.status} ${text.slice(0, 500)}`);
+    }
+    return text ? JSON.parse(text) : {};
+  };
+
+  try {
+    const testOtp = await readTestOtp(configPath);
+
+    const project = await request("GET", `/v1/projects/${ref}`);
+    if (/prod/i.test(project?.name ?? "")) {
+      fail(`refusing: project ${ref} is named "${project.name}". Test OTPs are staging only.`);
+      return 2;
+    }
+    log(`Project ${ref} (${project?.name ?? "unnamed"})${args.dryRun ? ", dry run" : ""}`);
+
+    const current = await request("GET", `/v1/projects/${ref}/config/auth`);
+    const patch = desiredPatch(current, { siteUrl, testOtp, now });
+    const keys = Object.keys(patch);
+    if (usesPlaceholderSms({ ...current, ...patch })) {
+      log(
+        "Note: SMS provider is the inert Twilio placeholder. Only the test OTP numbers can sign in; " +
+          "real numbers cannot receive an SMS on this project.",
+      );
+    }
+    if (keys.length === 0) {
+      log("Auth config already up to date. Nothing to change.");
+      return 0;
+    }
+    log(`Auth config changes (${keys.length}):`);
+    for (const line of diffLines(current, patch)) log(line);
+    if (args.dryRun) {
+      log("Dry run: nothing applied.");
+      return 0;
+    }
+
+    await request("PATCH", `/v1/projects/${ref}/config/auth`, patch);
+    const after = await request("GET", `/v1/projects/${ref}/config/auth`);
+    const left = Object.keys(desiredPatch(after, { siteUrl, testOtp, now }));
+    if (left.length > 0) {
+      fail(`PATCH accepted but these keys did not take effect: ${left.join(", ")}`);
+      return 1;
+    }
+    log("Applied and verified.");
+    return 0;
+  } catch (err) {
+    fail(err.message);
+    return 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  process.exitCode = await run({ argv: process.argv.slice(2), env: process.env });
+}

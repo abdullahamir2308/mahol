@@ -60,6 +60,12 @@ variable "test_otp" {
   default     = null
 }
 
+variable "before_user_created_hook" {
+  description = "Enable the Auth Before User Created hook (private.hook_before_user_created). Leave on in every environment; off only to debug sign-up."
+  type        = bool
+  default     = true
+}
+
 variable "manage_settings" {
   description = "Manage API and Auth settings with supabase_settings. Turn off to configure them in the dashboard."
   type        = bool

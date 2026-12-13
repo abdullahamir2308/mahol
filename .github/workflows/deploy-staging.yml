@@ -40,6 +40,7 @@ jobs:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       STAGING_DOMAIN: ${{ vars.STAGING_DOMAIN }}
+      STAGING_URL: ${{ vars.STAGING_URL }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       # Sentry source maps (docs/runbooks/oncall.md). Not secret. The token is passed to the build step only.
       SENTRY_ORG: ${{ vars.SENTRY_ORG }}
@@ -76,6 +77,22 @@ jobs:
             functions=true
           fi
 
+          # Demo data (supabase/seed.sql: local and staging only) and the hosted Auth config both need the
+          # migrated schema, so they run only when migrations do. Neither needs Vercel.
+          seed=false
+          if [ "$migrate" = true ] && [ -f supabase/seed.sql ]; then
+            seed=true
+          fi
+
+          auth=false
+          if [ "$migrate" != true ]; then
+            skip "Staging Auth config" "needs the migration step (the before_user_created hook function comes from a migration)."
+          elif [ -z "$STAGING_URL" ]; then
+            skip "Staging Auth config" "variable STAGING_URL is not set in the staging environment (Auth site_url and redirect URLs)."
+          else
+            auth=true
+          fi
+
           vercel=false
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
             skip "Web deploy" "VERCEL_TOKEN, VERCEL_ORG_ID or VERCEL_PROJECT_ID is not set."
@@ -94,6 +111,8 @@ jobs:
           {
             echo "migrate=$migrate"
             echo "functions=$functions"
+            echo "seed=$seed"
+            echo "auth=$auth"
             echo "vercel=$vercel"
           } >> "$GITHUB_OUTPUT"
 
@@ -106,6 +125,39 @@ jobs:
       - name: Deploy Edge Functions to staging
         if: steps.plan.outputs.functions == 'true'
         run: .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+
+      # Test OTP numbers, phone provider, before_user_created hook, low SMS rate limit
+      # (scripts/supabase/hosted-auth-config.mjs). Idempotent: prints a redacted diff, PATCHes only
+      # what differs and verifies. The script refuses any --env but staging.
+      - name: Apply staging Auth config
+        if: steps.plan.outputs.auth == 'true'
+        run: |
+          node --test "scripts/**/*.test.mjs"
+          node scripts/supabase/hosted-auth-config.mjs --env staging
+
+      # seed.sql is not idempotent (plain inserts with fixed ids), so it runs once: only when the first
+      # demo user is missing, and inside one transaction so a failure leaves nothing behind.
+      # Re-seeding is manual (docs/runbooks/deploy.md, "Staging demo data").
+      - name: Seed staging demo data (first run only)
+        if: steps.plan.outputs.seed == 'true'
+        run: |
+          db_query() { .github/scripts/supabase.sh db query --remote --agent no "$@"; }
+          seeded="$(db_query --read-only --output-format json \
+            "select exists (select 1 from auth.users where id = '00000000-0000-4000-8000-000000000001') as seeded" \
+            | jq -r '.[0].seeded')"
+          case "$seeded" in
+            true)
+              echo "::notice title=Staging seed skipped::demo data is already there (seed user ...0001 exists)."
+              exit 0 ;;
+            false) ;;
+            *)
+              echo "::error title=Staging seed::could not read the seed state (got '$seeded')."
+              exit 1 ;;
+          esac
+          seed_file="$RUNNER_TEMP/staging-seed.sql"
+          { echo "begin;"; cat supabase/seed.sql; printf '\ncommit;\n'; } > "$seed_file"
+          db_query --yes --file "$seed_file"
+          echo "Seeded staging with supabase/seed.sql" >> "$GITHUB_STEP_SUMMARY"
 
       # Staging is its own Vercel project, `mahol-staging` (Hobby plan: no custom environments), and its
       # production target IS staging. The real production app is a separate project on Pro

@@ -30,6 +30,13 @@ locals {
     var.test_otp == null ? {} : {
       sms_test_otp = var.test_otp
     },
+    # Before User Created hook (docs/runbooks/deploy.md, "Auth hooks"): phone country and invite-only
+    # gate. The function comes from a migration, so apply this after the first `db push`. The Send
+    # SMS hook is deliberately not set: a Postgres Send SMS hook cannot deliver SMS on hosted projects.
+    var.before_user_created_hook ? {
+      hook_before_user_created_enabled = true
+      hook_before_user_created_uri     = "pg-functions://postgres/private/hook_before_user_created"
+    } : {},
   )
 
   # Expose only `public` over the Data API; private schemas (meeting points, moderation) stay hidden.
@@ -46,4 +53,11 @@ resource "supabase_settings" "this" {
   project_ref = supabase_project.this.id
   api         = jsonencode(local.api_settings)
   auth        = jsonencode(local.auth_settings)
+
+  lifecycle {
+    precondition {
+      condition     = var.test_otp == null || !can(regex("(?i)prod", var.name))
+      error_message = "test_otp is staging only (docs/00-overview.md §3.6); never set it on a production project."
+    }
+  }
 }

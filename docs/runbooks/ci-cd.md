@@ -7,12 +7,12 @@ Implements docs/ops.md §7. How the workflows fit together, how to test a workfl
 | File | Trigger | Purpose |
 |---|---|---|
 | `.github/workflows/ci.yml` | every PR, push to `main` | static, gitleaks, unit, db, build, e2e smoke, aggregate `CI passed` |
-| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, Vercel staging deploy, smoke, revert and issue on failure |
+| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, staging Auth config (test OTPs, hooks), first-run demo seed, Vercel staging deploy, smoke, revert and issue on failure |
 | `.github/workflows/release.yml` | manual only (`workflow_dispatch`) | production release and rollback behind the software gate |
 | `.github/workflows/infra.yml` | PRs and pushes touching `infra/`; manual | `terraform fmt -check`, `validate`, plan (dummy variables); real plan when HCP is configured |
 | `.github/dependabot.yml` | weekly | npm, GitHub Actions, Terraform updates, grouped |
 
-Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm install --frozen-lockfile`, Turborepo cache), `.github/scripts/supabase.sh` (one way to run the Supabase CLI), `.github/scripts/release-gate.sh` (release gate), `packages/config/ci/*.mjs` (bundle and migration guards).
+Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm install --frozen-lockfile`, Turborepo cache), `.github/scripts/supabase.sh` (one way to run the Supabase CLI), `.github/scripts/release-gate.sh` (release gate), `packages/config/ci/*.mjs` (bundle and migration guards), `scripts/supabase/hosted-auth-config.mjs` (hosted Auth settings through the Management API, staging only; `deploy.md`, "Auth hooks").
 
 ### ci.yml jobs
 
@@ -54,7 +54,7 @@ Every workflow change is tested before merge:
    ```
 
    On Windows Git Bash prefix `MSYS_NO_PATHCONV=1`.
-2. **Run the logic that is not YAML.** Gate and guard logic lives in scripts with unit tests: `packages/config/ci/*.test.mjs` runs `release-gate.sh`, `check-client-bundle.mjs` and `lint-migrations.mjs` (`pnpm test`).
+2. **Run the logic that is not YAML.** Gate and guard logic lives in scripts with unit tests: `packages/config/ci/*.test.mjs` runs `release-gate.sh`, `check-client-bundle.mjs` and `lint-migrations.mjs` (`pnpm test`). Root `scripts/` use plain `node:test` with a mocked `fetch`: `node --test "scripts/**/*.test.mjs"`. These are not part of `pnpm test` yet; `deploy-staging.yml` runs them right before it applies the Auth config, so a broken script never reaches staging.
 3. **Run it for real on the PR.** `ci.yml` and `infra.yml` run on the pull request that changes them, so the PR's own checks are the dry run. For `deploy-staging.yml` use Run workflow on the branch (staging steps skip themselves when credentials are missing). `release.yml` can only be exercised by its gate: dispatching it with a wrong `confirm` must fail in job `gate`.
 4. **Optional, local:** [`act`](https://github.com/nektos/act) can run `ci.yml` jobs in Docker (`act -j unit`). It is not required and cannot run the `db`, Docker-in-Docker or Vercel steps faithfully.
 
@@ -68,12 +68,12 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 |---|---|---|---|---|
 | `SUPABASE_PROJECT_REF` | var | yes | yes | migrations, functions |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | yes | reference copies for builds and tests |
-| `SUPABASE_ACCESS_TOKEN` | secret | yes | yes | `supabase link`, `db push`, backups API |
+| `SUPABASE_ACCESS_TOKEN` | secret | yes | yes | `supabase link`, `db push`, `db query` (seed), Management API (staging Auth config), backups API |
 | `SUPABASE_DB_PASSWORD` | secret | yes | yes | `db push` |
 | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | yes | server-side tests (never client) |
 | `VERCEL_TOKEN` | secret | **set by Abdullah** (`gh secret set VERCEL_TOKEN --env staging`) | yes | deploys |
 | `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | yes (project `mahol-staging`) | yes (project `mahol`, on Pro) | deploys |
-| `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback |
+| `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback; `STAGING_URL` is also the staging Auth `site_url` |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | yes | optional | smoke tests through Vercel Deployment Protection |
 | `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` (vars) | | optional | optional | Sentry source map upload during `vercel build`; skipped with a notice when unset (`oncall.md`) |
 | `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |
