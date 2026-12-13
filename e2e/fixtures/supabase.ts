@@ -15,6 +15,19 @@ export interface LocalSupabase {
   adminKey: string;
 }
 
+/**
+ * True when the suite runs against a deployed URL (staging smoke: E2E_BASE_URL set to something other
+ * than localhost). There is no local Supabase stack there, so specs that need the fixtures below skip.
+ */
+export const REMOTE_TARGET = (() => {
+  const target = process.env.E2E_BASE_URL;
+  if (!target) return false;
+  const host = new URL(target).hostname;
+  return host !== "localhost" && host !== "127.0.0.1";
+})();
+export const REMOTE_SKIP_REASON =
+  "needs the local Supabase stack (admin key, local Auth); skipped against a deployed E2E_BASE_URL";
+
 let cached: LocalSupabase | undefined;
 
 function fromStatus(): Record<string, string> {

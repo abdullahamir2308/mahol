@@ -18,7 +18,13 @@ import {
   TEST_USERS,
   type FreshUser,
 } from "../fixtures/auth";
-import { adminClient, findPublicFamilyPlan, localSupabase } from "../fixtures/supabase";
+import {
+  adminClient,
+  findPublicFamilyPlan,
+  localSupabase,
+  REMOTE_SKIP_REASON,
+  REMOTE_TARGET,
+} from "../fixtures/supabase";
 
 type Catalog = {
   brand: { name: string };
@@ -42,10 +48,13 @@ const withBrand = (text: string, c: Catalog) => text.replaceAll("{brand}", c.bra
 
 const pathOf = (page: Page) => new URL(page.url()).pathname;
 
+// Staging smoke runs this file against a deployed URL (E2E_BASE_URL). The tests that call the local-stack
+// fixtures (admin key, fresh users, route mocks on the local Auth URL) skip there; the UI-only ones still run.
 test.describe("auth and onboarding", () => {
   test("new user: shared plan link -> sign up -> onboarding -> back on the same plan", async ({
     page,
   }) => {
+    test.skip(REMOTE_TARGET, REMOTE_SKIP_REASON);
     const plan = await findPublicFamilyPlan();
     const planPath = `/p/${plan.id}`;
     const planHeading = page.getByRole("heading", { level: 1, name: plan.title });
@@ -126,6 +135,7 @@ test.describe("auth and onboarding", () => {
   });
 
   test("under-18 is blocked and the profile is not completed", async ({ page, context }) => {
+    test.skip(REMOTE_TARGET, REMOTE_SKIP_REASON);
     let user: FreshUser | undefined;
     try {
       user = await createFreshUser();
@@ -158,6 +168,7 @@ test.describe("auth and onboarding", () => {
   });
 
   test("API sign-in helper gives a real session (for other specs)", async ({ page, context }) => {
+    test.skip(REMOTE_TARGET, REMOTE_SKIP_REASON);
     await signInWithApi(context, 2);
     await page.goto("/plans");
     expect(pathOf(page)).toBe("/plans");
@@ -198,6 +209,7 @@ test.describe("auth and onboarding", () => {
   });
 
   test("OTP errors read naturally in Urdu (RTL)", async ({ page, context }) => {
+    test.skip(REMOTE_TARGET, REMOTE_SKIP_REASON);
     await context.addCookies([{ name: "NEXT_LOCALE", value: "ur", url: localBase(page) }]);
     const { url } = localSupabase();
     // Network failure and rate limit are simulated; the messages come from the ur catalog.
