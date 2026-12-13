@@ -1,7 +1,7 @@
 # Mahol state
-Updated: 2026-12-12 PKT by Orchestrator
-Current phase: 1 — in progress (Wave 3: QA and hardening)
-Last tag: none   Staging: Supabase hhptefoldwnxcgdwmewy (ap-south-1), all migrations applied by CI; no web deploy yet (no Vercel project)   Prod: not yet
+Updated: 2026-12-13 PKT by Orchestrator (handoff: start the next session from here)
+Current phase: 1 — in progress (Wave 3 mostly done; staging web deploy and production setup remain)
+Last tag: none   Staging: Supabase hhptefoldwnxcgdwmewy (ap-south-1), all 18 migrations applied by CI; Vercel project `mahol-staging` created (Hobby), no web deploy yet (waits for VERCEL_TOKEN)   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 ## Done (by workstream, PR links)
 - Bootstrap + plan (#1), Supabase staging MCP + decisions (#2), Wave 1 notes (#6), Dependabot @types/node rule (#7).
@@ -15,19 +15,31 @@ Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 - W1.6 create plan, requests, My plans, profile (#22).
 - CI fixes: staging `db push --remote` (#24), gitleaks fixture allowlist (#25). The first successful staging deploy applied all migrations.
 - Visual direction v2, photo-led UI: references in docs/design-refs, §2.7, curated covers, plan-covers storage, all screens redesigned (#26, security-reviewed, approved by Abdullah).
+## Wave 3 (W1.8), done
+- Security review of the whole system; fixes merged: CI/OG/release hardening (#28), phone countries as DB config + Send SMS hook (#30), banned-host hiding + get_public_profiles + name/publish rules (#31, verified by a second review), extra deny tests (#36).
+- Staging on Vercel Hobby: project `mahol-staging`, env vars, bypass secret, workflow (#32).
+- QA: e2e hardening + privacy specs, 70/70 (#29); bundle trims + per-route ratchet (#33); no AGENTS.md/next-env churn (#34); Lighthouse script + nightly workflow (#35); browser walkthrough 44/44 PASS + defects log (#37, docs/qa/phase-1/).
+- Lighthouse mobile (median, CI runner): landing 96, Discover 86, plan page 97 (DoD ≥ 85 locally; staging not yet measured).
 ## In progress / parked (why)
-- Wave 3 (W1.8): QA against the local stack (full e2e, browser walkthrough, Lighthouse, bundle budgets), phase-end security review, allowed phone country codes as a DB setting. Staging-only checks wait for a Vercel project.
+- QA follow-ups, decided but not built (agent hit a usage limit): D-13 budgets = shell ≤150 KB, Discover/plan ≤170 KB, signed-in routes ratchet (≤200 by Phase 2), update design.md §2.7.4 and the ratchet spec; D-11 phone field always LTR with the prefix on the visual left in both locales; D-10 `<bdi>` around Latin names in Urdu text; D-12 raise the local-only OTP rate limit in config.jsonc. See docs/qa/phase-1/defects.md.
+- First staging web deploy: waits for Abdullah's VERCEL_TOKEN (GitHub → Settings → Environments → staging).
+- Hosted staging auth: enable test OTP numbers and the before_user_created hook on hhptefoldwnxcgdwmewy so sign-in works on staging. The Send SMS hook needs an Edge Function (HTTP hook) on hosted projects; until then Twilio Geo Permissions (Pakistan only) is the guard.
 ## Decisions since last phase (link DECISIONS.md entries)
 - See the 2026-12-11 and 2026-12-12 entries (bootstrap, TS 5.9, Supabase CLI via npm, free GitHub, staging on Free, logged-out plan access, Women's circles, tooling pins, config.jsonc, DB-enforced sign-up gate, accepted closed-beta auth risks, accepted plan-cover risks, visual direction v2 approved).
 ## Known issues
 - No branch protection (free GitHub); release.yml uses a software gate.
-- The Supabase auth hook (before_user_created) and enable_signup are set in local config only. The hosted staging/prod projects need them enabled (Terraform or dashboard) before the first deploy.
-- Initial JS over the 150 KB gz budget on most routes (PR #26 table: /p 166, /discover 168, /create 239, /sign-in 267). W1.8 trims.
+- Auth hooks (before_user_created, send_sms) and test OTPs are in local config only; hosted staging/prod need them (see In progress).
+- First-load JS after #33: / 144, /sign-in 157, /p 157, /discover 160, /plans 175, /profile 188, /create 231 KB gz (budgets decided, see D-13). Discover LCP ~3.0 s vs 2.5 s goal (D-7).
 - OG images use a Latin font only (Urdu titles fall back to the category name).
-- Vercel workflow steps are UNVERIFIED until the Vercel project exists.
-- Stale local worktrees/branches under .claude/worktrees need cleanup at the gate (a forced removal needs Abdullah's OK).
+- Vercel deploy steps are unverified until the first run with VERCEL_TOKEN.
+- Stale local worktrees/branches under .claude/worktrees and a stale local Supabase stack `mahol-w14` need cleanup at the gate (needs Abdullah's OK).
+- Local only: two env files at the repo root (`.env`, `.env.local`, created 12 Dec by tooling, likely `vercel link`) break the Supabase CLI's `stop/start`; Abdullah to check or move them. A stash `orch-tool-generated-20261213` holds redundant tool edits (.gitignore, next-env.d.ts) and can be dropped.
 ## Needs from Abdullah
-- Open: Vercel Pro, Twilio (with Geo Permissions = Pakistan only), Sentry, PostHog, Better Stack, HCP Terraform, domain/Cloudflare, prod Supabase (Pro or a free slot).
+- Now: VERCEL_TOKEN in the GitHub `staging` environment (unblocks the staging site).
+- Open: Vercel Pro (before launch), Twilio (with Geo Permissions = Pakistan only), Sentry, PostHog, Better Stack, HCP Terraform, domain/Cloudflare, prod Supabase (Pro or a free slot).
 - Done: Supabase login, SUPABASE_ACCESS_TOKEN (staging).
-## Next step
-- Wave 3 running. Then the staging deploy once Vercel exists, production setup once the accounts exist, and the gate.
+## Next step (new session)
+1. QA follow-ups D-10..D-13 (one small PR, Sonnet).
+2. When VERCEL_TOKEN is set: hosted staging auth config, first staging deploy, e2e + Lighthouse on staging, rollback rehearsal on staging (DoD).
+3. Production: needs the accounts above; then Terraform, release.yml once, invite-only flag off.
+4. Gate: phase-1-report.md, tag phase-1-complete, cleanup.
