@@ -1,5 +1,6 @@
 import { loadCategories } from "@/app/(shell)/discover/_lib/data";
 import { displayName, toCardAudience } from "@/app/p/[id]/_lib/display";
+import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
@@ -98,7 +99,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
         className="flex min-w-0 flex-col gap-3 lg:col-span-8"
       >
         <h2 id="plans-heading" className="text-heading">
-          {t("public.plans", { name })}
+          {withBdiName((who) => t("public.plans", { name: who }), name)}
         </h2>
         {plans.length === 0 ? (
           <p className="text-body text-muted">{t("public.noPlans")}</p>

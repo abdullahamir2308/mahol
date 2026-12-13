@@ -46,8 +46,13 @@ export interface PhoneInputCountry {
 }
 
 /**
- * Phone field with a "+92" prefix (or a country picker when `countries` has two or more entries). Numbers are always left-to-right (even in Urdu), and the
- * prefix sits at the start edge. Combine with `toE164()` from "@mahol/ui/lib/phone" when submitting.
+ * Phone field with a "+92" prefix (or a country picker when `countries` has two or more entries).
+ *
+ * The field itself is always left-to-right, in Urdu too (QA D-11): the prefix sits on the visual left of
+ * the digits, so a number always reads "+92 300 1234567". `dir="ltr"` on the field group does that, which
+ * makes the logical utilities inside it (`border-e`, `ps-3`, `text-start`) resolve to left and right.
+ * The label, hint and error are outside the group and keep following the page direction.
+ * Combine with `toE164()` from "@mahol/ui/lib/phone" when submitting.
  */
 export function PhoneInput({
   label,
@@ -83,6 +88,7 @@ export function PhoneInput({
       className={className}
     >
       <div
+        dir="ltr"
         data-invalid={error ? "" : undefined}
         className={cn(
           controlBox,

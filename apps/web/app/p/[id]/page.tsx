@@ -45,6 +45,7 @@ import { deriveJoinView, signInHref } from "./_lib/join";
 import { loadPlanPage, type PlanPageData } from "./_lib/load";
 import { buildPlanMetadata } from "./_lib/meta";
 import { planPath, siteOrigin } from "./_lib/origin";
+import { withBdiName } from "./_lib/person-name";
 import { whatsappHref } from "./_lib/share";
 import { planViewSource } from "./_lib/source";
 import { spotsLeft } from "./_lib/view";
@@ -387,7 +388,7 @@ async function PlanDetails({
             <Avatar person={{ name: view.host.name }} size="md" />
             <div className="flex min-w-0 flex-1 flex-col">
               <p className="truncate text-body font-semibold text-ink">
-                {ui("planCard.hostedBy", { name: view.host.name })}
+                {withBdiName((name) => ui("planCard.hostedBy", { name }), view.host.name)}
               </p>
               <p className="text-meta text-muted">{t("hostRole")}</p>
             </div>

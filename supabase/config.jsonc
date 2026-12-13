@@ -226,19 +226,23 @@
     //   "rp_origins": ["http://127.0.0.1:3000"]
     // },
 
+    // LOCAL ONLY. This file configures the local Supabase stack (supabase start). Hosted projects are configured
+    // separately (infra/ and the dashboard; CI runs db push, never config push) and keep their own Auth rate limits.
+    // sms_sent, sign_in_sign_ups and token_verifications are raised so back-to-back local e2e runs, which sign test
+    // users in through the real OTP API, do not hit 429 (QA D-12). Do not copy these values to a hosted project.
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
       "email_sent": 2,
-      // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
-      "sms_sent": 30,
+      // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled. (Local: raised from 30.)
+      "sms_sent": 1000,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
       "anonymous_users": 30,
       // Number of sessions that can be refreshed in a 5 minute interval per IP address.
       "token_refresh": 150,
-      // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
-      "sign_in_sign_ups": 30,
-      // Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
-      "token_verifications": 30,
+      // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users). (Local: raised from 30.)
+      "sign_in_sign_ups": 1000,
+      // Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address. (Local: raised from 30.)
+      "token_verifications": 1000,
       // Number of Web3 logins that can be made in a 5 minute interval per IP address.
       "web3": 30
     },
