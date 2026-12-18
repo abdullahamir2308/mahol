@@ -1,6 +1,6 @@
 # Mahol state
-Updated: 2026-12-18 PKT by Orchestrator (Phase 1 gate)
-Current phase: 1 — complete on staging, production deferred (DECISIONS 2026-12-18). Next: Phase 2, awaiting Abdullah's "Start Phase 2" in a fresh session
+Updated: 2026-12-19 PKT by Orchestrator (Phase 2 start)
+Current phase: 2 — in progress, Wave 1 (W2.1 schema v2, W2.2 notifications infra) running. Plan: docs/phases/phase-2-plan.md. Phase 1 complete on staging, production deferred (DECISIONS 2026-12-18)
 Last tag: phase-1-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, functions in bom1, Vercel Authentication on; share link from the dashboard) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 ## Done (by workstream, PR links)
@@ -47,6 +47,9 @@ Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 - Before real users (paid, deferred): Twilio (Geo Permissions = Pakistan only), domain, prod Supabase (Pro or a free slot), Vercel Pro; plus Better Stack and HCP Terraform (free tiers).
 - Done: Supabase login, SUPABASE_ACCESS_TOKEN (staging), VERCEL_TOKEN (staging).
 - Decided: keep mahol-staging NOT Git-connected in Vercel; deploys go only through deploy-staging.yml (migrations first, smoke, auto-rollback).
-## Next step (new session)
-1. Abdullah opens a fresh session and types "Start Phase 2". Read docs/orchestration.md, docs/phases/phase-2.md and docs/phases/phase-1-report.md; build on staging (production deferred).
+## Phase 2
+- 2026-12-19: started. Service check done (plan file). Upstash replaced by a Postgres limiter. Waiting on: Cloudflare Turnstile keys (test keys meanwhile), Better Stack (alerts DoD).
+- Wave 1: W2.1 `p2/w2.1-schema` (db-engineer, opus), W2.2 `p2/w2.2-notify` (platform-engineer). Merge order W2.1 then W2.2.
+## Next step
+1. Finish Phase 2 waves per docs/phases/phase-2-plan.md; on resume, check open PRs (`gh pr list`) and the plan's Status section.
 2. Production setup (Terraform, release.yml once, monitoring) when the accounts exist: one session, see the report's "Needs from Abdullah".
