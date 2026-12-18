@@ -41,8 +41,7 @@ Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 - Staging is demo-only: public test numbers + code 123456 let anyone with the share link sign in as a test user (accepted, no real PII on staging). Public sign-up UI is off (no PostHog flag), so only seeded test users can sign in.
 - First-load JS after #33: / 144, /sign-in 157, /p 157, /discover 160, /plans 175, /profile 188, /create 231 KB gz (budgets decided, see D-13). Discover LCP ~3.0 s vs 2.5 s goal (D-7).
 - OG images use a Latin font only (Urdu titles fall back to the category name).
-- Stale local Supabase stack `mahol-w14` still running (not in the approved cleanup; stop it with Abdullah's OK).
-- Local only: two env files at the repo root (`.env`, `.env.local`, created 12 Dec by tooling, likely `vercel link`) break the Supabase CLI's `stop/start`; Abdullah to check or move them. A stash `orch-tool-generated-20261213` holds redundant tool edits (.gitignore, next-env.d.ts) and can be dropped.
+- Local cleanup done 2026-12-19: stale `mahol-w14` stack removed; root `.env.local` (unused by code, broke the Supabase CLI) moved to `D:\projects\mahol-local-backup\`; stash dropped. Apps read `apps/web/.env.local`. Dependabot #45 (minor/patch) and #46 (Vite 8; Vitest JSX now via Oxc) merged.
 ## Needs from Abdullah
 - Free, any time: Sentry, PostHog, Cloudflare account (Turnstile in Phase 2).
 - Before real users (paid, deferred): Twilio (Geo Permissions = Pakistan only), domain, prod Supabase (Pro or a free slot), Vercel Pro; plus Better Stack and HCP Terraform (free tiers).

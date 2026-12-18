@@ -46,7 +46,7 @@ All in docs/DECISIONS.md. This phase: bootstrap and tooling pins, TS 5.9, Supaba
 ## Needs from Abdullah
 - Free, any time (helps Phase 2 testing): Sentry, PostHog, a Cloudflare account (Turnstile in Phase 2). Log in through each service's own CLI or dashboard; no secrets in chat.
 - Before real users (paid): Twilio with Geo Permissions = Pakistan only, a domain, a production Supabase project (Pro, or pause `linkedos` to free a slot), Vercel Pro, plus Better Stack and HCP Terraform (free tiers).
-- Local machine: check or move the repo-root `.env` and `.env.local` (they break the Supabase CLI); OK to drop the stash `orch-tool-generated-20261213` and stop the stale local Supabase stack `mahol-w14`.
+- Local machine: done 2026-12-19 (stale stack removed, root `.env.local` moved out of the repo, stash dropped).
 
 ## Cost and usage
 - Billable: nothing. Supabase staging on Free (ap-south-1), Vercel `mahol-staging` on Hobby, GitHub Free with Actions minutes on a private repo (within the free quota so far).
