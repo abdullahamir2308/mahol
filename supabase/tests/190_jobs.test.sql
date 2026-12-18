@@ -4,6 +4,8 @@
 -- rate-limit cleanup.
 begin;
 select plan(42);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 delete from vault.secrets where name in ('project_url', 'service_role_key');
 create temp table q0 on commit drop as select coalesce(max(id), 0) as m from net.http_request_queue;

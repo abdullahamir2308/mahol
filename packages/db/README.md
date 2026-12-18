@@ -164,8 +164,10 @@ Every read path below applies audience, `hide_from_men` and blocks (both directi
   after the end; insert `{ plan_id, body }` only (sender, kind, timestamps are forced). 10/min.
   `kind = 'system'` rows carry `metadata.event` (`member_joined`, `member_left`,
   `plan_starting_soon`). Hidden messages and messages from blocked people are not returned.
-- `notifications`: own rows; update `read_at` only. `push_subscriptions`: own rows; register
-  through `register_push_subscription` (upsert by endpoint). `profiles.notification_prefs`:
+- `notifications`: own rows; update `read_at` only. Payloads carry `plan_id`, `plan_title`,
+  `actor_id`, `actor_name`, `crew_id`, `crew_name` where they apply (filled per recipient).
+  `push_subscriptions`: own rows; register through `register_push_subscription` (upsert by
+  endpoint) or `claim_push_subscription` (shared device; kind inferred). `profiles.notification_prefs`:
   `{ chat, reminders, requests, social }` booleans (missing = on).
 - `confirm_plan`, `mark_attendance` (host/admin, after the start, until end + 14 d),
   `create_crew_from_plan` (participants who weren't no-shows; one crew per plan, idempotent).
@@ -183,3 +185,4 @@ Every read path below applies audience, `hide_from_men` and blocks (both directi
 - Moderation (moderators; admins for roles/staff): `moderate_report`, `hide_message`,
   `decide_host_verification`, `set_user_status`, `set_user_role`; all write `audit_log`.
 - Edge Functions (service role): `check_rate_limit(key, limit, window_seconds)` for OTP limits.
+  Built-in limits can be overridden by admins in `app_settings.rate_limits`.

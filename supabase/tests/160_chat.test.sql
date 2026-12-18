@@ -3,6 +3,8 @@
 -- system messages and chat notifications.
 begin;
 select plan(52);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 select tests.create_user('ch_host', 'female');
 select tests.create_user('ch_a', 'female');

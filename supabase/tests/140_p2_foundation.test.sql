@@ -2,7 +2,9 @@
 -- limiter (private and service-role entry points), blocks RLS, audit_log (moderators read,
 -- append-only) and profiles.notification_prefs.
 begin;
-select plan(66);
+select plan(73);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 select tests.create_user('fa_user', 'male');
 select tests.create_user('fa_other', 'female');
@@ -54,6 +56,19 @@ select ok(not private.check_rate_limit('t:a', 2, interval '1 minute'), 'limiter:
 select ok(private.check_rate_limit('t:b', 2, interval '1 minute'), 'limiter: keys are independent');
 select throws_ok($$ select private.enforce_rate_limit('t:a', 2, interval '1 minute') $$,
   'PT429', 'rate_limited', 'enforce_rate_limit raises rate_limited (PT429 = HTTP 429)');
+-- Admin overrides (app_settings.rate_limits), keyed by the prefix before ':'.
+update public.app_settings set rate_limits = '{"t": 3, "bad": "x", "neg": 0}'::jsonb;
+select is(private.rate_limit_for('t', 2), 3, 'override: a positive number replaces the default');
+select is(private.rate_limit_for('bad', 2), 2, 'override: a non-number is ignored');
+select is(private.rate_limit_for('neg', 2), 2, 'override: zero or negative is ignored');
+select is(private.rate_limit_for('other', 2), 2, 'override: missing = default');
+select lives_ok($$ select private.enforce_rate_limit('t:z', 2, interval '1 minute') from generate_series(1, 3) $$,
+  'override: enforce_rate_limit applies it (3 hits allowed instead of 2)');
+select throws_ok($$ update public.app_settings set rate_limits = '[]'::jsonb $$, '23514', null,
+  'override: must be an object');
+update public.app_settings set rate_limits = '{}'::jsonb;
+select ok(not has_function_privilege('authenticated', 'private.rate_limit_for(text, integer)', 'execute'),
+  'rate_limit_for: not callable by API roles');
 select throws_ok($$ select private.check_rate_limit('', 2, interval '1 minute') $$,
   '22023', 'invalid_input', 'limiter: empty key refused');
 select throws_ok($$ select private.check_rate_limit('t:c', 0, interval '1 minute') $$,

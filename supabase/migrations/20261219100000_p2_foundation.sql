@@ -161,6 +161,36 @@ begin
 end;
 $$;
 
+-- Admin-tunable overrides, keyed by the limit name (the key prefix before ':', e.g. plan_create,
+-- join, msg, report, family_link, verification). '{}' = the defaults in code. An override applies
+-- to everyone using that limit. Changes are audited (app_settings audit trigger, p2_safety).
+-- seed.sql raises them for local/CI only, where e2e reuses a handful of seeded users.
+alter table public.app_settings
+  add column rate_limits jsonb not null default '{}'::jsonb
+  constraint app_settings_rate_limits_shape check (jsonb_typeof(rate_limits) = 'object');
+
+comment on column public.app_settings.rate_limits is
+  'Rate limit overrides: { "<limit name>": <positive integer> }. Missing = default. Names: plan_create, join, msg, report, family_link, verification.';
+
+-- The effective limit for a name: a positive integer override (capped at 1,000,000), else p_default.
+create function private.rate_limit_for(p_name text, p_default integer)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (select case when jsonb_typeof(s.rate_limits -> p_name) = 'number'
+                       and (s.rate_limits ->> p_name)::numeric >= 1
+                  then least((s.rate_limits ->> p_name)::numeric, 1000000)::integer end
+       from public.app_settings s
+      where s.id),
+    p_default);
+$$;
+
+revoke all on function private.rate_limit_for(text, integer) from public, anon, authenticated;
+
 create function private.enforce_rate_limit(p_key text, p_limit integer, p_window interval)
 returns void
 language plpgsql
@@ -168,7 +198,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not private.check_rate_limit(p_key, p_limit, p_window) then
+  if not private.check_rate_limit(p_key, private.rate_limit_for(split_part(p_key, ':', 1), p_limit), p_window) then
     raise exception 'rate_limited' using errcode = 'PT429',
       detail = split_part(p_key, ':', 1);
   end if;

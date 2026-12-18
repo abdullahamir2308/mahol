@@ -202,6 +202,29 @@ export async function registerPushSubscription(
   );
 }
 
+/**
+ * Shared device: takes over an endpoint for the signed-in account (kind inferred from the
+ * endpoint). A Web Push endpoint moves only with its own keys (`endpoint_taken` otherwise).
+ */
+export async function claimPushSubscription(
+  client: MaholClient,
+  sub: {
+    endpoint: string;
+    p256dh?: string | null;
+    auth?: string | null;
+    userAgent?: string | null;
+  },
+): Promise<PushSubscriptionRow> {
+  return unwrap(
+    await client.rpc("claim_push_subscription", {
+      p_endpoint: sub.endpoint,
+      ...(sub.p256dh ? { p_p256dh: sub.p256dh } : {}),
+      ...(sub.auth ? { p_auth: sub.auth } : {}),
+      ...(sub.userAgent ? { p_user_agent: sub.userAgent.slice(0, 512) } : {}),
+    }),
+  );
+}
+
 // --- Moderation (W2.6; moderators/admins, every call is audited) --------------------------------
 
 export async function moderateReport(

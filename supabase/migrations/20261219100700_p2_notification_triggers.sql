@@ -1,9 +1,9 @@
 -- Phase 2 schema v2 (W2.1), part 8: database events -> private.enqueue_notification (Wave 1
 -- contract) and chat system messages. Forward-only, additive (expand).
 --
--- Payloads carry ids (plan_id, member_id, crew_id, report_id, verification_id, actor_id) plus the
--- plan title or crew name for templates; the notify function loads anything else with the service
--- role. enqueue_notification drops anything the recipient may not see (audience, blocks, inactive
+-- Payloads carry ids (plan_id, member_id, crew_id, report_id, verification_id, actor_id).
+-- enqueue_notification adds plan_title, actor_name (first name + last initial) and crew_name per
+-- recipient (W2.2 templates); the notify function loads anything else with the service role. enqueue_notification drops anything the recipient may not see (audience, blocks, inactive
 -- host or recipient), so these triggers don't repeat those checks.
 --
 --  plan_members  requested (new or re-join)          -> host: request_received
@@ -50,9 +50,11 @@ begin
     perform private.enqueue_notification(new.user_id, 'waitlist_promoted',
       v_payload || jsonb_build_object('status', new.status));
   elsif v_old_status = 'requested' and new.status = 'approved' then
-    perform private.enqueue_notification(new.user_id, 'request_approved', v_payload);
+    perform private.enqueue_notification(new.user_id, 'request_approved',
+      v_payload || jsonb_build_object('actor_id', v_plan.host_id));
   elsif v_old_status = 'requested' and new.status = 'declined' then
-    perform private.enqueue_notification(new.user_id, 'request_declined', v_payload);
+    perform private.enqueue_notification(new.user_id, 'request_declined',
+      v_payload || jsonb_build_object('actor_id', v_plan.host_id));
   end if;
 
   if new.status = 'approved' then
@@ -77,7 +79,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_payload jsonb := jsonb_build_object('plan_id', new.id, 'plan_title', new.title);
+  v_payload jsonb := jsonb_build_object('plan_id', new.id, 'actor_id', new.host_id);
   v_changed text[];
   v_row record;
 begin

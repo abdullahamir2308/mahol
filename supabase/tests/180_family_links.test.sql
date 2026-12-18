@@ -3,6 +3,8 @@
 -- restricted links.
 begin;
 select plan(34);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 select tests.create_user('fl_host', 'female');
 select tests.create_user('fl_a', 'female');

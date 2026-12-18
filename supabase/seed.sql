@@ -262,3 +262,9 @@ begin
   end if;
 end;
 $$;
+
+-- Local/CI only: e2e and the web integration tests reuse a few seeded users for many plans, joins
+-- and messages, so the abuse limits are raised here. Production and staging keep the defaults
+-- (docs/DECISIONS.md 2026-12-19); pgTAP resets this to '{}' where it tests the limits.
+update public.app_settings
+   set rate_limits = '{"plan_create": 100000, "join": 100000, "msg": 100000, "report": 100000, "family_link": 100000, "verification": 100000}'::jsonb;

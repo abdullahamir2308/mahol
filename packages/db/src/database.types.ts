@@ -72,17 +72,20 @@ export type Database = {
                 Row: {
                     "id": boolean;
                     "public_signup": boolean;
+                    "rate_limits": NonNullable<Json>;
                     "updated_at": string;
                 };
                 ComputedFields: never;
                 Insert: {
                     "id"?: boolean;
                     "public_signup"?: boolean;
+                    "rate_limits"?: NonNullable<Json>;
                     "updated_at"?: string;
                 };
                 Update: {
                     "id"?: boolean;
                     "public_signup"?: boolean;
+                    "rate_limits"?: NonNullable<Json>;
                     "updated_at"?: string;
                 };
                 Relationships: [
@@ -1696,6 +1699,33 @@ export type Database = {
                     "hits": number;
                     "reset_at": string;
                 }[];
+            };
+            "claim_push_subscription": {
+                Args: {
+                    "p_auth"?: string;
+                    "p_endpoint": string;
+                    "p_p256dh"?: string;
+                    "p_user_agent"?: string;
+                };
+                Returns: {
+                    "auth": string | null;
+                    "created_at": string;
+                    "endpoint": string;
+                    "failed_count": number;
+                    "id": string;
+                    "kind": Database["public"]['Enums']["push_kind"];
+                    "last_seen_at": string;
+                    "p256dh": string | null;
+                    "updated_at": string;
+                    "user_agent": string | null;
+                    "user_id": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "push_subscriptions";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
             };
             "complete_onboarding": {
                 Args: {

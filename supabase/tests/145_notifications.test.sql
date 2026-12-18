@@ -2,7 +2,9 @@
 -- (audience, blocks, inactive users, throttles, once-per-plan), pg_net dispatch through Vault
 -- (no-op without it) and the retry / dead-letter sweep (time-shifted).
 begin;
-select plan(52);
+select plan(64);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 -- The seed's local Vault values are removed for this run (rolled back); queue rows are counted
 -- from a snapshot because the seed and pg_cron may already have queued requests.
@@ -75,6 +77,24 @@ select is((public.register_push_subscription('webpush', 'https://push.example.co
   'register_push_subscription: creates a new subscription');
 select throws_ok($$ select public.register_push_subscription('webpush', 'ftp://bad', 'p', 'a') $$, '22023', 'invalid_input',
   'register_push_subscription: bad shape is invalid_input');
+-- claim_push_subscription (shared device): kind inferred, endpoint reassigned to the caller.
+select tests.authenticate_as('nt_other');
+select throws_ok($$ select public.claim_push_subscription('https://push.example.com/m2', 'p-x', 'a-x') $$,
+  '42501', 'endpoint_taken', 'claim_push_subscription: another account''s endpoint without its keys is refused');
+select is((select user_id::text || ':' || kind::text from public.claim_push_subscription('https://push.example.com/m2', 'p2', 'a2', 'UA2')),
+  tests.user_id('nt_other')::text || ':webpush', 'claim_push_subscription: same browser keys move it to the caller (webpush)');
+select is((select kind::text from public.claim_push_subscription('ExponentPushToken[claimtok123]')), 'expo',
+  'claim_push_subscription: Expo tokens are recognised');
+select tests.authenticate_as('nt_m');
+select is((select user_id from public.claim_push_subscription('ExponentPushToken[claimtok123]')), tests.user_id('nt_m'),
+  'claim_push_subscription: an Expo token moves to whoever signs in on the device');
+select is((select count(*)::int from public.push_subscriptions where endpoint = 'https://push.example.com/m2'), 0,
+  'claim_push_subscription: the previous owner no longer lists the endpoint');
+select throws_ok($$ select public.claim_push_subscription(null) $$, '22023', 'invalid_input',
+  'claim_push_subscription: endpoint required');
+select tests.authenticate_as_anon();
+select throws_ok($$ select public.claim_push_subscription('https://push.example.com/anon', 'p', 'a') $$, '42501', null,
+  'claim_push_subscription: anon cannot');
 select tests.authenticate_as('nt_f');
 select is((select count(*)::int from public.push_subscriptions), 1, 'push_subscriptions: the moved endpoint is no longer listed for the old owner');
 select is(tests.rows_affected('delete from public.push_subscriptions'), 1, 'push_subscriptions: owner can delete their own');
@@ -114,6 +134,37 @@ select throws_ok(format($$ select private.enqueue_notification(%L, 'plan_updated
   tests.user_id('nt_f')), '22023', 'invalid_input', 'enqueue: malformed plan_id refused');
 select is(private.enqueue_notification(tests.user_id('nt_f'), 'new_follower',
   jsonb_build_object('actor_id', tests.user_id('nt_f'))), null, 'enqueue: nobody is notified about their own action');
+-- Display fields come from the database per recipient, never from the caller.
+update public.profiles set first_name = 'Sana', last_initial = 'K' where id = tests.user_id('nt_host_f');
+insert into public.crews (id, name, owner_id, category_id, city_id) values ('c0000000-0000-4000-8000-000000000145', 'Saturday walkers', tests.user_id('nt_host_f'),
+  (select id from public.categories where slug = 'sports'), (select id from public.cities where slug = 'lahore'));
+insert into public.crew_members (crew_id, user_id, role) values
+  ('c0000000-0000-4000-8000-000000000145', tests.user_id('nt_host_f'), 'owner'),
+  ('c0000000-0000-4000-8000-000000000145', tests.user_id('nt_f'), 'member');
+create temp table pl (k text primary key, id uuid) on commit drop;
+insert into pl select 'approved', private.enqueue_notification(tests.user_id('nt_f'), 'request_approved',
+  jsonb_build_object('plan_id', tests.plan_id('NT family'), 'actor_id', tests.user_id('nt_host_f'),
+                     'plan_title', 'spoofed', 'actor_name', 'Spoofed Name'));
+insert into pl select 'crew', private.enqueue_notification(tests.user_id('nt_f'), 'crew_invite',
+  jsonb_build_object('crew_id', 'c0000000-0000-4000-8000-000000000145', 'actor_id', tests.user_id('nt_host_f')));
+insert into pl select 'outsider', private.enqueue_notification(tests.user_id('nt_other'), 'new_follower',
+  jsonb_build_object('crew_id', 'c0000000-0000-4000-8000-000000000145', 'crew_name', 'spoofed'));
+update public.profiles set hide_from_men = true where id = tests.user_id('nt_host_f');
+insert into pl select 'to_man', private.enqueue_notification(tests.user_id('nt_m'), 'new_follower',
+  jsonb_build_object('actor_id', tests.user_id('nt_host_f')));
+insert into pl select 'to_woman', private.enqueue_notification(tests.user_id('nt_f'), 'new_follower',
+  jsonb_build_object('actor_id', tests.user_id('nt_host_f')));
+create function tests.pl(p_k text) returns jsonb language sql set search_path = '' as $$
+  select n.payload from public.notifications n join pl on pl.id = n.id where pl.k = p_k;
+$$;
+select is(tests.pl('approved') ->> 'plan_title' || '|' || (tests.pl('approved') ->> 'actor_name'), 'NT family|Sana K.',
+  'payload: plan_title and actor_name (first name + last initial) are filled by the database');
+select is(tests.pl('crew') ->> 'crew_name', 'Saturday walkers', 'payload: crew_name for a crew member');
+select is(tests.pl('outsider') ? 'crew_name', false,
+  'payload: no crew_name for someone outside the crew (and a caller-supplied one is dropped)');
+select is(tests.pl('to_man') ? 'actor_name', false, 'payload: a hide_from_men actor''s name never reaches a man');
+select is(tests.pl('to_woman') ->> 'actor_name', 'Sana K.', 'payload: ... but does reach a woman');
+update public.profiles set hide_from_men = false where id = tests.user_id('nt_host_f');
 -- Blocks: neither the actor nor a blocked host's plans reach the recipient.
 insert into public.blocks (blocker_id, blocked_id) values (tests.user_id('nt_host_f'), tests.user_id('nt_other'));
 select is(private.enqueue_notification(tests.user_id('nt_other'), 'plan_cancelled',

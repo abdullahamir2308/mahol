@@ -3,6 +3,8 @@
 -- direct admin writes; moderation terms RLS; host verification and its private bucket.
 begin;
 select plan(94);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 select tests.create_user('sf_host', 'female');
 select tests.create_user('sf_blocked', 'female');

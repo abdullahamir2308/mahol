@@ -2,6 +2,8 @@
 -- on-behalf plan creation (20261219100200_p2_social).
 begin;
 select plan(84);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 select tests.create_user('so_host', 'female');
 select tests.create_user('so_a', 'female');

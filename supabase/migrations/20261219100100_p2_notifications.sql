@@ -4,8 +4,8 @@
 --  * public.notifications: one row per in-app notification and push attempt. Owner selects own
 --    rows and may update only read_at. Inserted only by private.enqueue_notification (definer).
 --  * public.push_subscriptions: owner inserts, selects and deletes own rows.
---    public.register_push_subscription() upserts by endpoint (moves a browser to the signed-in
---    account only when its keys match).
+--    public.register_push_subscription() / claim_push_subscription() upsert by endpoint (move a
+--    browser to the signed-in account only when its keys match).
 --  * private.enqueue_notification(user_id, type, payload): the only writer. Drops a notification
 --    (returns NULL) when the recipient is inactive, may not see the plan in payload.plan_id
 --    (audience, blocks, inactive host), or is blocked with payload.actor_id. chat_message and
@@ -193,6 +193,34 @@ $$;
 revoke all on function public.register_push_subscription(public.push_kind, text, text, text, text) from public, anon;
 grant execute on function public.register_push_subscription(public.push_kind, text, text, text, text) to authenticated, service_role;
 
+-- Shared device takeover (W2.2): the same call without a kind, inferred from the endpoint (Expo
+-- push tokens vs Web Push URLs). It reassigns an existing endpoint to the caller under the same
+-- rule as register_push_subscription: a Web Push endpoint moves only with its own p256dh/auth
+-- (only that browser has them); an Expo token is itself the device secret.
+create function public.claim_push_subscription(
+  p_endpoint text,
+  p_p256dh text default null,
+  p_auth text default null,
+  p_user_agent text default null
+)
+returns public.push_subscriptions
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_endpoint is null or char_length(p_endpoint) not between 1 and 2048 then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_endpoint';
+  end if;
+  return public.register_push_subscription(
+    case when p_endpoint ~ '^Expo(nent)?PushToken\[' then 'expo' else 'webpush' end::public.push_kind,
+    p_endpoint, p_p256dh, p_auth, p_user_agent);
+end;
+$$;
+
+revoke all on function public.claim_push_subscription(text, text, text, text) from public, anon;
+grant execute on function public.claim_push_subscription(text, text, text, text) to authenticated;
+
 -- =============================================================================================
 -- enqueue_notification: the only writer
 -- =============================================================================================
@@ -208,6 +236,8 @@ declare
   v_plan public.plans;
   v_plan_id uuid;
   v_actor_id uuid;
+  v_actor public.profiles;
+  v_crew_id uuid;
   v_id uuid;
 begin
   if p_user_id is null or p_type is null or jsonb_typeof(v_payload) <> 'object' then
@@ -263,6 +293,36 @@ begin
        where n.user_id = p_user_id and n.type = p_type
          and n.payload ->> 'plan_id' = v_payload ->> 'plan_id') then
     return null;
+  end if;
+
+  -- Display fields are filled here, per recipient, never trusted from the caller: plan_title only
+  -- after the audience/block checks above passed; actor_name (first name + last initial) only if
+  -- the actor is active and hide_from_men doesn't hide them from this recipient; crew_name only
+  -- for a crew member.
+  v_payload := v_payload - 'plan_title' - 'actor_name' - 'crew_name';
+  if v_plan_id is not null then
+    v_payload := v_payload || jsonb_build_object('plan_title', v_plan.title);
+  end if;
+  if v_actor_id is not null then
+    select * into v_actor from public.profiles p where p.id = v_actor_id;
+    if found and v_actor.status = 'active' and v_actor.deleted_at is null and v_actor.first_name is not null
+       and (not v_actor.hide_from_men or v_recipient.gender = 'female') then
+      v_payload := v_payload || jsonb_build_object('actor_name',
+        v_actor.first_name || coalesce(' ' || v_actor.last_initial || '.', ''));
+    end if;
+  end if;
+  if v_payload ? 'crew_id' then
+    begin
+      v_crew_id := (v_payload ->> 'crew_id')::uuid;
+    exception when invalid_text_representation then
+      raise exception 'invalid_input' using errcode = '22023', detail = 'payload.crew_id';
+    end;
+    v_payload := v_payload || coalesce(
+      (select jsonb_build_object('crew_name', c.name)
+         from public.crews c
+         join public.crew_members cm on cm.crew_id = c.id and cm.user_id = p_user_id
+        where c.id = v_crew_id),
+      '{}'::jsonb);
   end if;
 
   insert into public.notifications (user_id, type, payload)

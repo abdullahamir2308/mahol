@@ -4,7 +4,9 @@
 -- or notifications for that plan. hide_from_men still hides women from men through the new profile
 -- connections (follows, crews).
 begin;
-select plan(22);
+select plan(23);
+-- The seed raises the abuse limits for e2e; tests use the production defaults.
+update public.app_settings set rate_limits = '{}'::jsonb;
 
 select tests.create_user('au_host_m', 'male');
 select tests.create_user('au_m', 'male');
@@ -106,6 +108,11 @@ select is((select count(*)::int from public.notifications where user_id = tests.
   'notifications: a man gets nothing about women_only plans (reminders, updates, cancellation, chat)');
 select is((select count(*)::int from public.notifications where user_id = tests.user_id('au_f_stale')), 0,
   'notifications: a woman gets nothing about men_only plans');
+select ok(not exists (select 1 from public.notifications n
+                      where n.user_id <> tests.user_id('au_host_f')
+                        and n.payload ->> 'plan_title' like 'AU women%'
+                        and n.user_id not in (select id from public.profiles where gender = 'female')),
+  'notifications: no women_only plan title in anyone else''s payload');
 select tests.authenticate_as('au_m_stale');
 select is((select count(*)::int from public.notifications), 0, 'notifications: and the man''s own list is empty');
 

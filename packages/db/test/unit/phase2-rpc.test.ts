@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isMaholErrorCode } from "../../src/errors";
 import {
   blockUser,
+  claimPushSubscription,
   createCrewFromPlan,
   createFamilyLink,
   decideHostVerification,
@@ -131,6 +132,21 @@ describe("Phase 2 RPC wrappers", () => {
     expect(rpcCalls[0]?.args).toEqual({
       p_kind: "expo",
       p_endpoint: "ExponentPushToken[abcdefgh]",
+    });
+  });
+
+  it("claimPushSubscription sends the endpoint and keys", async () => {
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:claim_push_subscription": [{ data: { id: OTHER }, error: null }],
+    });
+    await claimPushSubscription(client, {
+      endpoint: "https://push.example.com/x",
+      p256dh: "p",
+      auth: "a",
+    });
+    expect(rpcCalls[0]).toEqual({
+      fn: "claim_push_subscription",
+      args: { p_endpoint: "https://push.example.com/x", p_p256dh: "p", p_auth: "a" },
     });
   });
 
