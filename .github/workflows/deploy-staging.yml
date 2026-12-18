@@ -175,22 +175,26 @@ jobs:
           # Same allow-list as the seed step: never write these to a project that is not staging.
           node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
 
-          # bash's own =~ anchors to the whole value; grep would accept a multi-line value if one line matched.
-          allowed='^[A-Za-z0-9_:@./+=-]{8,255}$'
-          for name in NOTIFY_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
-            if ! [[ "${!name}" =~ $allowed ]]; then
-              echo "::error title=Notification secrets::$name is empty or has characters outside A-Z a-z 0-9 _ : @ . / + = -"
-              exit 1
-            fi
-          done
+          # Shapes, not only characters, so a truncated or swapped paste fails here with a clear message
+          # instead of as a 401/403 from every push service. bash's own =~ anchors to the whole value;
+          # grep would accept a multi-line value if one line matched. (MSYS/Git Bash caps {n,m} at 255.)
+          fail() { echo "::error title=Notification secrets::$1"; exit 1; }
+          secret_shape='^[A-Za-z0-9_:@./+=-]{32,255}$'
+          public_shape='^B[A-Za-z0-9_-]{86}$'
+          private_shape='^[A-Za-z0-9_-]{43}$'
+          subject_shape='^[A-Za-z0-9_:@./+=-]{8,255}$'
+          [[ "$NOTIFY_SECRET" =~ $secret_shape ]] ||
+            fail "NOTIFY_SECRET must be 32 to 255 characters from A-Z a-z 0-9 _ : @ . / + = - (try: openssl rand -hex 32)."
+          [[ "$VAPID_PUBLIC_KEY" =~ $public_shape ]] ||
+            fail "VAPID_PUBLIC_KEY must be exactly 87 base64url characters starting with B (pnpm --filter @mahol/web vapid:generate)."
+          [[ "$VAPID_PRIVATE_KEY" =~ $private_shape ]] ||
+            fail "VAPID_PRIVATE_KEY must be exactly 43 base64url characters (pnpm --filter @mahol/web vapid:generate)."
+          [[ "$VAPID_SUBJECT" =~ $subject_shape ]] ||
+            fail "VAPID_SUBJECT is empty or has characters outside A-Z a-z 0-9 _ : @ . / + = -"
           case "$VAPID_SUBJECT" in
             mailto:*|https://*) ;;
-            *) echo "::error title=Notification secrets::VAPID_SUBJECT must start with mailto: or https://"; exit 1 ;;
+            *) fail "VAPID_SUBJECT must start with mailto: or https://" ;;
           esac
-          if [ "$VAPID_PUBLIC_KEY" = "$VAPID_PRIVATE_KEY" ]; then
-            echo "::error title=Notification secrets::VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are identical."
-            exit 1
-          fi
 
           umask 077
           env_file="$RUNNER_TEMP/notify.env"

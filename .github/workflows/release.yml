@@ -210,11 +210,43 @@ jobs:
 
       - name: Apply migrations and deploy Edge Functions
         run: |
+          set -euo pipefail
           .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
           .github/scripts/supabase.sh db push --remote --yes
-          if [ -n "$(find supabase/functions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ]; then
-            .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
-          fi
+          # One function at a time so each one's flags are explicit. `notify` is called by the database
+          # (pg_net) with an x-notify-secret header, never with a user's JWT, so the gateway must not
+          # demand one (the function checks the secret itself). Every other function keeps the default
+          # JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
+          for dir in supabase/functions/*/; do
+            name="$(basename "$dir")"
+            case "$name" in _*) continue ;; esac
+            [ -f "${dir}index.ts" ] || continue
+            flags=(--use-api --yes)
+            case "$name" in notify) flags+=(--no-verify-jwt) ;; esac
+            .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
+          done
+
+      - name: Check the notify function answers
+        if: hashFiles('supabase/functions/notify/index.ts') != ''
+        run: |
+          set -euo pipefail
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/notify"
+          for attempt in 1 2 3 4 5 6; do
+            reply="$(curl -sS --max-time 15 -X POST "$url" \
+              -H 'content-type: application/json' -H 'x-notify-secret: smoke-wrong-secret' \
+              -d '{"notification_id":"smoke"}' -w '\n%{http_code}' || true)"
+            code="${reply##*$'\n'}"
+            body="${reply%$'\n'*}"
+            if { [ "$code" = 401 ] && [ "$body" = '{"error":"unauthorized"}' ]; } ||
+               { [ "$code" = 503 ] && [ "$body" = '{"error":"not_configured"}' ]; }; then
+              echo "notify answered $code on attempt $attempt."
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP ${code:-none} (the function may still be starting)"
+            sleep 5
+          done
+          echo "::error title=notify function::it did not answer like the notify function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/notifications.md."
+          exit 1
 
       # NEXT_PUBLIC_* values are inlined at build time and differ per environment, so production is
       # built with production variables from the same commit rather than promoting the staging build.
@@ -310,11 +342,43 @@ jobs:
           ref: ${{ needs.verify.outputs.sha }}
       - name: Redeploy Edge Functions from the tag
         run: |
-          if [ -n "$(find supabase/functions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ]; then
-            .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
-          else
-            echo "No Edge Functions in $TAG"
-          fi
+          set -euo pipefail
+          # One function at a time so each one's flags are explicit. `notify` is called by the database
+          # (pg_net) with an x-notify-secret header, never with a user's JWT, so the gateway must not
+          # demand one (the function checks the secret itself). Every other function keeps the default
+          # JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
+          deployed=0
+          for dir in supabase/functions/*/; do
+            name="$(basename "$dir")"
+            case "$name" in _*) continue ;; esac
+            [ -f "${dir}index.ts" ] || continue
+            flags=(--use-api --yes)
+            case "$name" in notify) flags+=(--no-verify-jwt) ;; esac
+            .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
+            deployed=$((deployed + 1))
+          done
+          [ "$deployed" -gt 0 ] || echo "No Edge Functions in $TAG"
+      - name: Check the notify function answers
+        if: hashFiles('supabase/functions/notify/index.ts') != ''
+        run: |
+          set -euo pipefail
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/notify"
+          for attempt in 1 2 3 4 5 6; do
+            reply="$(curl -sS --max-time 15 -X POST "$url" \
+              -H 'content-type: application/json' -H 'x-notify-secret: smoke-wrong-secret' \
+              -d '{"notification_id":"smoke"}' -w '\n%{http_code}' || true)"
+            code="${reply##*$'\n'}"
+            body="${reply%$'\n'*}"
+            if { [ "$code" = 401 ] && [ "$body" = '{"error":"unauthorized"}' ]; } ||
+               { [ "$code" = 503 ] && [ "$body" = '{"error":"not_configured"}' ]; }; then
+              echo "notify answered $code on attempt $attempt."
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP ${code:-none} (the function may still be starting)"
+            sleep 5
+          done
+          echo "::error title=notify function::it did not answer like the notify function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/notifications.md."
+          exit 1
       # UNVERIFIED until the Vercel project exists: relies on deployments carrying --meta release=<tag>.
       - name: Return production web to the deployment built for the tag
         run: |
