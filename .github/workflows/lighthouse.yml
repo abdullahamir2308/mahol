@@ -1,12 +1,13 @@
 name: Lighthouse
 
 # docs/ops.md §8.1: Lighthouse runs nightly (budgets run per PR in ci.yml). Mobile emulation with
-# Lighthouse's simulated slow 4G, 3 runs per page, median. Landing, Discover (signed in) and a plan page,
-# against a production build on the local Supabase stack (the same setup as the e2e job).
-# Not part of "CI passed": a shared 2-core runner is noisy, so this reports instead of blocking merges.
-# Runs on a PR only when the Lighthouse files themselves change. Local run: docs/qa/phase-1/lighthouse.md.
-# On demand with target=staging it measures the deployed staging site instead (the Phase 1 DoD number):
-#   gh workflow run lighthouse.yml --ref main -f target=staging
+# Lighthouse's simulated slow 4G, 3 runs per page, median. Landing, Discover (signed in) and a plan page.
+# Nightly it measures the deployed staging site (Vercel bom1 + hosted staging Supabase): building and
+# serving on a shared 2-core runner was too noisy (Discover 76-88), see docs/DECISIONS.md 2026-12-18.
+# The local job (production build on a local Supabase stack) runs on a PR that changes the Lighthouse
+# files, or on demand. Not part of "CI passed": it reports instead of blocking merges.
+# On demand: gh workflow run lighthouse.yml --ref main -f target=staging   (or -f target=local)
+# Local run: docs/qa/phase-1/lighthouse.md.
 on:
   schedule:
     - cron: "0 22 * * *" # 03:00 Pakistan time
@@ -16,7 +17,7 @@ on:
         description: "local (production build on a local Supabase stack) or staging (the deployed staging site)"
         type: choice
         options: [local, staging]
-        default: local
+        default: staging
   pull_request:
     paths:
       - ".github/workflows/lighthouse.yml"
@@ -36,7 +37,7 @@ env:
 jobs:
   lighthouse:
     name: lighthouse (mobile, slow 4G, median of 3)
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'local'
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.target == 'local')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -92,11 +93,11 @@ jobs:
         if: always()
         run: pnpm db:stop
 
-  # Against the deployed staging site (Vercel, bom1) and the hosted staging Supabase project. Read-only for
-  # the app: it signs in a seeded test user (test OTP) and loads three pages. Same 85 threshold.
+  # Against the deployed staging site (Vercel, bom1) and the hosted staging Supabase project, nightly and on
+  # demand. Read-only for the app: it signs in a seeded test user (test OTP) and loads three pages. Same 85 threshold.
   lighthouse-staging:
     name: lighthouse staging (mobile, slow 4G, median of 3)
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'staging'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
