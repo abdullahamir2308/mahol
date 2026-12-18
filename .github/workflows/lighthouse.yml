@@ -5,10 +5,18 @@ name: Lighthouse
 # against a production build on the local Supabase stack (the same setup as the e2e job).
 # Not part of "CI passed": a shared 2-core runner is noisy, so this reports instead of blocking merges.
 # Runs on a PR only when the Lighthouse files themselves change. Local run: docs/qa/phase-1/lighthouse.md.
+# On demand with target=staging it measures the deployed staging site instead (the Phase 1 DoD number):
+#   gh workflow run lighthouse.yml --ref main -f target=staging
 on:
   schedule:
     - cron: "0 22 * * *" # 03:00 Pakistan time
   workflow_dispatch:
+    inputs:
+      target:
+        description: "local (production build on a local Supabase stack) or staging (the deployed staging site)"
+        type: choice
+        options: [local, staging]
+        default: local
   pull_request:
     paths:
       - ".github/workflows/lighthouse.yml"
@@ -28,6 +36,7 @@ env:
 jobs:
   lighthouse:
     name: lighthouse (mobile, slow 4G, median of 3)
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'local'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -82,3 +91,48 @@ jobs:
       - name: supabase stop
         if: always()
         run: pnpm db:stop
+
+  # Against the deployed staging site (Vercel, bom1) and the hosted staging Supabase project. Read-only for
+  # the app: it signs in a seeded test user (test OTP) and loads three pages. Same 85 threshold.
+  lighthouse-staging:
+    name: lighthouse staging (mobile, slow 4G, median of 3)
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - name: Install Chromium
+        run: pnpm --filter @mahol/e2e exec playwright install --with-deps chromium
+      - name: Staging health (the commit being measured)
+        run: |
+          curl -fsS -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$STAGING_URL/api/health" \
+            | tee "$RUNNER_TEMP/health.json"
+          echo "Measured commit: $(jq -r '.commit' "$RUNNER_TEMP/health.json")" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - name: Lighthouse
+        run: pnpm --filter @mahol/e2e run lighthouse
+        env:
+          LH_BASE_URL: ${{ vars.STAGING_URL }}
+          LH_MIN_PERF: "85"
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f e2e/.lighthouseci/summary.md ]; then cat e2e/.lighthouseci/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lighthouse-staging-reports
+          path: e2e/.lighthouseci
+          retention-days: 30
+          if-no-files-found: ignore

@@ -11,7 +11,11 @@
  * Env: LH_BASE_URL (default http://localhost:3100), LH_RUNS (3), LH_MIN_PERF (85, exit 1 below it),
  *      LH_PLAN_ID (a published family plan; default: the first public preview of a live city),
  *      CHROME_PATH (default: Playwright's Chromium), NEXT_PUBLIC_SUPABASE_URL / _PUBLISHABLE_KEY
- *      (default: `supabase status`).
+ *      (default: `supabase status`), VERCEL_AUTOMATION_BYPASS_SECRET (staging: sent as
+ *      x-vercel-protection-bypass so Vercel Authentication lets Lighthouse through).
+ *
+ * Staging (lighthouse.yml, target=staging): the same test OTP numbers exist on the hosted staging project
+ * (scripts/supabase/hosted-auth-config.mjs), so the Discover sign-in works there too.
  */
 import { createServerClient } from "@supabase/ssr";
 import { chromium } from "@playwright/test";
@@ -63,7 +67,7 @@ async function planId({ url, key }) {
   throw new Error("No published family plan found; seed the database.");
 }
 
-/** Cookie header for seeded user 1 (test OTP, local stack only). */
+/** Cookie header for seeded user 1 (test OTP: local stack and hosted staging). */
 async function signedInCookie({ url, key }) {
   const phone = "+923000000001";
   const jar = new Map();
@@ -95,6 +99,8 @@ const lhci = join(
 );
 const chromePath = process.env.CHROME_PATH ?? chromium.executablePath();
 
+const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+
 function collect(url, cookie) {
   const args = [
     lhci,
@@ -106,7 +112,12 @@ function collect(url, cookie) {
     "--settings.chromeFlags=--no-sandbox --disable-dev-shm-usage",
     "--settings.onlyCategories=performance",
   ];
-  if (cookie) args.push(`--settings.extraHeaders=${JSON.stringify({ Cookie: cookie })}`);
+  // extraHeaders go to every request of the run; the page only talks to our own origins (Vercel, Supabase).
+  const headers = {
+    ...(cookie ? { Cookie: cookie } : {}),
+    ...(bypass ? { "x-vercel-protection-bypass": bypass } : {}),
+  };
+  if (Object.keys(headers).length) args.push(`--settings.extraHeaders=${JSON.stringify(headers)}`);
   const run = spawnSync(process.execPath, args, { cwd: root, stdio: "inherit" });
   if (run.status !== 0) throw new Error(`lhci collect failed for ${url} (exit ${run.status})`);
 }

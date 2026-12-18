@@ -31,9 +31,10 @@ LH_BASE_URL=http://localhost:3100 pnpm --filter @mahol/e2e run lighthouse
 published family plan for the plan page, runs `lhci collect` per page, prints the table above and writes it to
 `e2e/.lighthouseci/summary.md` next to the raw reports (git-ignored). It exits 1 when a median is below `LH_MIN_PERF` (85).
 Other env: `LH_RUNS` (3), `LH_PLAN_ID`, `CHROME_PATH` (default: Playwright's Chromium).
-Against staging later: `LH_BASE_URL=https://<staging>` plus `NEXT_PUBLIC_SUPABASE_URL` and `_PUBLISHABLE_KEY` of staging for
-the sign-in cookie (the test OTP numbers only exist locally, so Discover needs another way in there), and the Vercel
-deployment-protection bypass header if protection is on. None of that is wired yet.
+Against staging: `LH_BASE_URL=https://mahol-staging.vercel.app` plus `NEXT_PUBLIC_SUPABASE_URL` and `_PUBLISHABLE_KEY` of
+staging for the sign-in cookie (hosted staging has the same test OTP numbers, applied by deploy-staging.yml), and
+`VERCEL_AUTOMATION_BYPASS_SECRET`, sent as `x-vercel-protection-bypass` because Vercel Authentication is on. In CI:
+`gh workflow run lighthouse.yml --ref main -f target=staging` (job `lighthouse-staging`, environment `staging`).
 
 ## CI
 
