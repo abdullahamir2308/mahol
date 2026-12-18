@@ -40,7 +40,7 @@ importers:
         version: link:../../packages/ui
       '@sentry/nextjs':
         specifier: 11.27.0
-        version: 11.27.0(next@16.5.1(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
+        version: 11.27.0(next@16.5.1(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@supabase/ssr':
         specifier: 0.12.7
         version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))
@@ -100,11 +100,11 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
       vite:
-        specifier: 6.4.6
-        version: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)
+        specifier: 8.4.2
+        version: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
 
   e2e:
     devDependencies:
@@ -255,7 +255,7 @@ importers:
         version: link:../config
       '@tailwindcss/vite':
         specifier: 4.3.5
-        version: 4.3.5(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
+        version: 4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@testing-library/jest-dom':
         specifier: 8.0.0
         version: 8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.2)
@@ -302,11 +302,11 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
       vite:
-        specifier: 6.4.6
-        version: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)
+        specifier: 8.4.2
+        version: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       vitest-axe:
         specifier: 0.1.0
         version: 0.1.0(vitest@5.1.2)
@@ -7197,7 +7197,7 @@ snapshots:
     optionalDependencies:
       rollup: 4.70.2
 
-  '@sentry/cloudflare@11.27.0(rollup@4.70.2)(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))':
+  '@sentry/cloudflare@11.27.0(rollup@4.70.2)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@sentry/bundler-plugins': 11.27.0(rollup@4.70.2)
@@ -7207,7 +7207,7 @@ snapshots:
       '@sentry/server-utils': 11.27.0
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)
+      vite: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
     transitivePeerDependencies:
       - rollup
       - webpack
@@ -7222,13 +7222,13 @@ snapshots:
     dependencies:
       '@sentry/core': 11.27.0
 
-  '@sentry/nextjs@11.27.0(next@16.5.1(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))':
+  '@sentry/nextjs@11.27.0(next@16.5.1(@opentelemetry/api@1.10.0)(@playwright/test@1.66.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@rollup/plugin-commonjs': 28.0.1(rollup@4.70.2)
       '@sentry/browser-utils': 11.27.0
       '@sentry/bundler-plugins': 11.27.0(rollup@4.70.2)
-      '@sentry/cloudflare': 11.27.0(rollup@4.70.2)(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
+      '@sentry/cloudflare': 11.27.0(rollup@4.70.2)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@sentry/conventions': 0.38.0
       '@sentry/core': 11.27.0
       '@sentry/node': 11.27.0(rollup@4.70.2)
@@ -7499,12 +7499,12 @@ snapshots:
       postcss: 8.5.34
       tailwindcss: 4.3.5
 
-  '@tailwindcss/vite@4.3.5(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))':
+  '@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
       '@tailwindcss/node': 4.3.5
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
-      vite: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)
+      vite: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
 
   '@testing-library/dom@10.4.2':
     dependencies:
@@ -7527,7 +7527,7 @@ snapshots:
       picocolors: 1.1.1
       redent: 3.0.0
     optionalDependencies:
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -7841,16 +7841,6 @@ snapshots:
   '@vitest/istanbul-lib-report@2.1.2':
     dependencies:
       '@vitest/istanbul-lib-coverage': 2.1.2
-
-  '@vitest/mocker@5.1.2(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))':
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      '@vitest/spy': 5.1.2
-      estree-walker: 3.0.3
-      magic-string: 1.4.5
-    optionalDependencies:
-      msw: 2.15.0(@types/node@24.19.5)(typescript@5.9.3)
-      vite: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)
 
   '@vitest/mocker@5.1.2(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
@@ -11696,7 +11686,7 @@ snapshots:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-      postcss: 8.5.34
+      postcss: 8.5.35
       rollup: 4.70.2
       tinyglobby: 0.2.17
     optionalDependencies:
@@ -11726,31 +11716,7 @@ snapshots:
       dom-accessibility-api: 0.5.16
       lodash-es: 4.18.1
       redent: 3.0.0
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
-
-  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.4.5
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.5
-      tinyexec: 1.5.1
-      tinyglobby: 0.2.17
-      vite: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)
-      why-is-node-running: 3.2.1
-    optionalDependencies:
-      '@opentelemetry/api': 1.10.0
-      '@types/node': 24.19.5
-      '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
-      jsdom: 31.2.0(@noble/hashes@1.8.2)
-    transitivePeerDependencies:
-      - msw
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
 
   vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.2.0(@noble/hashes@1.8.2))(msw@2.15.0(@types/node@24.19.5)(typescript@5.9.3))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)):
     dependencies:
