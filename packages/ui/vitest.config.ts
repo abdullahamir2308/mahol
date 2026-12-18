@@ -9,7 +9,8 @@ const preset = vitestPreset({
 
 export default defineConfig({
   ...preset,
-  esbuild: { jsx: "automatic" },
+  // Vite 8 transforms with Oxc (the esbuild option is ignored).
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     ...preset.test,
     css: false,
