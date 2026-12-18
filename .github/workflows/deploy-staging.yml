@@ -56,8 +56,11 @@ jobs:
       - name: Decide what can run
         id: plan
         env:
-          # A boolean, so the token itself is not exposed to this step.
+          # Booleans, so the secrets themselves are not exposed to this step.
           SENTRY_TOKEN_SET: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+          NOTIFY_SECRETS_SET: ${{ secrets.NOTIFY_SECRET != '' && secrets.VAPID_PUBLIC_KEY != '' && secrets.VAPID_PRIVATE_KEY != '' }}
+          # Not secret: the contact push services may use to reach the operator. Defaults to the staging URL.
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || vars.STAGING_URL }}
         run: |
           skip() { echo "::notice title=$1 skipped::$2"; }
 
@@ -72,9 +75,24 @@ jobs:
             migrate=true
           fi
 
+          # A function is a directory with an index.ts; _shared and _scripts hold helpers, not functions.
           functions=false
-          if [ "$migrate" = true ] && [ -n "$(find supabase/functions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ]; then
+          if [ "$migrate" = true ] && [ -n "$(find supabase/functions -mindepth 2 -maxdepth 2 -name index.ts -not -path 'supabase/functions/_*' 2>/dev/null | head -n 1)" ]; then
             functions=true
+          fi
+
+          # Push notifications (docs/runbooks/notifications.md): the notify function needs its secrets, and the
+          # database needs notify_url and notify_secret in Vault before its trigger posts anything. Without
+          # the secrets the function still deploys (it answers 503 until configured) and nothing else changes.
+          notify=false
+          if [ "$functions" != true ] || [ ! -f supabase/functions/notify/index.ts ]; then
+            skip "Notification secrets" "the notify function is not deployed in this run."
+          elif [ "$NOTIFY_SECRETS_SET" != true ]; then
+            skip "Notification secrets" "secret NOTIFY_SECRET, VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY is not set in the staging environment. Web Push stays off until all three are (docs/runbooks/notifications.md)."
+          elif [ -z "$VAPID_SUBJECT" ]; then
+            skip "Notification secrets" "neither variable VAPID_SUBJECT nor STAGING_URL is set in the staging environment."
+          else
+            notify=true
           fi
 
           # Demo data (supabase/seed.sql: local and staging only) and the hosted Auth config both need the
@@ -111,6 +129,7 @@ jobs:
           {
             echo "migrate=$migrate"
             echo "functions=$functions"
+            echo "notify=$notify"
             echo "seed=$seed"
             echo "auth=$auth"
             echo "vercel=$vercel"
@@ -122,9 +141,130 @@ jobs:
           .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
           .github/scripts/supabase.sh db push --remote --yes
 
+      # Deployed one by one so each function's flags are explicit. `notify` is called by the database
+      # (pg_net) with an x-notify-secret header and never with a user's JWT, so the gateway must not
+      # demand one; the function checks the secret itself (supabase/functions/notify/handler.ts). Every
+      # other function keeps the default JWT check. --use-api bundles server-side, so no Docker is needed.
       - name: Deploy Edge Functions to staging
         if: steps.plan.outputs.functions == 'true'
-        run: .github/scripts/supabase.sh functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+        run: |
+          set -euo pipefail
+          for dir in supabase/functions/*/; do
+            name="$(basename "$dir")"
+            case "$name" in _*) continue ;; esac
+            [ -f "${dir}index.ts" ] || continue
+            flags=(--use-api --yes)
+            case "$name" in notify) flags+=(--no-verify-jwt) ;; esac
+            .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
+          done
+
+      # Order matters: the function and its secrets exist before the database learns where to post.
+      # The Vault entries are what turn the notifications trigger on (it does nothing while either is
+      # missing), so a failed run here never leaves the database posting to a function that is not ready.
+      # Values are checked against a strict character set, then written to files in RUNNER_TEMP (never
+      # onto a command line or into the log); GitHub masks the secrets in any output.
+      - name: Configure notifications on staging (function secrets, Vault)
+        if: steps.plan.outputs.notify == 'true'
+        env:
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || vars.STAGING_URL }}
+        run: |
+          set -euo pipefail
+          # Same allow-list as the seed step: never write these to a project that is not staging.
+          node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
+
+          # bash's own =~ anchors to the whole value; grep would accept a multi-line value if one line matched.
+          allowed='^[A-Za-z0-9_:@./+=-]{8,255}$'
+          for name in NOTIFY_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
+            if ! [[ "${!name}" =~ $allowed ]]; then
+              echo "::error title=Notification secrets::$name is empty or has characters outside A-Z a-z 0-9 _ : @ . / + = -"
+              exit 1
+            fi
+          done
+          case "$VAPID_SUBJECT" in
+            mailto:*|https://*) ;;
+            *) echo "::error title=Notification secrets::VAPID_SUBJECT must start with mailto: or https://"; exit 1 ;;
+          esac
+          if [ "$VAPID_PUBLIC_KEY" = "$VAPID_PRIVATE_KEY" ]; then
+            echo "::error title=Notification secrets::VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are identical."
+            exit 1
+          fi
+
+          umask 077
+          env_file="$RUNNER_TEMP/notify.env"
+          sql_file="$RUNNER_TEMP/notify-vault.sql"
+          trap 'rm -f "$env_file" "$sql_file"' EXIT
+
+          # 1. Function secrets (SUPABASE_URL and the service-role key are injected by Supabase itself).
+          {
+            printf 'NOTIFY_SECRET=%s\n' "$NOTIFY_SECRET"
+            printf 'VAPID_PUBLIC_KEY=%s\n' "$VAPID_PUBLIC_KEY"
+            printf 'VAPID_PRIVATE_KEY=%s\n' "$VAPID_PRIVATE_KEY"
+            printf 'VAPID_SUBJECT=%s\n' "$VAPID_SUBJECT"
+          } > "$env_file"
+          .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
+
+          # 2. Vault: create or update, so reruns and rotations are the same code path.
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/notify"
+          cat > "$sql_file" <<SQL
+          do \$\$
+          declare
+            v_id uuid;
+          begin
+            select id into v_id from vault.secrets where name = 'notify_url';
+            if v_id is null then
+              perform vault.create_secret('${url}', 'notify_url', 'notify Edge Function URL (deploy-staging.yml)');
+            else
+              perform vault.update_secret(v_id, '${url}', 'notify_url', 'notify Edge Function URL (deploy-staging.yml)');
+            end if;
+            select id into v_id from vault.secrets where name = 'notify_secret';
+            if v_id is null then
+              perform vault.create_secret('${NOTIFY_SECRET}', 'notify_secret', 'notify shared secret (deploy-staging.yml)');
+            else
+              perform vault.update_secret(v_id, '${NOTIFY_SECRET}', 'notify_secret', 'notify shared secret (deploy-staging.yml)');
+            end if;
+          end
+          \$\$;
+          SQL
+          db_query() { .github/scripts/supabase.sh db query --remote --agent no "$@"; }
+          db_query --yes --file "$sql_file"
+
+          present="$(db_query --read-only --output-format json \
+            "select count(*) as n from vault.secrets where name in ('notify_url', 'notify_secret')" \
+            | jq -r '.[0].n')"
+          if [ "$present" != "2" ]; then
+            echo "::error title=Notification Vault::expected notify_url and notify_secret in Vault, found $present."
+            exit 1
+          fi
+          echo "Notifications configured on staging: function secrets set, Vault notify_url and notify_secret present." >> "$GITHUB_STEP_SUMMARY"
+
+      # Proves the function is live and reachable by the database: a call with a wrong secret must be
+      # answered by the function itself (JSON {"error":"unauthorized"}, or "not_configured" before the
+      # secrets exist), not by the Supabase gateway's JWT check ({"code":401,...}), which would mean
+      # --no-verify-jwt did not take effect and every trigger post would be refused.
+      - name: Check the notify function answers
+        if: steps.plan.outputs.functions == 'true' && hashFiles('supabase/functions/notify/index.ts') != ''
+        run: |
+          set -euo pipefail
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/notify"
+          for attempt in 1 2 3 4 5 6; do
+            reply="$(curl -sS --max-time 15 -X POST "$url" \
+              -H 'content-type: application/json' -H 'x-notify-secret: smoke-wrong-secret' \
+              -d '{"notification_id":"smoke"}' -w '\n%{http_code}' || true)"
+            code="${reply##*$'\n'}"
+            body="${reply%$'\n'*}"
+            if { [ "$code" = 401 ] && [ "$body" = '{"error":"unauthorized"}' ]; } ||
+               { [ "$code" = 503 ] && [ "$body" = '{"error":"not_configured"}' ]; }; then
+              echo "notify answered $code on attempt $attempt."
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP ${code:-none} (the function may still be starting)"
+            sleep 5
+          done
+          echo "::error title=notify function::it did not answer like the notify function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/notifications.md."
+          exit 1
 
       # Test OTP numbers, phone provider, before_user_created hook, low SMS rate limit
       # (scripts/supabase/hosted-auth-config.mjs). Idempotent: prints a redacted diff, PATCHes only
@@ -185,6 +325,11 @@ jobs:
           # Vercel CLI passing this step's environment to the build). An empty token means no upload.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_RELEASE: ${{ env.SHA }}
+          # The Web Push public key (applicationServerKey) is inlined into the client bundle at build time.
+          # Public by design; empty means the web app reports push as unavailable. Same UNVERIFIED caveat as
+          # the Sentry token: relies on the Vercel CLI passing this environment to `next build`. Fallback:
+          # `vercel env add NEXT_PUBLIC_VAPID_PUBLIC_KEY production` (docs/runbooks/notifications.md).
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
           vercel pull --yes --environment=production

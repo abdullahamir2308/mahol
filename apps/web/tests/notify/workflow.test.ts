@@ -1,0 +1,486 @@
+// Dry run of the notification steps in .github/workflows/deploy-staging.yml (docs/runbooks/ci-cd.md,
+// "Testing a workflow change"). The real `run:` script of each step is pulled out of the YAML and
+// executed with bash against stubs of the Supabase CLI, node, curl and jq, so a change to the workflow
+// text is what gets tested. Nothing is deployed and nothing talks to Supabase.
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const workflow = readFileSync(join(repoRoot, ".github/workflows/deploy-staging.yml"), "utf8");
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** Lines of the step called `name`, up to the next step or comment at the same indentation. */
+function stepLines(name: string): string[] {
+  const lines = workflow.split("\n");
+  const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+  expect(start, `step "${name}" exists`).toBeGreaterThan(-1);
+  const indent = indentOf(lines[start]!);
+  let end = start + 1;
+  while (end < lines.length && (lines[end]!.trim() === "" || indentOf(lines[end]!) > indent))
+    end += 1;
+  return lines.slice(start, end);
+}
+
+/** The shell script of a step's `run: |` block, dedented. */
+function runScript(name: string): string {
+  const step = stepLines(name);
+  const at = step.findIndex((line) => /^\s+run: \|\s*$/.test(line));
+  expect(at, `step "${name}" has a run: | block`).toBeGreaterThan(-1);
+  const indent = indentOf(step[at]!);
+  const body: string[] = [];
+  for (const line of step.slice(at + 1)) {
+    if (line.trim() !== "" && indentOf(line) <= indent) break;
+    body.push(line.slice(indent + 2));
+  }
+  return body.join("\n");
+}
+
+function stepField(name: string, field: string): string | undefined {
+  const line = stepLines(name).find((l) => l.trim().startsWith(`${field}:`));
+  return line?.slice(line.indexOf(":") + 1).trim();
+}
+
+/** `KEY: value` pairs of a step's `env:` block. */
+function stepEnv(name: string): Record<string, string> {
+  const step = stepLines(name);
+  const at = step.findIndex((line) => /^\s+env:\s*$/.test(line));
+  if (at === -1) return {};
+  const indent = indentOf(step[at]!);
+  const env: Record<string, string> = {};
+  for (const line of step.slice(at + 1)) {
+    if (line.trim() === "") continue;
+    if (indentOf(line) <= indent) break;
+    const match = /^\s+([A-Z_]+): (.*)$/.exec(line);
+    if (match) env[match[1]!] = match[2]!.trim();
+  }
+  return env;
+}
+
+const bash = spawnSync("bash", ["-c", "echo ok"], { encoding: "utf8" });
+const describeWithBash =
+  bash.status === 0 && bash.stdout.trim() === "ok" ? describe : describe.skip;
+
+const posix = (path: string) => path.replaceAll("\\", "/");
+
+function run(script: string, cwd: string, env: Record<string, string>) {
+  const result = spawnSync("bash", ["-c", script], {
+    cwd,
+    // An empty environment on purpose: nothing from the machine running the test may leak in.
+    env: {
+      PATH: process.env.PATH ?? "",
+      SYSTEMROOT: process.env.SYSTEMROOT ?? "",
+      GITHUB_STEP_SUMMARY: "/dev/null",
+      NODE_ENV: "test",
+      ...env,
+    },
+    encoding: "utf8",
+  });
+  return { code: result.status, out: `${result.stdout}${result.stderr}`, stdout: result.stdout };
+}
+
+const REF = "abcdefghijklmnopqrst";
+const NOTIFY_SECRET = "n0tify-Secret_value-123456";
+const VAPID_PUBLIC =
+  "BPublicKeyPublicKeyPublicKeyPublicKeyPublicKeyPublicKeyPublicKeyPublicKeyPublic";
+const VAPID_PRIVATE = "PrivateKeyPrivateKeyPrivateKeyPrivateKey0";
+const SUBJECT = "https://mahol-staging.vercel.app";
+
+describeWithBash("deploy-staging.yml: what can run (notification part)", () => {
+  const script = runScript("Decide what can run");
+  const base = {
+    SUPABASE_ACCESS_TOKEN: "t",
+    SUPABASE_PROJECT_REF: REF,
+    SUPABASE_DB_PASSWORD: "p",
+    NOTIFY_SECRETS_SET: "true",
+    VAPID_SUBJECT: SUBJECT,
+  };
+  let scratchDir = "";
+  afterEach(() => rmSync(scratchDir, { recursive: true, force: true }));
+
+  /** Runs the planning step in `cwd` (default: this repository) and reads back what it wrote to GITHUB_OUTPUT. */
+  function plan(env: Record<string, string>, cwd?: string) {
+    scratchDir = mkdtempSync(join(tmpdir(), "mahol-plan-"));
+    const outputFile = join(scratchDir, "github-output.txt");
+    writeFileSync(outputFile, "");
+    const result = run(script, cwd ?? repoRoot, { ...env, GITHUB_OUTPUT: posix(outputFile) });
+    const outputs = Object.fromEntries(
+      readFileSync(outputFile, "utf8")
+        .split("\n")
+        .map((line) => /^(\w+)=(.*?)\r?$/.exec(line))
+        .filter((m): m is RegExpExecArray => m !== null)
+        .map((m) => [m[1], m[2]]),
+    );
+    return { ...result, outputs };
+  }
+
+  it("turns notifications on when the function is deployed and every secret is set", () => {
+    const { code, outputs, out } = plan(base);
+    expect(code, out).toBe(0);
+    expect(outputs).toMatchObject({ functions: "true", notify: "true" });
+    expect(out).not.toContain("Notification secrets skipped");
+  });
+
+  it("skips cleanly, with a notice, when a notification secret is missing", () => {
+    const { code, outputs, out } = plan({ ...base, NOTIFY_SECRETS_SET: "false" });
+    expect(code, out).toBe(0);
+    expect(outputs).toMatchObject({ functions: "true", notify: "false" });
+    expect(out).toContain("::notice title=Notification secrets skipped::");
+    expect(out).toContain("NOTIFY_SECRET, VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY");
+  });
+
+  it("skips cleanly when there is no contact for push services", () => {
+    const { code, outputs, out } = plan({ ...base, VAPID_SUBJECT: "" });
+    expect(code, out).toBe(0);
+    expect(outputs.notify).toBe("false");
+    expect(out).toContain("VAPID_SUBJECT nor STAGING_URL");
+  });
+
+  it("does nothing about notifications when migrations (and so functions) are not running", () => {
+    const { code, outputs, out } = plan({ ...base, SUPABASE_ACCESS_TOKEN: "" });
+    expect(code, out).toBe(0);
+    expect(outputs).toMatchObject({ migrate: "false", functions: "false", notify: "false" });
+    expect(out).toContain("the notify function is not deployed in this run");
+  });
+
+  it("never fails the deploy, whatever is configured", () => {
+    expect(plan({}).code).toBe(0);
+  });
+
+  it("does not count _shared or _scripts as functions", () => {
+    const project = mkdtempSync(join(tmpdir(), "mahol-wf-"));
+    try {
+      mkdirSync(join(project, "supabase/functions/_shared"), { recursive: true });
+      mkdirSync(join(project, "supabase/functions/_scripts"), { recursive: true });
+      writeFileSync(join(project, "supabase/functions/_shared/index.ts"), "");
+      writeFileSync(join(project, "supabase/config.jsonc"), "{}");
+      const { outputs } = plan(base, posix(project));
+      expect(outputs).toMatchObject({ migrate: "true", functions: "false", notify: "false" });
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
+describeWithBash("deploy-staging.yml: function deploy and notification configuration", () => {
+  let dir = "";
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  /** A scratch checkout with a stub Supabase CLI that records what it was asked to do. */
+  function scratch(functions: string[]) {
+    dir = mkdtempSync(join(tmpdir(), "mahol-wf-"));
+    for (const fn of functions) mkdirSync(join(dir, "supabase/functions", fn), { recursive: true });
+    for (const fn of functions.filter(
+      (name) => !name.startsWith("_") && name !== "no-entrypoint",
+    )) {
+      writeFileSync(join(dir, "supabase/functions", fn, "index.ts"), "");
+    }
+    mkdirSync(join(dir, ".github/scripts"), { recursive: true });
+    mkdirSync(join(dir, "runner"), { recursive: true });
+    const cli = join(dir, ".github/scripts/supabase.sh");
+    writeFileSync(
+      cli,
+      [
+        "#!/usr/bin/env bash",
+        'echo "supabase $*" >> "$STUB_LOG"',
+        'prev=""',
+        'for arg in "$@"; do',
+        '  [ "$prev" = "--env-file" ] && cp "$arg" "$STUB_DIR/captured.env"',
+        '  [ "$prev" = "--file" ] && cp "$arg" "$STUB_DIR/captured.sql"',
+        '  prev="$arg"',
+        "done",
+        'case " $* " in *" --read-only "*) echo "[{\\"n\\":\\"${STUB_VAULT_COUNT:-2}\\"}]" ;; esac',
+        "exit 0",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(cli, 0o755);
+    const root = posix(dir);
+    return {
+      root,
+      env: {
+        SUPABASE_PROJECT_REF: REF,
+        STUB_LOG: `${root}/log.txt`,
+        STUB_DIR: root,
+        RUNNER_TEMP: `${root}/runner`,
+      },
+      log: () =>
+        existsSync(join(dir, "log.txt")) ? readFileSync(join(dir, "log.txt"), "utf8") : "",
+      read: (file: string) => readFileSync(join(dir, file), "utf8"),
+    };
+  }
+
+  describe("Deploy Edge Functions to staging", () => {
+    const script = runScript("Deploy Edge Functions to staging");
+
+    it("deploys every real function by name, and only notify without a JWT check", () => {
+      const s = scratch(["_shared", "_scripts", "notify", "other", "no-entrypoint"]);
+      const { code } = run(script, s.root, s.env);
+      expect(code).toBe(0);
+      const deploys = s.log().trim().split("\n");
+      expect(deploys).toEqual([
+        `supabase functions deploy notify --use-api --yes --no-verify-jwt --remote=${REF}`,
+        `supabase functions deploy other --use-api --yes --remote=${REF}`,
+      ]);
+    });
+
+    it("stops at the first function that fails to deploy", () => {
+      const s = scratch(["notify", "other"]);
+      writeFileSync(join(dir, ".github/scripts/supabase.sh"), "#!/usr/bin/env bash\nexit 7\n");
+      expect(run(script, s.root, s.env).code).toBe(7);
+    });
+  });
+
+  describe("Configure notifications on staging (function secrets, Vault)", () => {
+    const script = runScript("Configure notifications on staging (function secrets, Vault)");
+    // `node` (the staging-project guard) and `jq` are replaced by shell functions; the Supabase CLI by the stub file.
+    const prelude = [
+      'node() { echo "node $*" >> "$STUB_LOG"; [ "${STUB_STAGING_OK:-1}" = 1 ]; }',
+      `jq() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s)[0].n)+"\\n"))'; }`,
+    ].join("\n");
+    // The prelude's `node` would shadow the real one inside jq(); give jq the real binary by absolute path.
+    const nodeBinary = posix(process.execPath);
+    const stubbed = `${prelude.replace("node -e", `"${nodeBinary}" -e`)}\n${script}`;
+    const good = {
+      NOTIFY_SECRET,
+      VAPID_PUBLIC_KEY: VAPID_PUBLIC,
+      VAPID_PRIVATE_KEY: VAPID_PRIVATE,
+      VAPID_SUBJECT: SUBJECT,
+    };
+
+    it("checks the project is staging, sets the function secrets, then writes both Vault entries", () => {
+      const s = scratch(["notify"]);
+      const { code, out } = run(stubbed, s.root, { ...s.env, ...good });
+      expect(code, out).toBe(0);
+
+      const calls = s.log().trim().split("\n");
+      expect(calls[0]).toBe(
+        "node scripts/supabase/hosted-auth-config.mjs --env staging --check-project",
+      );
+      expect(calls[1]).toMatch(
+        /^supabase secrets set --env-file \S+ --remote=abcdefghijklmnopqrst --yes$/,
+      );
+      expect(calls[2]).toMatch(/^supabase db query --remote --agent no --yes --file \S+$/);
+      expect(calls[3]).toContain(
+        "supabase db query --remote --agent no --read-only --output-format json",
+      );
+
+      // What the function receives.
+      expect(s.read("captured.env").trim().split("\n")).toEqual([
+        `NOTIFY_SECRET=${NOTIFY_SECRET}`,
+        `VAPID_PUBLIC_KEY=${VAPID_PUBLIC}`,
+        `VAPID_PRIVATE_KEY=${VAPID_PRIVATE}`,
+        `VAPID_SUBJECT=${SUBJECT}`,
+      ]);
+
+      // What the database receives: create-or-update for both names, with the function's URL and secret.
+      const sql = s.read("captured.sql");
+      expect(sql).toContain(`'https://${REF}.supabase.co/functions/v1/notify'`);
+      expect(sql).toContain(`'${NOTIFY_SECRET}'`);
+      for (const name of ["notify_url", "notify_secret"]) {
+        expect(sql).toContain(`select id into v_id from vault.secrets where name = '${name}'`);
+        expect(sql).toContain(`vault.create_secret(`);
+        expect(sql).toContain(`vault.update_secret(v_id,`);
+        expect(sql).toContain(`'${name}'`);
+      }
+      expect(sql).toMatch(/^do \$\$/m);
+      expect(sql).toMatch(/^\$\$;$/m);
+    });
+
+    it("never puts a secret on a command line or in the log, and leaves no files behind", () => {
+      const s = scratch(["notify"]);
+      const { code, out } = run(stubbed, s.root, { ...s.env, ...good });
+      expect(code).toBe(0);
+      for (const secret of [NOTIFY_SECRET, VAPID_PRIVATE]) {
+        expect(s.log()).not.toContain(secret);
+        expect(out).not.toContain(secret);
+      }
+      expect(existsSync(join(dir, "runner/notify.env"))).toBe(false);
+      expect(existsSync(join(dir, "runner/notify-vault.sql"))).toBe(false);
+    });
+
+    it("refuses to touch a project that is not staging", () => {
+      const s = scratch(["notify"]);
+      const { code } = run(stubbed, s.root, { ...s.env, ...good, STUB_STAGING_OK: "0" });
+      expect(code).not.toBe(0);
+      expect(s.log()).not.toContain("secrets set");
+      expect(s.log()).not.toContain("db query");
+    });
+
+    it.each([
+      [
+        "a quote that would break out of the SQL string",
+        { NOTIFY_SECRET: "abc'; drop table x; --" },
+      ],
+      ["a newline in a secret", { VAPID_PRIVATE_KEY: `${VAPID_PRIVATE}\nEVIL=1` }],
+      ["a space", { NOTIFY_SECRET: "has a space 12345" }],
+      ["an empty secret", { NOTIFY_SECRET: "" }],
+      ["a too-short secret", { NOTIFY_SECRET: "short" }],
+      [
+        "a subject that is neither mailto: nor https://",
+        { VAPID_SUBJECT: "http://insecure.example" },
+      ],
+      ["the same value for both VAPID keys", { VAPID_PRIVATE_KEY: VAPID_PUBLIC }],
+    ])("fails before changing anything for %s", (_label, override) => {
+      const s = scratch(["notify"]);
+      const { code, out } = run(stubbed, s.root, { ...s.env, ...good, ...override });
+      expect(code).toBe(1);
+      expect(out).toContain("::error title=Notification secrets::");
+      expect(s.log()).not.toContain("secrets set");
+      expect(s.log()).not.toContain("db query");
+    });
+
+    it("fails when the Vault entries are not there afterwards", () => {
+      const s = scratch(["notify"]);
+      const { code, out } = run(stubbed, s.root, { ...s.env, ...good, STUB_VAULT_COUNT: "1" });
+      expect(code).toBe(1);
+      expect(out).toContain("expected notify_url and notify_secret in Vault, found 1");
+    });
+
+    it("accepts a mailto: contact", () => {
+      const s = scratch(["notify"]);
+      const { code, out } = run(stubbed, s.root, {
+        ...s.env,
+        ...good,
+        VAPID_SUBJECT: "mailto:ops@example.test",
+      });
+      expect(code, out).toBe(0);
+      expect(s.read("captured.env")).toContain("VAPID_SUBJECT=mailto:ops@example.test");
+    });
+  });
+
+  describe("Check the notify function answers", () => {
+    const script = runScript("Check the notify function answers");
+    /** curl replies with the given bodies in turn (the last repeats); sleep does nothing. The call count lives in a file because the script calls curl inside $(...). */
+    const withReplies = (...replies: { body: string; code: number }[]) =>
+      [
+        "sleep() { :; }",
+        "curl() {",
+        '  n=$(cat "$STUB_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB_COUNT"',
+        '  case "$n" in',
+        ...replies.map(
+          (reply, index) =>
+            `    ${index === replies.length - 1 ? "*" : index + 1}) printf '%s\\n%s' '${reply.body}' '${reply.code}' ;;`,
+        ),
+        "  esac",
+        "}",
+        script,
+      ].join("\n");
+    const unauthorized = { body: '{"error":"unauthorized"}', code: 401 };
+    const gateway = { body: '{"code":401,"message":"Missing authorization header"}', code: 401 };
+    let counterDir = "";
+    afterEach(() => rmSync(counterDir, { recursive: true, force: true }));
+    const check = (...replies: { body: string; code: number }[]) => {
+      counterDir = mkdtempSync(join(tmpdir(), "mahol-curl-"));
+      return run(withReplies(...replies), posix(counterDir), {
+        SUPABASE_PROJECT_REF: REF,
+        STUB_COUNT: `${posix(counterDir)}/count`,
+      });
+    };
+
+    it("passes when the function itself rejects a wrong secret", () => {
+      const { code, out } = check(unauthorized);
+      expect(code, out).toBe(0);
+      expect(out).toContain("notify answered 401 on attempt 1");
+    });
+
+    it("passes before the secrets are configured (the function answers 503 not_configured)", () => {
+      const { code } = check({ body: '{"error":"not_configured"}', code: 503 });
+      expect(code).toBe(0);
+    });
+
+    it("waits for a function that is still starting", () => {
+      const starting = { body: "upstream connect error", code: 503 };
+      const { code, out } = check(starting, starting, unauthorized);
+      expect(code, out).toBe(0);
+      expect(out).toContain("notify answered 401 on attempt 3");
+    });
+
+    it("fails when the Supabase gateway answers instead (the function was deployed with a JWT check)", () => {
+      const { code, out } = check(gateway);
+      expect(code).toBe(1);
+      expect(out).toContain("::error title=notify function::");
+      expect(out).toContain("--no-verify-jwt");
+    });
+
+    it("fails when nothing answers", () => {
+      const { code } = check({ body: "", code: 0 });
+      expect(code).toBe(1);
+    });
+  });
+});
+
+describe("deploy-staging.yml: secret handling for notifications", () => {
+  it("passes the planning step booleans and a non-secret subject, never the secrets", () => {
+    const env = stepEnv("Decide what can run");
+    expect(env.NOTIFY_SECRETS_SET).toBe(
+      "${{ secrets.NOTIFY_SECRET != '' && secrets.VAPID_PUBLIC_KEY != '' && secrets.VAPID_PRIVATE_KEY != '' }}",
+    );
+    expect(env.VAPID_SUBJECT).toBe("${{ vars.VAPID_SUBJECT || vars.STAGING_URL }}");
+    for (const name of ["NOTIFY_SECRET", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"]) {
+      expect(env).not.toHaveProperty(name);
+    }
+  });
+
+  it("gives only the configuration step the secret values", () => {
+    const env = stepEnv("Configure notifications on staging (function secrets, Vault)");
+    expect(env).toMatchObject({
+      NOTIFY_SECRET: "${{ secrets.NOTIFY_SECRET }}",
+      VAPID_PUBLIC_KEY: "${{ secrets.VAPID_PUBLIC_KEY }}",
+      VAPID_PRIVATE_KEY: "${{ secrets.VAPID_PRIVATE_KEY }}",
+    });
+    // Not in the job-wide env, where every step (and the web build) would see the private key.
+    const jobEnvBlock = workflow.slice(
+      workflow.indexOf("    env:\n      SHA:"),
+      workflow.indexOf("    steps:"),
+    );
+    expect(jobEnvBlock).not.toMatch(/NOTIFY_SECRET|VAPID_PRIVATE_KEY/);
+  });
+
+  it("builds the web app with the public key only", () => {
+    const env = stepEnv("Deploy web to staging (Vercel)");
+    expect(env.NEXT_PUBLIC_VAPID_PUBLIC_KEY).toBe("${{ secrets.VAPID_PUBLIC_KEY }}");
+    expect(env).not.toHaveProperty("VAPID_PRIVATE_KEY");
+  });
+
+  it("runs the notification steps before the web deploy, and the Vault write last of the three", () => {
+    const names = [...workflow.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1]);
+    const at = (name: string) => names.indexOf(name);
+    expect(at("Apply migrations to staging")).toBeLessThan(at("Deploy Edge Functions to staging"));
+    expect(at("Deploy Edge Functions to staging")).toBeLessThan(
+      at("Configure notifications on staging (function secrets, Vault)"),
+    );
+    expect(at("Configure notifications on staging (function secrets, Vault)")).toBeLessThan(
+      at("Deploy web to staging (Vercel)"),
+    );
+    expect(at("Check the notify function answers")).toBeLessThan(
+      at("Deploy web to staging (Vercel)"),
+    );
+  });
+
+  it("keeps the rollback, smoke and failure-issue steps", () => {
+    for (const step of [
+      "Remember the current staging deployment (for rollback)",
+      "Smoke tests against the new deployment",
+      "Revert staging web to the previous deployment",
+      "Open an issue with the run link",
+    ]) {
+      expect(workflow, step).toContain(`- name: ${step}`);
+    }
+    expect(stepField("Revert staging web to the previous deployment", "if")).toContain(
+      "steps.web.outcome == 'success'",
+    );
+  });
+});

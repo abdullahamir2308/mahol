@@ -7,7 +7,7 @@ Implements docs/ops.md §7. How the workflows fit together, how to test a workfl
 | File | Trigger | Purpose |
 |---|---|---|
 | `.github/workflows/ci.yml` | every PR, push to `main` | static, gitleaks, unit, db, build, e2e smoke, aggregate `CI passed` |
-| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, staging Auth config (test OTPs, hooks), first-run demo seed, Vercel staging deploy, smoke, revert and issue on failure |
+| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, Edge Functions, notification secrets and Vault, staging Auth config (test OTPs, hooks), first-run demo seed, Vercel staging deploy, smoke, revert and issue on failure |
 | `.github/workflows/release.yml` | manual only (`workflow_dispatch`) | production release and rollback behind the software gate |
 | `.github/workflows/infra.yml` | PRs and pushes touching `infra/`; manual | `terraform fmt -check`, `validate`, plan (dummy variables); real plan when HCP is configured |
 | `.github/dependabot.yml` | weekly | npm, GitHub Actions, Terraform updates, grouped |
@@ -76,6 +76,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 | `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback; `STAGING_URL` is also the staging Auth `site_url` |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | yes | optional | smoke tests through Vercel Deployment Protection |
 | `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` (vars) | | optional | optional | Sentry source map upload during `vercel build`; skipped with a notice when unset (`oncall.md`) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `NOTIFY_SECRET` (secrets), `VAPID_SUBJECT` (var, defaults to `STAGING_URL`) | | optional | later | Web Push: function secrets and Vault `notify_url`/`notify_secret` set by `deploy-staging.yml`; the public key is also built into the web app. All three secrets or none; skipped with a notice when unset (`notifications.md`) |
 | `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |
 
 Set values with the `gh` CLI prompt, never by pasting into chat or a file: `gh secret set SUPABASE_ACCESS_TOKEN --env staging` (it asks for the value), `gh variable set STAGING_URL --env staging`.

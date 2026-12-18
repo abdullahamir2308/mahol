@@ -782,5 +782,72 @@
       },
       "preview": "Cover preview"
     }
+  },
+  "notify": {
+    "request_received": {
+      "title": "New request to join",
+      "body": "{actor} asked to join {plan}."
+    },
+    "request_approved": {
+      "title": "You're going",
+      "body": "Your spot in {plan} is confirmed. See you there."
+    },
+    "request_declined": {
+      "title": "Update on your request",
+      "body": "There was no room for you in {plan} this time. Plenty of other plans are waiting."
+    },
+    "waitlist_promoted": {
+      "title": "A spot opened up",
+      "body": "You moved off the waitlist and are now going to {plan}."
+    },
+    "plan_cancelled": {
+      "title": "Plan cancelled",
+      "body": "The host cancelled {plan}."
+    },
+    "plan_updated": {
+      "title": "Plan updated",
+      "body": "The host changed the details of {plan}. Take a look."
+    },
+    "chat_message": {
+      "title": "New messages",
+      "body": "Your group in {plan} is chatting."
+    },
+    "reminder_24h": {
+      "title": "Coming up: {plan}",
+      "body": "Your plan starts in about a day."
+    },
+    "reminder_2h": {
+      "title": "Starting soon: {plan}",
+      "body": "Your plan starts in about two hours. Leave a little early."
+    },
+    "confirm_request": {
+      "title": "Are you still coming?",
+      "body": "Confirm your spot in {plan} so the host can plan."
+    },
+    "rate_plan": {
+      "title": "How was {plan}?",
+      "body": "Share how it went and say hello to the people you met."
+    },
+    "crew_invite": {
+      "title": "Crew invitation",
+      "body": "{actor} invited you to join {crew}."
+    },
+    "new_follower": {
+      "title": "New follower",
+      "body": "{actor} started following you."
+    },
+    "verification_decided": {
+      "title": "Verification update",
+      "body": "Your host verification has been reviewed. Open the app to see the result."
+    },
+    "report_actioned": {
+      "title": "Update on your report",
+      "body": "Thank you for speaking up. We reviewed your report and took action."
+    },
+    "fallback": {
+      "plan": "a plan",
+      "actor": "Someone",
+      "crew": "a crew"
+    }
   }
 }

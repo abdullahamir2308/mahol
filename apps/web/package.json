@@ -12,7 +12,9 @@
     "icons": "node scripts/generate-icons.mts",
     "offline": "node scripts/build-offline.mts",
     "size": "node scripts/measure-bundle.mjs",
-    "covers": "node scripts/build-covers.mts"
+    "covers": "node scripts/build-covers.mts",
+    "vapid:generate": "node ../../supabase/functions/_scripts/vapid-generate.mjs",
+    "notify:sync": "node ../../supabase/functions/_scripts/sync-messages.mjs"
   },
   "dependencies": {
     "@mahol/core": "workspace:*",
