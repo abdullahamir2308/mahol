@@ -50,13 +50,19 @@ export async function savePushSubscription(
 ): Promise<SaveResult> {
   const table = db.from("push_subscriptions");
 
-  const found = await table.select("id, p256dh, auth").eq("endpoint", input.endpoint).maybeSingle();
+  // Every query names the caller explicitly: RLS already limits rows to the owner, and this keeps the
+  // code correct (and unit-testable) without it, e.g. if a policy is ever widened for support tooling.
+  const found = await table
+    .select("id, p256dh, auth")
+    .eq("endpoint", input.endpoint)
+    .eq("user_id", userId)
+    .maybeSingle();
   if (found.error) fail("select", found.error);
   const row = found.data as { id: string; p256dh: string; auth: string } | null;
   if (row) {
     if (row.p256dh === input.keys.p256dh && row.auth === input.keys.auth) return "exists";
     // Same endpoint, new keys (the browser re-subscribed): replace the row.
-    const removed = await table.delete().eq("id", row.id);
+    const removed = await table.delete().eq("id", row.id).eq("user_id", userId);
     if (removed.error) fail("delete", removed.error);
   }
 
@@ -74,13 +80,16 @@ export async function savePushSubscription(
   }
 
   // Keep the newest MAX_SUBSCRIPTIONS_PER_USER; dropping old ones also cleans up long-gone devices.
-  const mine = await table.select("id").order("created_at", { ascending: false });
+  const mine = await table
+    .select("id")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
   if (mine.error) fail("list", mine.error);
   const extra = (Array.isArray(mine.data) ? (mine.data as { id: string }[]) : [])
     .slice(MAX_SUBSCRIPTIONS_PER_USER)
     .map((r) => r.id);
   if (extra.length > 0) {
-    const pruned = await table.delete().in("id", extra);
+    const pruned = await table.delete().in("id", extra).eq("user_id", userId);
     if (pruned.error) fail("prune", pruned.error);
   }
   return "saved";

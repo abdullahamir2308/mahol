@@ -83,6 +83,28 @@ describe("savePushSubscription", () => {
     });
   });
 
+  it("names the caller in every query, so another account's rows can never be read, replaced or pruned", async () => {
+    const rows = Array.from({ length: MAX_SUBSCRIPTIONS_PER_USER + 1 }, (_, i) => ({
+      id: `row${i}`,
+    }));
+    const { db, calls } = fakeDb((call) => {
+      if (call.op === "select" && call.columns === "id, p256dh, auth")
+        return { data: { id: "row1", p256dh: "OLD", auth: "OLD" } };
+      if (call.op === "select") return { data: rows };
+      return {};
+    });
+    await savePushSubscription(db, ME, input, null);
+    const queries = calls.filter((c) => c.op !== "insert");
+    expect(queries.map((c) => c.op)).toEqual(["select", "delete", "select", "delete"]);
+    for (const query of queries) {
+      expect(query.filters, `${query.op} ${query.columns ?? ""}`).toContainEqual({
+        kind: "eq",
+        column: "user_id",
+        value: ME,
+      });
+    }
+  });
+
   it("does not write anything when the same subscription is already saved", async () => {
     const { db, calls } = fakeDb((call) =>
       call.op === "select" && call.columns === "id, p256dh, auth"
@@ -104,6 +126,7 @@ describe("savePushSubscription", () => {
     expect(ops.indexOf("delete")).toBeLessThan(ops.indexOf("insert"));
     expect(calls.find((c) => c.op === "delete")?.filters).toEqual([
       { kind: "eq", column: "id", value: "row1" },
+      { kind: "eq", column: "user_id", value: ME },
     ]);
   });
 
@@ -125,6 +148,7 @@ describe("savePushSubscription", () => {
     const prune = calls.filter((c) => c.op === "delete").at(-1);
     expect(prune?.filters).toEqual([
       { kind: "in", column: "id", value: ["row10", "row11", "row12"] },
+      { kind: "eq", column: "user_id", value: ME },
     ]);
     expect(calls.find((c) => c.columns === "id")?.order).toBe("created_at");
   });

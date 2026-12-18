@@ -107,12 +107,23 @@ const FALLBACK_TITLE = "Mahol";
 const FALLBACK_URL = "/notifications";
 const SUBSCRIPTION_API = "/api/push/subscription";
 
-/** A same-origin path starting with a single "/", else the notifications list. Never an absolute URL. */
+/**
+ * A path on this site, else the notifications list. The payload comes from our own function, but a
+ * notification click is a navigation, so the value is checked on its own: no control characters or
+ * backslashes (URL parsers strip tabs and newlines and read a backslash as "/", which can turn "/<tab>/host"
+ * into "//host"), a single leading "/", and after parsing it must still be this site's origin.
+ */
 function safePath(value) {
   if (typeof value !== "string") return FALLBACK_URL;
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\"))
+  if (/[\u0000-\u001f\u007f-\u009f\\]/.test(value)) return FALLBACK_URL;
+  if (!value.startsWith("/") || value.startsWith("//")) return FALLBACK_URL;
+  try {
+    const url = new URL(value, self.location.origin);
+    if (url.origin !== self.location.origin) return FALLBACK_URL;
+    return url.pathname + url.search + url.hash;
+  } catch (_error) {
     return FALLBACK_URL;
-  return value;
+  }
 }
 
 function readPushData(event) {

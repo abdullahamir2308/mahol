@@ -185,6 +185,41 @@ describe("service worker: push", () => {
     }
   });
 
+  it("rejects control characters and backslashes that URL parsers would quietly turn into another host", async () => {
+    for (const url of [
+      "/\t/evil.example", // the parser drops the tab: "//evil.example"
+      "/\n/evil.example",
+      "/\r/evil.example",
+      "/p/1\u0000",
+      "/p/1\u007f",
+      "/p/1\u0085",
+      "/\\/evil.example",
+      "/p\\evil.example",
+      " /p/1",
+      "\t/p/1",
+      "",
+    ]) {
+      const { push, shown } = loadWorker();
+      await push({ title: "t", body: "b", url });
+      expect(shown[0]?.options.data, JSON.stringify(url)).toMatchObject({ url: "/notifications" });
+    }
+  });
+
+  it("passes ordinary paths through, normalised, and keeps the query and fragment", async () => {
+    const cases: [string, string][] = [
+      ["/p/3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e", "/p/3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e"],
+      ["/p/abc/../chat", "/p/chat"],
+      ["/plans/1/requests?tab=waitlist#top", "/plans/1/requests?tab=waitlist#top"],
+      ["/u/%D8%B9%D9%84%DB%8C", "/u/%D8%B9%D9%84%DB%8C"],
+      ["/%2F%2Fevil.example", "/%2F%2Fevil.example"], // an encoded slash is a path character, not a host
+    ];
+    for (const [url, expected] of cases) {
+      const { push, shown } = loadWorker();
+      await push({ title: "t", body: "b", url });
+      expect(shown[0]?.options.data, url).toMatchObject({ url: expected });
+    }
+  });
+
   it("keeps oversized text within notification limits", async () => {
     const { push, shown } = loadWorker();
     await push({ title: "t".repeat(500), body: "b".repeat(2000), url: "/notifications" });
@@ -243,6 +278,8 @@ describe("service worker: notification click", () => {
       "https://evil.example/",
       "//evil.example",
       "javascript:alert(1)",
+      "/\t/evil.example",
+      "/\\evil.example",
     ]) {
       const { click, openWindow } = loadWorker();
       await click(url);
