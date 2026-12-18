@@ -6,7 +6,6 @@ import {
   createNotifyHandler,
   MAX_ATTEMPTS,
   processNotification,
-  SUBSCRIPTION_REJECT_LIMIT,
   type NotifyDeps,
 } from "../../../../supabase/functions/notify/handler.ts";
 import {
@@ -25,10 +24,17 @@ import {
 const VAPID = { subject: "mailto:ops@example.test", publicKey: "pub", privateKey: "priv" };
 const NOON_KARACHI = "2027-03-10T07:00:00.000Z";
 const ONE_AM_KARACHI = "2027-03-10T20:00:00.000Z";
+const WNS = "https://db5.notify.windows.com/w/device-3-SECRET-ID";
 const ok: PushOutcome = { kind: "ok", status: 201 };
 const gone: PushOutcome = { kind: "gone", status: 410, reason: "http_410" };
 const down: PushOutcome = { kind: "retry", status: 503, reason: "http_503" };
-const refused: PushOutcome = { kind: "rejected", status: 403, reason: "http_403" };
+const refused: PushOutcome = { kind: "rejected", status: 400, reason: "http_400" };
+/** The push service refused our VAPID credentials: classified as retry, never as a bad device. */
+const credentials = (status: 401 | 403): PushOutcome => ({
+  kind: "retry",
+  status,
+  reason: `http_${status}`,
+});
 
 type Sent = { target: PushTarget; payload: Record<string, unknown>; options: unknown };
 
@@ -486,18 +492,90 @@ describe("retries and the dead letter", () => {
   it("dead-letters at once when the push service refuses the request itself", async () => {
     const store = memoryStore([notification()], [subscription("a")]);
     const { run, row } = setup(store, () => refused);
-    expect(await run()).toEqual({ status: "dead", reason: "rejected: http_403" });
+    expect(await run()).toEqual({ status: "dead", reason: "rejected: http_400" });
     expect(row()).toMatchObject({ delivery_status: "dead", attempts: 1 });
     expect(store.subs.get("a")?.failed_count).toBe(1);
   });
 
-  it("removes a subscription the push service keeps refusing", async () => {
+  it("counts refusals on the subscription but never deletes it for them", async () => {
+    const store = memoryStore([notification()], [subscription("a", FCM, 40)]);
+    await setup(store, () => refused).run();
+    expect(store.subs.get("a")?.failed_count).toBe(41);
+  });
+
+  describe.each([401, 403] as const)(
+    "the push service answers %i (VAPID credentials refused)",
+    (status) => {
+      it("retries with backoff, keeps the subscription, and logs notify.config_error", async () => {
+        const store = memoryStore([notification()], [subscription("a", FCM, 2)]);
+        const { run, row, lines } = setup(store, () => credentials(status));
+
+        const result = await run();
+
+        expect(result.status).toBe("failed");
+        expect(row()).toMatchObject({ delivery_status: "failed", attempts: 1 });
+        expect(row()?.last_error).toBe(`VAPID credentials refused (http_${status})`);
+        expect(store.subs.has("a")).toBe(true);
+        expect(store.subs.get("a")?.failed_count).toBe(2); // untouched: the device did nothing wrong
+        expect(lines.find((line) => line.msg === "notify.config_error")).toMatchObject({
+          level: "error",
+          type: "request_approved",
+          status,
+          devices_refused: 1,
+          devices_ok: 0,
+        });
+        expect(lines.at(-1)).toMatchObject({ level: "warn", msg: "notify.failed", final: false });
+      });
+
+      it("dead-letters only after the fifth attempt, still without touching the subscription", async () => {
+        const store = memoryStore([notification()], [subscription("a")]);
+        const { run, row, time } = setup(store, () => credentials(status));
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          expect((await run()).status).toBe("failed");
+          time.advance(31 * 60_000);
+        }
+        expect(await run()).toMatchObject({ status: "dead" });
+        expect(row()).toMatchObject({ delivery_status: "dead", attempts: 5 });
+        expect(store.subs.has("a")).toBe(true);
+      });
+
+      it("recovers once the keys are fixed: the same subscription then delivers", async () => {
+        const store = memoryStore([notification()], [subscription("a")]);
+        let fixed = false;
+        const { run, row, time } = setup(store, () => (fixed ? ok : credentials(status)));
+        await run();
+        fixed = true;
+        time.advance(2 * 60_000);
+        expect((await run()).status).toBe("sent");
+        expect(row()).toMatchObject({ delivery_status: "sent", attempts: 2, last_error: null });
+      });
+
+      it("still reports the problem when another device accepted the push", async () => {
+        // After a key rotation some browsers hold old-key subscriptions and some hold new ones.
+        const store = memoryStore(
+          [notification()],
+          [subscription("a", FCM), subscription("b", MOZ)],
+        );
+        const { run, lines } = setup(store, (t) => (t.endpoint === FCM ? credentials(status) : ok));
+        expect(await run()).toEqual({ status: "sent", devices: 1 });
+        expect(store.subs.has("a")).toBe(true);
+        expect(lines.find((line) => line.msg === "notify.config_error")).toMatchObject({
+          devices_refused: 1,
+          devices_ok: 1,
+        });
+      });
+    },
+  );
+
+  it("deletes subscriptions only when the push service says they are gone", async () => {
     const store = memoryStore(
       [notification()],
-      [subscription("a", FCM, SUBSCRIPTION_REJECT_LIMIT - 1)],
+      [subscription("gone", FCM), subscription("refused", MOZ), subscription("down", WNS)],
     );
-    await setup(store, () => refused).run();
-    expect(store.subs.has("a")).toBe(false);
+    const by = (target: PushTarget) =>
+      target.endpoint === FCM ? gone : target.endpoint === MOZ ? refused : down;
+    await setup(store, by).run();
+    expect([...store.subs.keys()].sort()).toEqual(["down", "refused"]);
   });
 
   it("counts a partly failed delivery as sent, and a mixed failure as retryable", async () => {

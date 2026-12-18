@@ -9,7 +9,15 @@
  *   pending|failed --(quiet hours)-----------------> pending, deliver_after = next 08:00 local
  *   pending|failed --(>= 1 device accepted)--------> sent
  *   pending|failed --(transient error)-------------> failed, deliver_after = now + backoff
- *   pending|failed --(5th attempt fails, or the push service refuses the request)--> dead
+ *   pending|failed --(5th attempt fails, or the push service refuses the request itself, e.g. 400)--> dead
+ *
+ * Delivery is at-least-once: a crash after a push service accepted the message but before the row is
+ * marked sent (or a retry after one of several devices failed) can show the same notification twice.
+ * The service worker tags each notification (`tag`), so the browser replaces a duplicate in place.
+ *
+ * A subscription is deleted only when the push service says it is gone (404/410) or its keys cannot be
+ * used. 401/403 mean the push service refused OUR VAPID credentials (`notify.config_error`): the row is
+ * retried and the subscriptions are left alone, so fixing the keys needs no re-subscribe.
  *
  * The pg_cron sweep (every 5 min) re-posts pending/failed rows whose deliver_after has passed, so
  * retries, deferrals and crash recovery all use the same path.
@@ -18,6 +26,7 @@ import { createLogger, describeError, type LogFields, type Logger } from "../_sh
 import { isAllowedPushEndpoint } from "../_shared/push-endpoints.ts";
 import { timingSafeEqual } from "../_shared/timing-safe.ts";
 import {
+  isCredentialRejection,
   sendWebPush,
   type PushOutcome,
   type PushTarget,
@@ -32,8 +41,6 @@ import type { NotifyStore, SubscriptionRow } from "./types.ts";
 export const MAX_ATTEMPTS = 5;
 /** Minutes to wait after the 1st, 2nd, 3rd and 4th failed attempt (the sweep runs every 5 min, so this is a floor). */
 export const BACKOFF_MINUTES: readonly number[] = [1, 5, 15, 30];
-/** A subscription the push service rejects (not "gone") this many times in a row is removed. */
-export const SUBSCRIPTION_REJECT_LIMIT = 3;
 /** The database clock and this one can differ by a moment; a row due "now" must not be deferred for 5 minutes. */
 const DUE_TOLERANCE_MS = 5_000;
 const MAX_REQUEST_BYTES = 1024;
@@ -269,6 +276,8 @@ export async function processNotification(
   let gone = 0;
   let retry = 0;
   let rejected = 0;
+  let credentialRefused = 0;
+  let credentialStatus: number | null = null;
   const transient: string[] = [];
   const refused: string[] = [];
   for (const { sub, outcome } of results) {
@@ -282,17 +291,21 @@ export async function processNotification(
           gone++;
           await store.deleteSubscription(sub.id);
           break;
-        case "rejected": {
+        case "rejected":
+          // Counted for visibility only: a subscription is never deleted for a refusal.
           rejected++;
           refused.push(outcome.reason);
-          const count = sub.failed_count + 1;
-          if (count >= SUBSCRIPTION_REJECT_LIMIT) await store.deleteSubscription(sub.id);
-          else await store.setSubscriptionFailedCount(sub.id, count);
+          await store.setSubscriptionFailedCount(sub.id, sub.failed_count + 1);
           break;
-        }
         case "retry":
           retry++;
-          transient.push(outcome.reason);
+          if (isCredentialRejection(outcome)) {
+            credentialRefused++;
+            credentialStatus ??= outcome.status;
+            transient.push(`VAPID credentials refused (${outcome.reason})`);
+          } else {
+            transient.push(outcome.reason);
+          }
           break;
       }
     } catch (error) {
@@ -307,6 +320,19 @@ export async function processNotification(
     devices_retry: retry,
     devices_rejected: rejected,
   };
+
+  if (credentialRefused > 0) {
+    // Whatever else happened, this is for an operator: wrong or rotated VAPID keys, or keys that do not
+    // match the public key the browsers subscribed with.
+    log.error("notify.config_error", {
+      ...base,
+      attempt,
+      status: credentialStatus,
+      devices_refused: credentialRefused,
+      devices_ok: ok,
+      hint: "push service refused the VAPID credentials; check VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT",
+    });
+  }
 
   if (ok > 0) {
     await store.updateNotification(row.id, {

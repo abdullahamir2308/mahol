@@ -10,6 +10,7 @@ import {
 } from "../../../../supabase/functions/_shared/encoding.ts";
 import {
   classifyStatus,
+  isCredentialRejection,
   encryptPayload,
   MAX_PLAINTEXT_BYTES,
   sendWebPush,
@@ -223,25 +224,53 @@ describe("VAPID (RFC 8292)", () => {
     });
   });
 
-  it("flags unusable configuration without echoing key material", () => {
+  it("flags unusable configuration without echoing key material", async () => {
     const good = { subject: "https://mahol-staging.vercel.app", publicKey: "", privateKey: "" };
-    expect(vapidConfigProblem({ ...good, subject: "" })).toMatch(/VAPID_SUBJECT/);
-    expect(vapidConfigProblem({ ...good, subject: "ops@example.test" })).toMatch(/VAPID_SUBJECT/);
-    expect(vapidConfigProblem({ ...good, publicKey: "AAAA", privateKey: "x" })).toMatch(
+    expect(await vapidConfigProblem({ ...good, subject: "" })).toMatch(/VAPID_SUBJECT/);
+    expect(await vapidConfigProblem({ ...good, subject: "ops@example.test" })).toMatch(
+      /VAPID_SUBJECT/,
+    );
+    expect(await vapidConfigProblem({ ...good, publicKey: "AAAA", privateKey: "x" })).toMatch(
       /VAPID_PUBLIC_KEY/,
     );
-    return generateVapidKeys().then((keys) => {
-      expect(vapidConfigProblem({ ...good, ...keys })).toBeNull();
-      expect(
-        vapidConfigProblem({ ...good, publicKey: keys.publicKey, privateKey: "AAAA" }),
-      ).toMatch(/VAPID_PRIVATE_KEY/);
-      const problem = vapidConfigProblem({
-        ...good,
-        publicKey: keys.publicKey,
-        privateKey: "AAAA",
-      });
-      expect(problem).not.toContain(keys.publicKey);
+    const keys = await generateVapidKeys();
+    expect(await vapidConfigProblem({ ...good, ...keys })).toBeNull();
+    const problem = await vapidConfigProblem({
+      ...good,
+      publicKey: keys.publicKey,
+      privateKey: "AAAA",
     });
+    expect(problem).toMatch(/VAPID_PRIVATE_KEY/);
+    expect(problem).not.toContain(keys.publicKey);
+  });
+
+  it("catches a private key that belongs to a different public key", async () => {
+    const good = { subject: "https://mahol-staging.vercel.app" };
+    const first = await generateVapidKeys();
+    const second = await generateVapidKeys();
+    // Each value is well formed on its own (32 and 65 bytes), only the pair is wrong.
+    const problem = await vapidConfigProblem({
+      ...good,
+      publicKey: first.publicKey,
+      privateKey: second.privateKey,
+    });
+    expect(problem).toMatch(/does not belong|not a usable/);
+    expect(problem).not.toContain(first.publicKey);
+    expect(problem).not.toContain(second.privateKey);
+    // The pair check is symmetric: the matching halves still pass.
+    expect(await vapidConfigProblem({ ...good, ...second })).toBeNull();
+  });
+
+  it("rejects a public key that is not a point on the curve", async () => {
+    const keys = await generateVapidKeys();
+    const offCurve = base64UrlEncode(new Uint8Array([4, ...new Uint8Array(64).fill(1)]));
+    expect(
+      await vapidConfigProblem({
+        subject: "mailto:ops@example.test",
+        publicKey: offCurve,
+        privateKey: keys.privateKey,
+      }),
+    ).toMatch(/not a usable P-256 key pair/);
   });
 });
 
@@ -252,16 +281,32 @@ describe("classifyStatus", () => {
     [404, "gone"],
     [410, "gone"],
     [400, "rejected"],
-    [401, "rejected"],
-    [403, "rejected"],
     [413, "rejected"],
     [302, "rejected"],
+    [401, "retry"],
+    [403, "retry"],
     [408, "retry"],
     [429, "retry"],
     [500, "retry"],
     [503, "retry"],
   ])("HTTP %i is %s", (status, kind) => {
     expect(classifyStatus(status).kind).toBe(kind);
+  });
+
+  it("treats only 404 and 410 as a dead subscription", () => {
+    const gone = [200, 201, 400, 401, 403, 404, 405, 408, 410, 413, 429, 500, 502, 503].filter(
+      (status) => classifyStatus(status).kind === "gone",
+    );
+    expect(gone).toEqual([404, 410]);
+  });
+
+  it("recognises a refusal of our VAPID credentials, and nothing else", () => {
+    expect(isCredentialRejection(classifyStatus(401))).toBe(true);
+    expect(isCredentialRejection(classifyStatus(403))).toBe(true);
+    for (const status of [201, 400, 404, 410, 413, 429, 503]) {
+      expect(isCredentialRejection(classifyStatus(status)), String(status)).toBe(false);
+    }
+    expect(isCredentialRejection({ kind: "retry", status: null, reason: "timeout" })).toBe(false);
   });
 });
 
@@ -331,7 +376,8 @@ describe("sendWebPush over real HTTP", () => {
     const vapid: VapidKeys = { ...keys, subject: "mailto:ops@example.test" };
     for (const [status, kind] of [
       [410, "gone"],
-      [403, "rejected"],
+      [400, "rejected"],
+      [403, "retry"],
       [503, "retry"],
     ] as const) {
       const service = await pushService(() => status);

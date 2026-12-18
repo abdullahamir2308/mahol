@@ -12,6 +12,19 @@ import type {
   SubscriptionRow,
 } from "./types.ts";
 
+/** `last_error` is for an operator to read, not a log: bound it so one bad reason cannot bloat a row. */
+export const MAX_LAST_ERROR_LENGTH = 1000;
+
+/** At most `max` characters, ending in "..." when cut, and never cutting a surrogate pair in half. */
+export function truncateError(text: string, max: number = MAX_LAST_ERROR_LENGTH): string {
+  if (text.length <= max) return text;
+  let end = max - 3;
+  const last = text.charCodeAt(end - 1);
+  // A lone high surrogate is not valid in the JSON body PostgREST would reject.
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return `${text.slice(0, end)}...`;
+}
+
 export interface DbError {
   message: string;
   code?: string;
@@ -117,13 +130,9 @@ export function createSupabaseStore(db: DbClient): NotifyStore {
     },
 
     async updateNotification(id, patch: NotificationPatch) {
-      check(
-        "updateNotification",
-        await db
-          .from("notifications")
-          .update({ ...patch })
-          .eq("id", id),
-      );
+      const values: Record<string, unknown> = { ...patch };
+      if (typeof patch.last_error === "string") values.last_error = truncateError(patch.last_error);
+      check("updateNotification", await db.from("notifications").update(values).eq("id", id));
     },
   };
 }

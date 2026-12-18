@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createSupabaseStore,
+  MAX_LAST_ERROR_LENGTH,
+  truncateError,
   type DbClient,
   type DbQuery,
   type DbResult,
@@ -180,6 +182,33 @@ describe("createSupabaseStore", () => {
       values: { delivery_status: "sent", sent_at: "2027-03-10T07:00:00.000Z", last_error: null },
       filters: [{ kind: "eq", column: "id", value: "n1" }],
     });
+  });
+
+  it("keeps last_error to 1000 characters, and leaves shorter or empty values alone", async () => {
+    const { db, calls } = fakeDb();
+    const store = createSupabaseStore(db);
+    await store.updateNotification("n1", { last_error: "x".repeat(5000) });
+    await store.updateNotification("n1", { last_error: "y".repeat(1000) });
+    await store.updateNotification("n1", { last_error: "short" });
+    await store.updateNotification("n1", { last_error: null });
+    await store.updateNotification("n1", { delivery_status: "sent" });
+    const written = calls.map((call) => (call.values as { last_error?: string | null }).last_error);
+    expect(written[0]).toHaveLength(MAX_LAST_ERROR_LENGTH);
+    expect(written[0]?.endsWith("...")).toBe(true);
+    expect(written[1]).toBe("y".repeat(1000));
+    expect(written[2]).toBe("short");
+    expect(written[3]).toBeNull();
+    expect(written[4]).toBeUndefined();
+  });
+
+  it("does not cut an emoji in half when truncating", () => {
+    // The emoji (two UTF-16 units) starts at index 996, so the cut at 997 would split it.
+    const text = `${"a".repeat(996)}\u{1F600}${"b".repeat(50)}`;
+    const cut = truncateError(text);
+    expect(cut.length).toBeLessThanOrEqual(MAX_LAST_ERROR_LENGTH);
+    expect(cut).toBe(`${"a".repeat(996)}...`);
+    expect(() => encodeURIComponent(cut)).not.toThrow(); // throws on a lone surrogate
+    expect(truncateError("abcdefghij", 8)).toBe("abcde...");
   });
 
   it("raises a short error that names the operation and the database code, nothing else", async () => {

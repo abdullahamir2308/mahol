@@ -24,6 +24,9 @@ const vapid: VapidKeys = {
   privateKey: env("VAPID_PRIVATE_KEY"),
 };
 
+// Checked once per cold start (sign + verify), not per request.
+const configProblem = await vapidConfigProblem(vapid);
+
 const supabase = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -33,6 +36,6 @@ Deno.serve(
     store: createSupabaseStore(supabase as unknown as DbClient),
     secret: env("NOTIFY_SECRET") || undefined,
     vapid,
-    configProblem: vapidConfigProblem(vapid),
+    configProblem,
   }),
 );

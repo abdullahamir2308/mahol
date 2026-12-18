@@ -76,10 +76,28 @@ describe("send-test-push", () => {
     expect(stdout + stderr).not.toContain("SECRET-DEVICE-TOKEN");
   });
 
-  it("explains a VAPID mismatch when the push service refuses the request", async () => {
-    const send = async () => ({ kind: "rejected" as const, status: 403, reason: "http_403" });
-    expect(await main(["--subscription", subscriptionFile()], VAPID_ENV, { send })).toBe(1);
-    expect(stdout).toContain("VAPID_PUBLIC_KEY matches NEXT_PUBLIC_VAPID_PUBLIC_KEY");
+  it("explains a VAPID mismatch when the push service refuses the credentials (401 or 403)", async () => {
+    for (const status of [401, 403] as const) {
+      stdout = "";
+      const send = async () => ({ kind: "retry" as const, status, reason: `http_${status}` });
+      expect(await main(["--subscription", subscriptionFile()], VAPID_ENV, { send })).toBe(1);
+      expect(stdout).toContain(`RETRY from fcm.googleapis.com (HTTP ${status})`);
+      expect(stdout).toContain("VAPID_PUBLIC_KEY is the key this device subscribed with");
+    }
+  });
+
+  it("says when the request itself was refused, and when the service is down", async () => {
+    const refused = async () => ({ kind: "rejected" as const, status: 400, reason: "http_400" });
+    expect(await main(["--subscription", subscriptionFile()], VAPID_ENV, { send: refused })).toBe(
+      1,
+    );
+    expect(stdout).toContain("refused the request itself");
+    expect(stdout).not.toContain("VAPID_PUBLIC_KEY is the key");
+
+    stdout = "";
+    const down = async () => ({ kind: "retry" as const, status: 503, reason: "http_503" });
+    expect(await main(["--subscription", subscriptionFile()], VAPID_ENV, { send: down })).toBe(1);
+    expect(stdout).toContain("unavailable or throttling");
   });
 
   it("refuses to post to a host that is not a push service", async () => {

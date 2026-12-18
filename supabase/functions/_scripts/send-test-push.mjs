@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const { sendWebPush } = await import(new URL("../_shared/webpush.ts", import.meta.url).href);
+const { sendWebPush, isCredentialRejection } = await import(new URL("../_shared/webpush.ts", import.meta.url).href);
 const { isAllowedPushEndpoint } = await import(new URL("../_shared/push-endpoints.ts", import.meta.url).href);
 
 function option(args, name, fallback) {
@@ -83,7 +83,9 @@ export async function main(argv, env = process.env, deps = {}) {
   const host = new URL(endpoint).hostname;
   console.log(`${outcome.kind.toUpperCase()} from ${host}${outcome.status ? ` (HTTP ${outcome.status})` : ""}${outcome.reason ? `: ${outcome.reason}` : ""}`);
   if (outcome.kind === "gone") console.log("The subscription is expired or revoked; enable notifications again in the app.");
-  if (outcome.kind === "rejected") console.log("The push service refused the request: check that VAPID_PUBLIC_KEY matches NEXT_PUBLIC_VAPID_PUBLIC_KEY used when the device subscribed.");
+  if (isCredentialRejection(outcome)) console.log("The push service refused the VAPID credentials: check that VAPID_PUBLIC_KEY is the key this device subscribed with (NEXT_PUBLIC_VAPID_PUBLIC_KEY) and that VAPID_PRIVATE_KEY belongs to it.");
+  else if (outcome.kind === "rejected") console.log("The push service refused the request itself (not the keys): see the HTTP status above.");
+  else if (outcome.kind === "retry") console.log("The push service is unavailable or throttling; try again later.");
   return outcome.kind === "ok" ? 0 : 1;
 }
 

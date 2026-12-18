@@ -51,9 +51,12 @@ export interface SendDeps {
 /**
  * What the push service said.
  *  ok       2xx: accepted for delivery.
- *  gone     404/410, or keys we can never encrypt to: the subscription is dead, delete it.
- *  rejected other 3xx/4xx (bad VAPID, payload refused): retrying the same request will not help.
- *  retry    429, 5xx, 408, network error or timeout: try again later.
+ *  gone     404/410, or keys we can never encrypt to: the subscription is dead, delete it. This is the
+ *           only outcome that justifies deleting a subscription.
+ *  rejected other 3xx/4xx (payload refused, bad request): retrying the same request will not help.
+ *  retry    401/403 (the push service refused OUR VAPID credentials: a configuration problem that says
+ *           nothing about the device, see isCredentialRejection), 429, 5xx, 408, network error or timeout:
+ *           try again later.
  */
 export type PushOutcome =
   | { kind: "ok"; status: number }
@@ -184,10 +187,17 @@ export async function vapidAuthorization(
 export function classifyStatus(status: number): PushOutcome {
   if (status >= 200 && status < 300) return { kind: "ok", status };
   if (status === 404 || status === 410) return { kind: "gone", status, reason: `http_${status}` };
-  if (status === 408 || status === 429 || status >= 500) {
+  // 401/403 after a VAPID rotation or a wrong key pair hit every device alike. Retrying (then dead
+  // after 5 attempts) keeps the subscriptions, so fixing the keys needs no re-subscribe.
+  if (status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) {
     return { kind: "retry", status, reason: `http_${status}` };
   }
   return { kind: "rejected", status, reason: `http_${status}` };
+}
+
+/** True when the push service refused our VAPID credentials (401/403): fix configuration, not the device. */
+export function isCredentialRejection(outcome: PushOutcome): boolean {
+  return outcome.kind === "retry" && (outcome.status === 401 || outcome.status === 403);
 }
 
 /** Encrypts and POSTs one message. Never throws: every failure is an outcome. */
@@ -233,8 +243,13 @@ export async function sendWebPush(
   }
 }
 
-/** Null when the VAPID configuration looks usable, else the first problem found (never echoes a key). */
-export function vapidConfigProblem(vapid: Partial<VapidKeys>): string | null {
+/**
+ * Null when the VAPID configuration is usable, else the first problem found (never echoes a key).
+ * Besides the shape of each value, it signs once with the private key and verifies with the public
+ * key, so a private key from one pair and a public key from another is caught here instead of as
+ * 401/403 from every push service.
+ */
+export async function vapidConfigProblem(vapid: Partial<VapidKeys>): Promise<string | null> {
   if (!vapid.subject || !/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s/]+)/.test(vapid.subject)) {
     return "VAPID_SUBJECT must be a mailto: address or an https: URL";
   }
@@ -252,6 +267,25 @@ export function vapidConfigProblem(vapid: Partial<VapidKeys>): string | null {
     }
   } catch {
     return "VAPID_PRIVATE_KEY is not base64url";
+  }
+
+  try {
+    const signing = await importVapidSigningKey(vapid as VapidKeys);
+    const verifying = await crypto.subtle.importKey(
+      "raw",
+      base64UrlDecode(vapid.publicKey ?? ""),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    const message = utf8("vapid-key-pair-check");
+    const algorithm = { name: "ECDSA", hash: "SHA-256" };
+    const signature = await crypto.subtle.sign(algorithm, signing, message);
+    if (!(await crypto.subtle.verify(algorithm, verifying, signature, message))) {
+      return "VAPID_PRIVATE_KEY does not belong to VAPID_PUBLIC_KEY (they must be one generated pair)";
+    }
+  } catch {
+    return "VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not a usable P-256 key pair";
   }
   return null;
 }
