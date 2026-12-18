@@ -76,3 +76,34 @@ Owner: Orchestrator (Abdullah may overrule). Revisit: Phase 2 (signed-in routes 
 ## 2026-12-18 — Phase 1 closes with production deferred; nightly Lighthouse measures staging
 Context: everything in the Phase 1 DoD that needs no account is done and evidenced (docs/phases/phase-1-report.md). Production, its first `release.yml` run and live monitoring need accounts Abdullah doesn't want to pay for yet. Decision: (1) close Phase 1 and tag `phase-1-complete`, with the production stack and Sentry/PostHog/Better Stack data deferred; Phase 2 is built and tested on staging. (2) The nightly Lighthouse run measures the deployed staging site; the local build on a 2-core runner was too noisy (Discover 76-88). The local job still runs on PRs that change the Lighthouse files and on demand. (3) `mahol-staging` stays unconnected to Git in Vercel; only `deploy-staging.yml` deploys it (migrations first, smoke, auto-rollback).
 Consequences: the first production release will carry Phase 1 and Phase 2 together (about one session of work once the accounts exist); real SMS sign-in and production monitoring stay untested until then. Owner: Abdullah. Revisit: before inviting real users.
+
+## 2026-12-19 — Phase 2 schema rules: reliability, rate limits, family links, chat moderation, verification files (W2.1)
+Context: Phase 2 schema v2 (§3.4, §5). Decision:
+- **Reliability.** `recalc_reliability(user)` replays the user's member rows in plan start order, starting at 100: each attended plan +2, each no-show (`attended = false`) −15, and each late cancel −5. A late cancel means leaving an approved spot less than 2 hours before the start; it is recorded on the row as `late_cancel`. The score is clamped to 0–100 after every step. Rows with no event don't count, and a user with no events keeps NULL, which the UI shows as "New". The score is recalculated automatically whenever attendance or `late_cancel` changes. Hosts are never scored on their own plans.
+- **Rate limits** (fixed windows in `private.rate_limits`; errors are `rate_limited` / SQLSTATE PT429, which PostgREST serves as HTTP 429). The limits apply to the API roles; the service role and SQL are exempt.
+
+  | Action | Limit |
+  |---|---|
+  | Chat messages | 10 per minute per user |
+  | Plans created | 10 per day per user; 200 per day for ambassadors, moderators and admins (seeding) |
+  | `join_plan` | 20 per hour per user; idempotent re-taps don't count |
+  | Reports | 10 per day per user |
+  | Family links | 20 per day per user |
+  | Verification submissions | 5 per day per user |
+
+  `public.check_rate_limit(key, limit, window_seconds)` is service-role only, and its keys are prefixed with `ext:`. It is the limiter for Edge Functions, for example OTP per phone and per IP (W2.5).
+- **Family links.** The token is 32 bytes from `gen_random_bytes`, base64url without padding (43 characters), and is shown only once. Only its SHA-256 is stored, as `family_share_links.token_hash`, so a database leak doesn't leak working links. This deviates from §3.4's `token` column.
+  - A link expires 12 hours after the plan ends (start + 3 hours if there is no end time), and never more than 7 days after creation. Expired and revoked links are deleted hourly.
+  - `resolve_family_link` (callable by anon) returns nothing when the link is malformed, unknown, expired or revoked. It also returns nothing when the plan is a draft or cancelled, when the host or creator is inactive, or when the creator is no longer the host or an approved, audience-allowed, unblocked member. That last case is what "restricted" means.
+  - Women-only plans can be shared by their members (the family is the audience of the link). The audience is shown on the page.
+  - Women with `hide_from_men` are left out of the member names, and a host with `hide_from_men` shows no name.
+- **Chat and moderation.** Chat is open to the host and approved members from publishing until 14 days after the end (start + 3 hours if there is no end time). Messages are never blocked: a keyword match (the `moderation_terms` table, case-insensitive, matching whole words) flags the message and opens one `keyword_filter` report.
+  - Moderators can read a message only while it is flagged or reported, not all chats.
+  - Hidden messages are invisible to everyone but moderators.
+  - Every moderator or admin action writes `audit_log`: RPCs, and direct writes to profiles, plans, reference tables and settings.
+- **Blocks.** A block works both ways. It hides plans, profiles, rosters and messages, refuses joins as `plan_not_found`, and removes the pair from each other's upcoming plans.
+- **Multi-day plans.** A plan longer than 24 hours is multi-day, and only a verified host (`is_verified_host`) can create one. The database enforces this.
+- **Verification files.** They go in the private `host-verifications` bucket: owners upload to their own folder, moderators read through signed URLs, and there is no public read, update or delete.
+  - 30 days after a decision, the paths are cleared and the objects are queued in `private.storage_deletions`. Abandoned uploads are queued the same way. An hourly job deletes the queued objects through the Storage API, because Storage refuses direct SQL deletes. That job uses Vault secrets `project_url` and `service_role_key`, which must be set on hosted projects (ops step). Without them the queue waits, and nothing is exposed because the bucket is private.
+- **Notifications** follow the Wave 1 contract in phase-2-plan.md. A notification is dropped if the recipient is inactive, the plan is outside their audience, or either side has blocked the other. The trigger posts to Vault `notify_url` with `notify_secret`, and does nothing when they are unset. Local values are in seed.sql (`local-notify-secret`).
+Owner: Orchestrator (Abdullah may overrule). Revisit: Phase 2 gate, or when abuse data arrives (limits).

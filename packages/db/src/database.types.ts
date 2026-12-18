@@ -88,6 +88,133 @@ export type Database = {
                 Relationships: [
                 ];
             };
+            "audit_log": {
+                Row: {
+                    "action": string;
+                    "actor_id": string | null;
+                    "created_at": string;
+                    "id": string;
+                    "metadata": NonNullable<Json>;
+                    "target_id": string | null;
+                    "target_type": string;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "action": string;
+                    "actor_id"?: string | null;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "metadata"?: NonNullable<Json>;
+                    "target_id"?: string | null;
+                    "target_type": string;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "action"?: string;
+                    "actor_id"?: string | null;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "metadata"?: NonNullable<Json>;
+                    "target_id"?: string | null;
+                    "target_type"?: string;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "audit_log_actor_id_fkey";
+                        columns: [
+                            "actor_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "audit_log_actor_id_fkey";
+                        columns: [
+                            "actor_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "blocks": {
+                Row: {
+                    "blocked_id": string;
+                    "blocker_id": string;
+                    "created_at": string;
+                    "id": string;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "blocked_id": string;
+                    "blocker_id": string;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "blocked_id"?: string;
+                    "blocker_id"?: string;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "blocks_blocked_id_fkey";
+                        columns: [
+                            "blocked_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "blocks_blocked_id_fkey";
+                        columns: [
+                            "blocked_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "blocks_blocker_id_fkey";
+                        columns: [
+                            "blocker_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "blocks_blocker_id_fkey";
+                        columns: [
+                            "blocker_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "categories": {
                 Row: {
                     "color": string | null;
@@ -164,6 +291,387 @@ export type Database = {
                 Relationships: [
                 ];
             };
+            "crew_members": {
+                Row: {
+                    "created_at": string;
+                    "crew_id": string;
+                    "id": string;
+                    "role": Database["public"]['Enums']["crew_role"];
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "crew_id": string;
+                    "id"?: string;
+                    "role"?: Database["public"]['Enums']["crew_role"];
+                    "updated_at"?: string;
+                    "user_id": string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "crew_id"?: string;
+                    "id"?: string;
+                    "role"?: Database["public"]['Enums']["crew_role"];
+                    "updated_at"?: string;
+                    "user_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "crew_members_crew_id_fkey";
+                        columns: [
+                            "crew_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "crews";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "crew_members_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "crew_members_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "crews": {
+                Row: {
+                    "category_id": string;
+                    "city_id": string;
+                    "created_at": string;
+                    "created_from_plan_id": string | null;
+                    "id": string;
+                    "name": string;
+                    "owner_id": string | null;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "category_id": string;
+                    "city_id": string;
+                    "created_at"?: string;
+                    "created_from_plan_id"?: string | null;
+                    "id"?: string;
+                    "name": string;
+                    "owner_id"?: string | null;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "category_id"?: string;
+                    "city_id"?: string;
+                    "created_at"?: string;
+                    "created_from_plan_id"?: string | null;
+                    "id"?: string;
+                    "name"?: string;
+                    "owner_id"?: string | null;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "crews_category_id_fkey";
+                        columns: [
+                            "category_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "categories";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "crews_city_id_fkey";
+                        columns: [
+                            "city_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "cities";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "crews_created_from_plan_id_fkey";
+                        columns: [
+                            "created_from_plan_id"
+                        ];
+                        isOneToOne: true;
+                        referencedRelation: "plans";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "crews_owner_id_fkey";
+                        columns: [
+                            "owner_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "crews_owner_id_fkey";
+                        columns: [
+                            "owner_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "family_share_links": {
+                Row: {
+                    "created_at": string;
+                    "created_by": string;
+                    "expires_at": string;
+                    "id": string;
+                    "plan_id": string;
+                    "revoked_at": string | null;
+                    "token_hash": string;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "created_by": string;
+                    "expires_at": string;
+                    "id"?: string;
+                    "plan_id": string;
+                    "revoked_at"?: string | null;
+                    "token_hash": string;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "created_by"?: string;
+                    "expires_at"?: string;
+                    "id"?: string;
+                    "plan_id"?: string;
+                    "revoked_at"?: string | null;
+                    "token_hash"?: string;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "family_share_links_created_by_fkey";
+                        columns: [
+                            "created_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "family_share_links_created_by_fkey";
+                        columns: [
+                            "created_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "family_share_links_plan_id_fkey";
+                        columns: [
+                            "plan_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "plans";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "follows": {
+                Row: {
+                    "created_at": string;
+                    "followee_id": string;
+                    "follower_id": string;
+                    "id": string;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "followee_id": string;
+                    "follower_id": string;
+                    "id"?: string;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "followee_id"?: string;
+                    "follower_id"?: string;
+                    "id"?: string;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "follows_followee_id_fkey";
+                        columns: [
+                            "followee_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "follows_followee_id_fkey";
+                        columns: [
+                            "followee_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "follows_follower_id_fkey";
+                        columns: [
+                            "follower_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "follows_follower_id_fkey";
+                        columns: [
+                            "follower_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "host_verifications": {
+                Row: {
+                    "cnic_back_path": string | null;
+                    "cnic_front_path": string | null;
+                    "created_at": string;
+                    "files_purged_at": string | null;
+                    "id": string;
+                    "reject_reason": string | null;
+                    "reviewed_at": string | null;
+                    "reviewed_by": string | null;
+                    "selfie_path": string | null;
+                    "status": Database["public"]['Enums']["verification_status"];
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "cnic_back_path"?: string | null;
+                    "cnic_front_path"?: string | null;
+                    "created_at"?: string;
+                    "files_purged_at"?: string | null;
+                    "id"?: string;
+                    "reject_reason"?: string | null;
+                    "reviewed_at"?: string | null;
+                    "reviewed_by"?: string | null;
+                    "selfie_path"?: string | null;
+                    "status"?: Database["public"]['Enums']["verification_status"];
+                    "updated_at"?: string;
+                    "user_id": string;
+                };
+                Update: {
+                    "cnic_back_path"?: string | null;
+                    "cnic_front_path"?: string | null;
+                    "created_at"?: string;
+                    "files_purged_at"?: string | null;
+                    "id"?: string;
+                    "reject_reason"?: string | null;
+                    "reviewed_at"?: string | null;
+                    "reviewed_by"?: string | null;
+                    "selfie_path"?: string | null;
+                    "status"?: Database["public"]['Enums']["verification_status"];
+                    "updated_at"?: string;
+                    "user_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "host_verifications_reviewed_by_fkey";
+                        columns: [
+                            "reviewed_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "host_verifications_reviewed_by_fkey";
+                        columns: [
+                            "reviewed_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "host_verifications_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "host_verifications_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "interests": {
                 Row: {
                     "category_id": string;
@@ -210,14 +718,238 @@ export type Database = {
                     }
                 ];
             };
+            "messages": {
+                Row: {
+                    "body": string;
+                    "created_at": string;
+                    "flag_reason": string | null;
+                    "flagged_at": string | null;
+                    "hidden_at": string | null;
+                    "hidden_by": string | null;
+                    "id": string;
+                    "kind": Database["public"]['Enums']["message_kind"];
+                    "metadata": NonNullable<Json>;
+                    "plan_id": string;
+                    "sender_id": string | null;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "body": string;
+                    "created_at"?: string;
+                    "flag_reason"?: string | null;
+                    "flagged_at"?: string | null;
+                    "hidden_at"?: string | null;
+                    "hidden_by"?: string | null;
+                    "id"?: string;
+                    "kind"?: Database["public"]['Enums']["message_kind"];
+                    "metadata"?: NonNullable<Json>;
+                    "plan_id": string;
+                    "sender_id"?: string | null;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "body"?: string;
+                    "created_at"?: string;
+                    "flag_reason"?: string | null;
+                    "flagged_at"?: string | null;
+                    "hidden_at"?: string | null;
+                    "hidden_by"?: string | null;
+                    "id"?: string;
+                    "kind"?: Database["public"]['Enums']["message_kind"];
+                    "metadata"?: NonNullable<Json>;
+                    "plan_id"?: string;
+                    "sender_id"?: string | null;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "messages_hidden_by_fkey";
+                        columns: [
+                            "hidden_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "messages_hidden_by_fkey";
+                        columns: [
+                            "hidden_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "messages_plan_id_fkey";
+                        columns: [
+                            "plan_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "plans";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "messages_sender_id_fkey";
+                        columns: [
+                            "sender_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "messages_sender_id_fkey";
+                        columns: [
+                            "sender_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "moderation_terms": {
+                Row: {
+                    "created_at": string;
+                    "created_by": string | null;
+                    "id": string;
+                    "is_active": boolean;
+                    "term": string;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "created_by"?: string | null;
+                    "id"?: string;
+                    "is_active"?: boolean;
+                    "term": string;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "created_by"?: string | null;
+                    "id"?: string;
+                    "is_active"?: boolean;
+                    "term"?: string;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "moderation_terms_created_by_fkey";
+                        columns: [
+                            "created_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "moderation_terms_created_by_fkey";
+                        columns: [
+                            "created_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "notifications": {
+                Row: {
+                    "attempts": number;
+                    "created_at": string;
+                    "deliver_after": string;
+                    "delivery_status": Database["public"]['Enums']["notification_delivery_status"];
+                    "id": string;
+                    "last_error": string | null;
+                    "payload": NonNullable<Json>;
+                    "read_at": string | null;
+                    "sent_at": string | null;
+                    "type": string;
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "attempts"?: number;
+                    "created_at"?: string;
+                    "deliver_after"?: string;
+                    "delivery_status"?: Database["public"]['Enums']["notification_delivery_status"];
+                    "id"?: string;
+                    "last_error"?: string | null;
+                    "payload"?: NonNullable<Json>;
+                    "read_at"?: string | null;
+                    "sent_at"?: string | null;
+                    "type": string;
+                    "updated_at"?: string;
+                    "user_id": string;
+                };
+                Update: {
+                    "attempts"?: number;
+                    "created_at"?: string;
+                    "deliver_after"?: string;
+                    "delivery_status"?: Database["public"]['Enums']["notification_delivery_status"];
+                    "id"?: string;
+                    "last_error"?: string | null;
+                    "payload"?: NonNullable<Json>;
+                    "read_at"?: string | null;
+                    "sent_at"?: string | null;
+                    "type"?: string;
+                    "updated_at"?: string;
+                    "user_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "notifications_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "notifications_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "plan_members": {
                 Row: {
                     "attended": boolean | null;
                     "cancel_reason": string | null;
+                    "cancelled_at": string | null;
                     "confirmed_at": string | null;
                     "created_at": string;
                     "decided_at": string | null;
                     "id": string;
+                    "late_cancel": boolean;
                     "plan_id": string;
                     "requested_at": string;
                     "role": Database["public"]['Enums']["member_role"];
@@ -229,10 +961,12 @@ export type Database = {
                 Insert: {
                     "attended"?: boolean | null;
                     "cancel_reason"?: string | null;
+                    "cancelled_at"?: string | null;
                     "confirmed_at"?: string | null;
                     "created_at"?: string;
                     "decided_at"?: string | null;
                     "id"?: string;
+                    "late_cancel"?: boolean;
                     "plan_id": string;
                     "requested_at"?: string;
                     "role"?: Database["public"]['Enums']["member_role"];
@@ -243,10 +977,12 @@ export type Database = {
                 Update: {
                     "attended"?: boolean | null;
                     "cancel_reason"?: string | null;
+                    "cancelled_at"?: string | null;
                     "confirmed_at"?: string | null;
                     "created_at"?: string;
                     "decided_at"?: string | null;
                     "id"?: string;
+                    "late_cancel"?: boolean;
                     "plan_id"?: string;
                     "requested_at"?: string;
                     "role"?: Database["public"]['Enums']["member_role"];
@@ -440,6 +1176,17 @@ export type Database = {
                         ];
                     },
                     {
+                        foreignKeyName: "plans_crew_id_fkey";
+                        columns: [
+                            "crew_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "crews";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
                         foreignKeyName: "plans_host_id_fkey";
                         columns: [
                             "host_id"
@@ -479,6 +1226,7 @@ export type Database = {
                     "is_verified_host": boolean;
                     "last_initial": string | null;
                     "locale": string;
+                    "notification_prefs": NonNullable<Json>;
                     "photo_visibility": Database["public"]['Enums']["photo_visibility"];
                     "reliability_score": number | null;
                     "role": Database["public"]['Enums']["user_role"];
@@ -501,6 +1249,7 @@ export type Database = {
                     "is_verified_host"?: boolean;
                     "last_initial"?: string | null;
                     "locale"?: string;
+                    "notification_prefs"?: NonNullable<Json>;
                     "photo_visibility"?: Database["public"]['Enums']["photo_visibility"];
                     "reliability_score"?: number | null;
                     "role"?: Database["public"]['Enums']["user_role"];
@@ -522,6 +1271,7 @@ export type Database = {
                     "is_verified_host"?: boolean;
                     "last_initial"?: string | null;
                     "locale"?: string;
+                    "notification_prefs"?: NonNullable<Json>;
                     "photo_visibility"?: Database["public"]['Enums']["photo_visibility"];
                     "reliability_score"?: number | null;
                     "role"?: Database["public"]['Enums']["user_role"];
@@ -536,6 +1286,231 @@ export type Database = {
                         ];
                         isOneToOne: false;
                         referencedRelation: "cities";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "push_subscriptions": {
+                Row: {
+                    "auth": string | null;
+                    "created_at": string;
+                    "endpoint": string;
+                    "failed_count": number;
+                    "id": string;
+                    "kind": Database["public"]['Enums']["push_kind"];
+                    "last_seen_at": string;
+                    "p256dh": string | null;
+                    "updated_at": string;
+                    "user_agent": string | null;
+                    "user_id": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "auth"?: string | null;
+                    "created_at"?: string;
+                    "endpoint": string;
+                    "failed_count"?: number;
+                    "id"?: string;
+                    "kind"?: Database["public"]['Enums']["push_kind"];
+                    "last_seen_at"?: string;
+                    "p256dh"?: string | null;
+                    "updated_at"?: string;
+                    "user_agent"?: string | null;
+                    "user_id": string;
+                };
+                Update: {
+                    "auth"?: string | null;
+                    "created_at"?: string;
+                    "endpoint"?: string;
+                    "failed_count"?: number;
+                    "id"?: string;
+                    "kind"?: Database["public"]['Enums']["push_kind"];
+                    "last_seen_at"?: string;
+                    "p256dh"?: string | null;
+                    "updated_at"?: string;
+                    "user_agent"?: string | null;
+                    "user_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "push_subscriptions_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "push_subscriptions_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "ratings": {
+                Row: {
+                    "comment": string | null;
+                    "created_at": string;
+                    "id": string;
+                    "plan_id": string;
+                    "rater_id": string;
+                    "score": number;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "comment"?: string | null;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "plan_id": string;
+                    "rater_id": string;
+                    "score": number;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "comment"?: string | null;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "plan_id"?: string;
+                    "rater_id"?: string;
+                    "score"?: number;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "ratings_plan_id_fkey";
+                        columns: [
+                            "plan_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "plans";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "ratings_rater_id_fkey";
+                        columns: [
+                            "rater_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "ratings_rater_id_fkey";
+                        columns: [
+                            "rater_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "reports": {
+                Row: {
+                    "created_at": string;
+                    "details": string | null;
+                    "handled_at": string | null;
+                    "handled_by": string | null;
+                    "id": string;
+                    "reason": string;
+                    "reporter_id": string | null;
+                    "resolution_action": string | null;
+                    "resolution_note": string | null;
+                    "status": Database["public"]['Enums']["report_status"];
+                    "target_id": string;
+                    "target_type": Database["public"]['Enums']["report_target"];
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "details"?: string | null;
+                    "handled_at"?: string | null;
+                    "handled_by"?: string | null;
+                    "id"?: string;
+                    "reason": string;
+                    "reporter_id"?: string | null;
+                    "resolution_action"?: string | null;
+                    "resolution_note"?: string | null;
+                    "status"?: Database["public"]['Enums']["report_status"];
+                    "target_id": string;
+                    "target_type": Database["public"]['Enums']["report_target"];
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "details"?: string | null;
+                    "handled_at"?: string | null;
+                    "handled_by"?: string | null;
+                    "id"?: string;
+                    "reason"?: string;
+                    "reporter_id"?: string | null;
+                    "resolution_action"?: string | null;
+                    "resolution_note"?: string | null;
+                    "status"?: Database["public"]['Enums']["report_status"];
+                    "target_id"?: string;
+                    "target_type"?: Database["public"]['Enums']["report_target"];
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "reports_handled_by_fkey";
+                        columns: [
+                            "handled_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "reports_handled_by_fkey";
+                        columns: [
+                            "handled_by"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "reports_reporter_id_fkey";
+                        columns: [
+                            "reporter_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "reports_reporter_id_fkey";
+                        columns: [
+                            "reporter_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
                         referencedColumns: [
                             "id"
                         ];
@@ -676,6 +1651,12 @@ export type Database = {
             };
         };
         Functions: {
+            "block_user": {
+                Args: {
+                    "p_user_id": string;
+                };
+                Returns: boolean;
+            };
             "cancel_membership": {
                 Args: {
                     "p_plan_id": string;
@@ -684,10 +1665,12 @@ export type Database = {
                 Returns: {
                     "attended": boolean | null;
                     "cancel_reason": string | null;
+                    "cancelled_at": string | null;
                     "confirmed_at": string | null;
                     "created_at": string;
                     "decided_at": string | null;
                     "id": string;
+                    "late_cancel": boolean;
                     "plan_id": string;
                     "requested_at": string;
                     "role": Database["public"]['Enums']["member_role"];
@@ -701,6 +1684,18 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "check_rate_limit": {
+                Args: {
+                    "p_key": string;
+                    "p_limit": number;
+                    "p_window_seconds": number;
+                };
+                Returns: {
+                    "allowed": boolean;
+                    "hits": number;
+                    "reset_at": string;
+                }[];
             };
             "complete_onboarding": {
                 Args: {
@@ -714,18 +1709,19 @@ export type Database = {
                 };
                 Returns: undefined;
             };
-            "decide_request": {
+            "confirm_plan": {
                 Args: {
-                    "p_approve": boolean;
-                    "p_member_id": string;
+                    "p_plan_id": string;
                 };
                 Returns: {
                     "attended": boolean | null;
                     "cancel_reason": string | null;
+                    "cancelled_at": string | null;
                     "confirmed_at": string | null;
                     "created_at": string;
                     "decided_at": string | null;
                     "id": string;
+                    "late_cancel": boolean;
                     "plan_id": string;
                     "requested_at": string;
                     "role": Database["public"]['Enums']["member_role"];
@@ -739,6 +1735,103 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "create_crew_from_plan": {
+                Args: {
+                    "p_name"?: string;
+                    "p_plan_id": string;
+                };
+                Returns: {
+                    "category_id": string;
+                    "city_id": string;
+                    "created_at": string;
+                    "created_from_plan_id": string | null;
+                    "id": string;
+                    "name": string;
+                    "owner_id": string | null;
+                    "updated_at": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "crews";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "create_family_link": {
+                Args: {
+                    "p_plan_id": string;
+                };
+                Returns: {
+                    "expires_at": string;
+                    "id": string;
+                    "token": string;
+                }[];
+            };
+            "decide_host_verification": {
+                Args: {
+                    "p_approve": boolean;
+                    "p_reason"?: string;
+                    "p_verification_id": string;
+                };
+                Returns: {
+                    "cnic_back_path": string | null;
+                    "cnic_front_path": string | null;
+                    "created_at": string;
+                    "files_purged_at": string | null;
+                    "id": string;
+                    "reject_reason": string | null;
+                    "reviewed_at": string | null;
+                    "reviewed_by": string | null;
+                    "selfie_path": string | null;
+                    "status": Database["public"]['Enums']["verification_status"];
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "host_verifications";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "decide_request": {
+                Args: {
+                    "p_approve": boolean;
+                    "p_member_id": string;
+                };
+                Returns: {
+                    "attended": boolean | null;
+                    "cancel_reason": string | null;
+                    "cancelled_at": string | null;
+                    "confirmed_at": string | null;
+                    "created_at": string;
+                    "decided_at": string | null;
+                    "id": string;
+                    "late_cancel": boolean;
+                    "plan_id": string;
+                    "requested_at": string;
+                    "role": Database["public"]['Enums']["member_role"];
+                    "status": Database["public"]['Enums']["member_status"];
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "plan_members";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "get_plan_rating_summary": {
+                Args: {
+                    "p_plan_id": string;
+                };
+                Returns: {
+                    "average_score": number;
+                    "comments": (string)[];
+                    "ratings_count": number;
+                }[];
             };
             "get_public_plan": {
                 Args: {
@@ -785,6 +1878,14 @@ export type Database = {
                     "reliability_score": number;
                 }[];
             };
+            "hide_message": {
+                Args: {
+                    "p_hidden"?: boolean;
+                    "p_message_id": string;
+                    "p_reason"?: string;
+                };
+                Returns: undefined;
+            };
             "join_plan": {
                 Args: {
                     "p_plan_id": string;
@@ -792,10 +1893,12 @@ export type Database = {
                 Returns: {
                     "attended": boolean | null;
                     "cancel_reason": string | null;
+                    "cancelled_at": string | null;
                     "confirmed_at": string | null;
                     "created_at": string;
                     "decided_at": string | null;
                     "id": string;
+                    "late_cancel": boolean;
                     "plan_id": string;
                     "requested_at": string;
                     "role": Database["public"]['Enums']["member_role"];
@@ -851,24 +1954,204 @@ export type Database = {
                     "title": string;
                 }[];
             };
+            "mark_attendance": {
+                Args: {
+                    "p_attended": boolean;
+                    "p_plan_id": string;
+                    "p_user_ids": (string)[];
+                };
+                Returns: number;
+            };
+            "moderate_report": {
+                Args: {
+                    "p_action": string;
+                    "p_note"?: string;
+                    "p_report_id": string;
+                };
+                Returns: {
+                    "created_at": string;
+                    "details": string | null;
+                    "handled_at": string | null;
+                    "handled_by": string | null;
+                    "id": string;
+                    "reason": string;
+                    "reporter_id": string | null;
+                    "resolution_action": string | null;
+                    "resolution_note": string | null;
+                    "status": Database["public"]['Enums']["report_status"];
+                    "target_id": string;
+                    "target_type": Database["public"]['Enums']["report_target"];
+                    "updated_at": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "reports";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
             "promote_waitlist": {
                 Args: {
                     "p_plan_id": string;
                 };
                 Returns: number;
             };
+            "recalc_reliability": {
+                Args: {
+                    "p_user_id": string;
+                };
+                Returns: number;
+            };
+            "register_push_subscription": {
+                Args: {
+                    "p_auth"?: string;
+                    "p_endpoint": string;
+                    "p_kind": Database["public"]['Enums']["push_kind"];
+                    "p_p256dh"?: string;
+                    "p_user_agent"?: string;
+                };
+                Returns: {
+                    "auth": string | null;
+                    "created_at": string;
+                    "endpoint": string;
+                    "failed_count": number;
+                    "id": string;
+                    "kind": Database["public"]['Enums']["push_kind"];
+                    "last_seen_at": string;
+                    "p256dh": string | null;
+                    "updated_at": string;
+                    "user_agent": string | null;
+                    "user_id": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "push_subscriptions";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "report_content": {
+                Args: {
+                    "p_details"?: string;
+                    "p_reason": string;
+                    "p_target_id": string;
+                    "p_target_type": Database["public"]['Enums']["report_target"];
+                };
+                Returns: {
+                    "created_at": string;
+                    "details": string | null;
+                    "handled_at": string | null;
+                    "handled_by": string | null;
+                    "id": string;
+                    "reason": string;
+                    "reporter_id": string | null;
+                    "resolution_action": string | null;
+                    "resolution_note": string | null;
+                    "status": Database["public"]['Enums']["report_status"];
+                    "target_id": string;
+                    "target_type": Database["public"]['Enums']["report_target"];
+                    "updated_at": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "reports";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "resolve_family_link": {
+                Args: {
+                    "p_token": string;
+                };
+                Returns: {
+                    "area_name": string;
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "city_name_en": string;
+                    "city_name_ur": string;
+                    "ends_at": string;
+                    "expires_at": string;
+                    "host_first_name": string;
+                    "host_last_initial": string;
+                    "member_first_names": (string)[];
+                    "plan_status": Database["public"]['Enums']["plan_status"];
+                    "plan_title": string;
+                    "starts_at": string;
+                    "venue": string;
+                }[];
+            };
+            "revoke_family_link": {
+                Args: {
+                    "p_link_id": string;
+                };
+                Returns: boolean;
+            };
+            "set_user_role": {
+                Args: {
+                    "p_role": Database["public"]['Enums']["user_role"];
+                    "p_user_id": string;
+                };
+                Returns: undefined;
+            };
+            "set_user_status": {
+                Args: {
+                    "p_reason"?: string;
+                    "p_status": Database["public"]['Enums']["account_status"];
+                    "p_user_id": string;
+                };
+                Returns: undefined;
+            };
+            "submit_host_verification": {
+                Args: {
+                    "p_cnic_back_path": string;
+                    "p_cnic_front_path": string;
+                    "p_selfie_path": string;
+                };
+                Returns: {
+                    "cnic_back_path": string | null;
+                    "cnic_front_path": string | null;
+                    "created_at": string;
+                    "files_purged_at": string | null;
+                    "id": string;
+                    "reject_reason": string | null;
+                    "reviewed_at": string | null;
+                    "reviewed_by": string | null;
+                    "selfie_path": string | null;
+                    "status": Database["public"]['Enums']["verification_status"];
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "host_verifications";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "unblock_user": {
+                Args: {
+                    "p_user_id": string;
+                };
+                Returns: boolean;
+            };
         };
         Enums: {
             "account_status": "active" | "suspended" | "banned";
+            "crew_role": "owner" | "member";
             "gender": "male" | "female";
             "join_mode": "open" | "approval";
             "member_role": "host" | "member";
             "member_status": "requested" | "approved" | "declined" | "waitlisted" | "cancelled" | "removed";
+            "message_kind": "user" | "system";
+            "notification_delivery_status": "pending" | "sent" | "failed" | "skipped" | "dead";
             "photo_visibility": "everyone" | "members" | "women" | "nobody";
             "plan_audience": "men_only" | "women_only" | "family" | "mixed";
             "plan_status": "draft" | "published" | "full" | "cancelled" | "completed";
+            "push_kind": "webpush" | "expo";
+            "report_status": "open" | "actioned" | "dismissed";
+            "report_target": "user" | "plan" | "message";
             "skill_level": "any" | "beginner" | "intermediate" | "advanced";
             "user_role": "user" | "ambassador" | "moderator" | "admin";
+            "verification_status": "pending" | "approved" | "rejected";
         };
         CompositeTypes: {
             [_ in never]: never;
@@ -929,7 +2212,7 @@ export const Constants = {
         Enums: {}
     }, "public": {
         Enums: {
-            "account_status": ["active", "suspended", "banned"], "gender": ["male", "female"], "join_mode": ["open", "approval"], "member_role": ["host", "member"], "member_status": ["requested", "approved", "declined", "waitlisted", "cancelled", "removed"], "photo_visibility": ["everyone", "members", "women", "nobody"], "plan_audience": ["men_only", "women_only", "family", "mixed"], "plan_status": ["draft", "published", "full", "cancelled", "completed"], "skill_level": ["any", "beginner", "intermediate", "advanced"], "user_role": ["user", "ambassador", "moderator", "admin"]
+            "account_status": ["active", "suspended", "banned"], "crew_role": ["owner", "member"], "gender": ["male", "female"], "join_mode": ["open", "approval"], "member_role": ["host", "member"], "member_status": ["requested", "approved", "declined", "waitlisted", "cancelled", "removed"], "message_kind": ["user", "system"], "notification_delivery_status": ["pending", "sent", "failed", "skipped", "dead"], "photo_visibility": ["everyone", "members", "women", "nobody"], "plan_audience": ["men_only", "women_only", "family", "mixed"], "plan_status": ["draft", "published", "full", "cancelled", "completed"], "push_kind": ["webpush", "expo"], "report_status": ["open", "actioned", "dismissed"], "report_target": ["user", "plan", "message"], "skill_level": ["any", "beginner", "intermediate", "advanced"], "user_role": ["user", "ambassador", "moderator", "admin"], "verification_status": ["pending", "approved", "rejected"]
         }
     }
 } as const;
