@@ -53,6 +53,16 @@ Never run ad hoc DDL on production from a session. Migrations reach production o
 
 `deploy-staging.yml` reverts staging web automatically when its own smoke tests fail and opens an issue. For the staging database, fix forward or reset it: staging holds synthetic data only, so a reset plus seed is acceptable.
 
+### Rehearsal log
+
+| Date | Where | What | Result |
+|---|---|---|---|
+| 2026-12-18 | staging (`mahol-staging`, its production target) | `vercel rollback <previous deployment>` from c25d875 to b043058, then `vercel promote <c25d875 deployment>` | Rollback live in 9 s (`/api/health` showed b043058); promote live in under 1 s, health back on c25d875. PR #47 |
+
+Learned: after `vercel rollback`, Vercel stops assigning the production domain to new deployments. Run `vercel promote`
+on the deployment you want live (or Promote in the dashboard) to undo it, or the next `release.yml`/`deploy-staging.yml`
+deploy builds but does not go live. A session's permission rules may refuse `vercel promote`; a person runs it then.
+
 ## After any rollback
 
 1. Say what happened in `docs/STATE.md` (Orchestrator) and open the incident note (`incident.md`).

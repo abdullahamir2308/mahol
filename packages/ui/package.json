@@ -40,7 +40,7 @@
     "@radix-ui/react-slot": "1.5.3",
     "@radix-ui/react-tabs": "1.2.4",
     "clsx": "2.1.1",
-    "lucide-react": "1.88.0"
+    "lucide-react": "1.90.0"
   },
   "devDependencies": {
     "@mahol/config": "workspace:*",
@@ -55,9 +55,9 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "axe-core": "4.14.1",
-    "jsdom": "31.0.1",
+    "jsdom": "31.2.0",
     "next-intl": "4.17.2",
-    "playwright": "1.65.2",
+    "playwright": "1.66.0",
     "prettier": "3.10.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",

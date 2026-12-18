@@ -2,8 +2,8 @@
 
 Measured on a production build (`next build && next start`) with `apps/web/scripts/measure-bundle.mjs`: every script
 the route's HTML loads, gzip level 6, KiB (1 KiB = 1024 bytes). Brotli (what Vercel serves) is about 6% smaller.
-Budget: the shell's initial JS stays at or under 150 KB (docs/design.md §2.7.4); docs/ops.md §8.6 allows 170 KB for Discover and the plan
-page. The W1.8 target was 150 KB for all three, so Discover and the plan page are still 7-10 KB over that target but inside ops.md.
+Budget (decided 2026-12-13, D-13; same in docs/design.md §2.7.4 and docs/ops.md §8.6), gzip: `/` at most 150 KB; `/sign-in`,
+`/discover` and `/p/[id]` at most 170 KB as hard budgets; signed-in routes stay on the ratchet (cannot grow), target 200 KB by Phase 2.
 
 | Route | Before (gz) | After (gz) | After (brotli) | Limit enforced in CI (ratchet) |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@ page. The W1.8 target was 150 KB for all three, so Discover and the plan page ar
    at build time, so the ICU parser (`@formatjs/icu-messageformat-parser`, about 10 KB gz) is no longer shipped.
    Experimental flag; full e2e (en and ur) passes with it.
 
-## What is left (and why 150 is not reached on Discover and the plan page)
+## What is left (Discover and the plan page are inside 170 KB; ideas to go lower)
 
 Of Discover's 159.7 KB, React DOM (about 71) and the Next app router and shared runtime (about 47) are fixed: a bare Next 16
 page is about 118 KB. App code is the remaining 40 KB: UI components and lucide icons (about 12), use-intl (about 4), shell and
