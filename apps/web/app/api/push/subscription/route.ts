@@ -1,10 +1,5 @@
 import { withRequestContext } from "@/lib/log";
-import {
-  deletePushSubscription,
-  readJsonBody,
-  savePushSubscription,
-  type PushDb,
-} from "@/lib/push/server";
+import { deletePushSubscription, readJsonBody, savePushSubscription } from "@/lib/push/server";
 import { pushSubscriptionSchema, pushUnsubscribeSchema } from "@/lib/push/subscription";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -19,10 +14,10 @@ async function signedIn() {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
-  return { user: data.user, db: supabase as unknown as PushDb };
+  return { user: data.user, db: supabase };
 }
 
-/** Saves this browser's push subscription for the signed-in user (RLS applies; no service role). */
+/** Saves this browser's push subscription for the signed-in user (claim_push_subscription; no service role). */
 export const POST = withRequestContext("/api/push/subscription", async (request: Request) => {
   const body = await readJsonBody(request);
   if (!body.ok) return reply(body.status, { error: body.error });

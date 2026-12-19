@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   isAllowedPushEndpoint as functionAllows,
-  PUSH_HOST_SUFFIXES as functionHosts,
+  PUSH_ENDPOINT_PATTERN as functionPattern,
 } from "../../../../supabase/functions/_shared/push-endpoints.ts";
-import { isAllowedPushEndpoint, PUSH_HOST_SUFFIXES } from "./endpoints";
+import { isAllowedPushEndpoint, PUSH_ENDPOINT_PATTERN } from "./endpoints";
 import { deletePushSubscription, readJsonBody, savePushSubscription, type PushDb } from "./server";
 import {
   MAX_SUBSCRIPTIONS_PER_USER,
@@ -18,165 +19,219 @@ const ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc";
 const input = { endpoint: ENDPOINT, keys: { p256dh: P256DH, auth: AUTH } };
 
 interface Call {
-  op: "select" | "insert" | "delete";
+  op: "rpc" | "select" | "delete";
+  fn?: string;
+  args?: Record<string, unknown>;
   columns?: string;
-  row?: Record<string, unknown>;
   filters: { kind: string; column: string; value: unknown }[];
-  order?: string;
+  order?: { column: string; ascending?: boolean };
+}
+interface Answer {
+  data?: unknown;
+  error?: { message: string; code?: string } | null;
 }
 
-/** Answers each finished query from `respond`, and records it. */
-function fakeDb(
-  respond: (call: Call) => {
-    data?: unknown;
-    error?: { message: string; code?: string } | null;
-  } = () => ({}),
-) {
+const ROW = { id: "sub1", user_id: ME, endpoint: ENDPOINT, kind: "webpush" };
+/** What PostgREST answers when a function raises `raise exception 'endpoint_taken' using errcode = '42501'`. */
+const endpointTaken = { error: { message: "endpoint_taken", code: "42501" } };
+const uniqueViolation = {
+  error: {
+    message: 'duplicate key value violates unique constraint "push_subscriptions_endpoint_key"',
+    code: "23505",
+  },
+};
+const tooMany = { error: { message: "too_many_subscriptions", code: "P0001" } };
+
+/**
+ * A stand-in for the typed Supabase client: records every RPC and table query, and answers each
+ * from `respond` (default: the RPC returns a row, queries return nothing).
+ */
+function fakeDb(respond: (call: Call) => Answer = () => ({})) {
   const calls: Call[] = [];
-  const result = (call: Call) => {
+  const answer = (call: Call): Promise<{ data: unknown; error: unknown }> => {
     calls.push({ ...call, filters: [...call.filters] });
-    const answer = respond(call);
-    return Promise.resolve({ data: answer.data ?? null, error: answer.error ?? null });
+    const reply = respond(call);
+    const fallback = call.op === "rpc" ? ROW : null;
+    return Promise.resolve({ data: reply.data ?? fallback, error: reply.error ?? null });
   };
-  const db: PushDb = {
+  const builder = (call: Call) => {
+    const query: Record<string, unknown> = {
+      eq: (column: string, value: unknown) => (
+        call.filters.push({ kind: "eq", column, value }),
+        query
+      ),
+      in: (column: string, value: unknown) => (
+        call.filters.push({ kind: "in", column, value }),
+        query
+      ),
+      order: (column: string, options?: { ascending?: boolean }) => (
+        (call.order = { column, ...options }),
+        query
+      ),
+      then: (resolve: never, reject: never) =>
+        (answer(call) as Promise<unknown>).then(resolve, reject),
+    };
+    return query;
+  };
+  const db = {
+    rpc: (fn: string, args: Record<string, unknown>) =>
+      answer({ op: "rpc", fn, args, filters: [] }),
     from: () => ({
-      select(columns) {
-        const call: Call = { op: "select", columns, filters: [] };
-        const query: ReturnType<ReturnType<PushDb["from"]>["select"]> = {
-          eq: (column, value) => (call.filters.push({ kind: "eq", column, value }), query),
-          in: (column, value) => (call.filters.push({ kind: "in", column, value }), query),
-          order: (column) => ((call.order = column), query),
-          maybeSingle: () => result(call),
-          then: (resolve, reject) => result(call).then(resolve, reject),
-        };
-        return query;
-      },
-      insert: (row) => result({ op: "insert", row, filters: [] }),
-      delete() {
-        const call: Call = { op: "delete", filters: [] };
-        const query: ReturnType<ReturnType<PushDb["from"]>["delete"]> = {
-          eq: (column, value) => (call.filters.push({ kind: "eq", column, value }), query),
-          in: (column, value) => (call.filters.push({ kind: "in", column, value }), query),
-          order: () => query,
-          maybeSingle: () => result(call),
-          then: (resolve, reject) => result(call).then(resolve, reject),
-        };
-        return query;
-      },
+      select: (columns: string) => builder({ op: "select", columns, filters: [] }),
+      delete: () => builder({ op: "delete", filters: [] }),
     }),
-  };
+  } as unknown as PushDb;
   return { db, calls };
 }
 
 describe("savePushSubscription", () => {
-  it("stores a new subscription for the caller, with the contract's columns", async () => {
+  it("claims the subscription for the caller through claim_push_subscription", async () => {
     const { db, calls } = fakeDb();
     expect(await savePushSubscription(db, ME, input, "Mozilla/5.0 (Android)")).toBe("saved");
-    const insert = calls.find((c) => c.op === "insert");
-    expect(insert?.row).toEqual({
-      user_id: ME,
-      kind: "webpush",
-      endpoint: ENDPOINT,
-      p256dh: P256DH,
-      auth: AUTH,
-      user_agent: "Mozilla/5.0 (Android)",
+    expect(calls[0]).toEqual({
+      op: "rpc",
+      fn: "claim_push_subscription",
+      args: {
+        p_endpoint: ENDPOINT,
+        p_p256dh: P256DH,
+        p_auth: AUTH,
+        p_user_agent: "Mozilla/5.0 (Android)",
+      },
+      filters: [],
     });
   });
 
-  it("names the caller in every query, so another account's rows can never be read, replaced or pruned", async () => {
-    const rows = Array.from({ length: MAX_SUBSCRIPTIONS_PER_USER + 1 }, (_, i) => ({
-      id: `row${i}`,
-    }));
-    const { db, calls } = fakeDb((call) => {
-      if (call.op === "select" && call.columns === "id, p256dh, auth")
-        return { data: { id: "row1", p256dh: "OLD", auth: "OLD" } };
-      if (call.op === "select") return { data: rows };
-      return {};
-    });
+  it("looks nothing up first: the database function decides whether to insert, refresh or take over", async () => {
+    const { db, calls } = fakeDb();
     await savePushSubscription(db, ME, input, null);
-    const queries = calls.filter((c) => c.op !== "insert");
-    expect(queries.map((c) => c.op)).toEqual(["select", "delete", "select", "delete"]);
-    for (const query of queries) {
-      expect(query.filters, `${query.op} ${query.columns ?? ""}`).toContainEqual({
-        kind: "eq",
-        column: "user_id",
-        value: ME,
-      });
-    }
+    expect(calls.filter((c) => c.op === "select" && c.columns !== "id")).toEqual([]);
+    expect(calls[0]?.op).toBe("rpc");
   });
 
-  it("does not write anything when the same subscription is already saved", async () => {
-    const { db, calls } = fakeDb((call) =>
-      call.op === "select" && call.columns === "id, p256dh, auth"
-        ? { data: { id: "row1", p256dh: P256DH, auth: AUTH } }
-        : {},
-    );
-    expect(await savePushSubscription(db, ME, input, null)).toBe("exists");
-    expect(calls.map((c) => c.op)).toEqual(["select"]);
+  it("omits the user agent when there is none and caps a very long one at 512", async () => {
+    const none = fakeDb();
+    await savePushSubscription(none.db, ME, input, null);
+    expect(none.calls[0]?.args).not.toHaveProperty("p_user_agent");
+    const long = fakeDb();
+    await savePushSubscription(long.db, ME, input, "x".repeat(1000));
+    expect((long.calls[0]?.args?.p_user_agent as string).length).toBe(512);
   });
 
-  it("replaces a row whose keys changed for the same endpoint", async () => {
-    const { db, calls } = fakeDb((call) =>
-      call.op === "select" && call.columns === "id, p256dh, auth"
-        ? { data: { id: "row1", p256dh: "OLD", auth: "OLD" } }
-        : {},
-    );
-    expect(await savePushSubscription(db, ME, input, null)).toBe("saved");
-    const ops = calls.map((c) => c.op);
-    expect(ops.indexOf("delete")).toBeLessThan(ops.indexOf("insert"));
-    expect(calls.find((c) => c.op === "delete")?.filters).toEqual([
-      { kind: "eq", column: "id", value: "row1" },
-      { kind: "eq", column: "user_id", value: ME },
-    ]);
-  });
-
-  it("reports a conflict when the endpoint belongs to another account on a shared device", async () => {
-    const { db } = fakeDb((call) =>
-      call.op === "insert" ? { error: { message: "duplicate key", code: "23505" } } : {},
-    );
-    expect(await savePushSubscription(db, ME, input, null)).toBe("conflict");
-  });
-
-  it("keeps at most the newest subscriptions per account", async () => {
+  it("keeps at most the newest subscriptions per account, scoped to the caller's Web Push rows", async () => {
     const rows = Array.from({ length: MAX_SUBSCRIPTIONS_PER_USER + 3 }, (_, i) => ({
       id: `row${i}`,
     }));
-    const { db, calls } = fakeDb((call) =>
-      call.op === "select" && call.columns === "id" ? { data: rows } : {},
-    );
+    const { db, calls } = fakeDb((call) => (call.op === "select" ? { data: rows } : {}));
     await savePushSubscription(db, ME, input, null);
-    const prune = calls.filter((c) => c.op === "delete").at(-1);
-    expect(prune?.filters).toEqual([
+
+    const list = calls.find((c) => c.op === "select");
+    expect(list?.columns).toBe("id");
+    expect(list?.filters).toEqual([
+      { kind: "eq", column: "user_id", value: ME },
+      { kind: "eq", column: "kind", value: "webpush" },
+    ]);
+    // last_seen_at, not created_at: claiming refreshes it, so the subscription just saved is newest.
+    expect(list?.order).toEqual({ column: "last_seen_at", ascending: false });
+    expect(calls.find((c) => c.op === "delete")?.filters).toEqual([
       { kind: "in", column: "id", value: ["row10", "row11", "row12"] },
       { kind: "eq", column: "user_id", value: ME },
     ]);
-    expect(calls.find((c) => c.columns === "id")?.order).toBe("created_at");
   });
 
-  it("does not prune when the account is under the limit", async () => {
+  it("does not delete anything when the account is under the limit", async () => {
     const { db, calls } = fakeDb((call) =>
-      call.columns === "id" ? { data: [{ id: "row0" }] } : {},
+      call.op === "select" ? { data: [{ id: "row0" }] } : {},
     );
-    await savePushSubscription(db, ME, input, null);
+    expect(await savePushSubscription(db, ME, input, null)).toBe("saved");
     expect(calls.some((c) => c.op === "delete")).toBe(false);
   });
 
-  it("truncates a very long user agent and tolerates none", async () => {
-    const long = fakeDb();
-    await savePushSubscription(long.db, ME, input, "x".repeat(1000));
-    expect((long.calls.find((c) => c.op === "insert")?.row?.user_agent as string).length).toBe(256);
-    const none = fakeDb();
-    await savePushSubscription(none.db, ME, input, null);
-    expect(none.calls.find((c) => c.op === "insert")?.row?.user_agent).toBeNull();
+  it("reports a conflict, and prunes nothing, when the endpoint belongs to another account", async () => {
+    const { db, calls } = fakeDb((call) => (call.op === "rpc" ? endpointTaken : {}));
+    expect(await savePushSubscription(db, ME, input, null)).toBe("conflict");
+    expect(calls.map((c) => c.op)).toEqual(["rpc"]);
   });
 
-  it("throws on other database errors, naming the operation and code only", async () => {
+  it("asks again after losing a race to insert the same new endpoint (23505)", async () => {
+    let rpcs = 0;
+    const { db, calls } = fakeDb((call) =>
+      call.op === "rpc" && ++rpcs === 1 ? uniqueViolation : {},
+    );
+    expect(await savePushSubscription(db, ME, input, null)).toBe("saved");
+    expect(calls.filter((c) => c.op === "rpc")).toHaveLength(2);
+  });
+
+  it("gives up with a conflict when the race keeps happening, and after a race still honours endpoint_taken", async () => {
+    const stuck = fakeDb((call) => (call.op === "rpc" ? uniqueViolation : {}));
+    expect(await savePushSubscription(stuck.db, ME, input, null)).toBe("conflict");
+    expect(stuck.calls.filter((c) => c.op === "rpc")).toHaveLength(2);
+
+    let rpcs = 0;
+    const taken = fakeDb((call) =>
+      call.op === "rpc" ? (++rpcs === 1 ? uniqueViolation : endpointTaken) : {},
+    );
+    expect(await savePushSubscription(taken.db, ME, input, null)).toBe("conflict");
+  });
+
+  it("makes room once when the account is at the database limit, then retries", async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ id: `row${i}` }));
+    let rpcs = 0;
+    const { db, calls } = fakeDb((call) => {
+      if (call.op === "rpc") return ++rpcs === 1 ? tooMany : {};
+      return call.op === "select" ? { data: rows } : {};
+    });
+    expect(await savePushSubscription(db, ME, input, null)).toBe("saved");
+    const firstDelete = calls.find((c) => c.op === "delete");
+    // keeps MAX - 1 so the new row fits
+    expect((firstDelete?.filters[0]?.value as string[]).length).toBe(
+      12 - (MAX_SUBSCRIPTIONS_PER_USER - 1),
+    );
+    expect(calls.filter((c) => c.op === "rpc")).toHaveLength(2);
+  });
+
+  it("throws the database error when making room does not help", async () => {
+    const { db } = fakeDb((call) => (call.op === "rpc" ? tooMany : {}));
+    await expect(savePushSubscription(db, ME, input, null)).rejects.toMatchObject({
+      name: "MaholDbError",
+      code: "too_many_subscriptions",
+    });
+  });
+
+  it("throws other database errors as MaholDbError, naming only the code", async () => {
     const { db } = fakeDb((call) =>
-      call.op === "insert" ? { error: { message: "secret detail", code: "42501" } } : {},
+      call.op === "rpc" ? { error: { message: "account_inactive", code: "42501" } } : {},
     );
-    await expect(savePushSubscription(db, ME, input, null)).rejects.toThrow(
-      "push_subscriptions insert failed: 42501",
+    await expect(savePushSubscription(db, ME, input, null)).rejects.toMatchObject({
+      name: "MaholDbError",
+      code: "account_inactive",
+    });
+  });
+
+  it("does not hide a failure to list or prune, and names the operation and code only", async () => {
+    const listFails = fakeDb((call) =>
+      call.op === "select" ? { error: { message: "secret detail", code: "XX000" } } : {},
     );
+    await expect(savePushSubscription(listFails.db, ME, input, null)).rejects.toThrow(
+      "push_subscriptions list failed: XX000",
+    );
+    const rows = Array.from({ length: 11 }, (_, i) => ({ id: `row${i}` }));
+    const pruneFails = fakeDb((call) =>
+      call.op === "select"
+        ? { data: rows }
+        : call.op === "delete"
+          ? { error: { message: "secret detail", code: "42501" } }
+          : {},
+    );
+    await expect(savePushSubscription(pruneFails.db, ME, input, null)).rejects.toThrow(
+      "push_subscriptions prune failed: 42501",
+    );
+  });
+
+  it("lets a network failure propagate untouched", async () => {
+    const { db } = fakeDb();
+    (db as unknown as { rpc: () => Promise<never> }).rpc = () =>
+      Promise.reject(new TypeError("fetch failed"));
+    await expect(savePushSubscription(db, ME, input, null)).rejects.toThrow("fetch failed");
   });
 });
 
@@ -300,16 +355,50 @@ describe("subscription validation", () => {
     expect(pushUnsubscribeSchema.safeParse({ endpoint: ENDPOINT }).success).toBe(true);
   });
 
-  it("uses the same allow-list as the notify function", () => {
-    expect([...PUSH_HOST_SUFFIXES]).toEqual([...functionHosts]);
+  it("uses the database's own allow-list: the same pattern as the CHECK constraint, character for character", () => {
+    const migration = readFileSync(
+      new URL(
+        "../../../../supabase/migrations/20261219100100_p2_notifications.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const sql = /endpoint ~ '([^']+)'/.exec(migration)?.[1];
+    expect(sql, "push_subscriptions_webpush_shape regex found in the migration").toBeDefined();
+    // JS escapes "/" in a regex literal's source; the SQL string does not.
+    const unescape = (pattern: RegExp) => pattern.source.replaceAll("\\/", "/");
+    expect(unescape(PUSH_ENDPOINT_PATTERN)).toBe(sql);
+    expect(unescape(functionPattern)).toBe(sql);
+
+    // And the same answers for hosts on both sides of every rule.
+    const database = new RegExp(sql as string);
     for (const endpoint of [
       ENDPOINT,
-      "https://169.254.169.254/x",
+      "https://fcm.googleapis.com/",
+      "https://fcm.googleapis.com",
+      "https://fcm.googleapis.com.evil.example/x",
+      "https://sub.fcm.googleapis.com/x",
+      "https://updates.push.services.mozilla.com/wpush/v2/abc",
+      "https://push.services.mozilla.com/x",
+      "https://evil.push.services.mozilla.com/x",
+      "https://wns2-par02p.notify.windows.com/w/?token=abc",
+      "https://notify.windows.com/w/x",
+      "https://a.b.notify.windows.com/x",
+      "https://web.push.apple.com/Qxyz",
+      "https://push.apple.com/x",
+      "https://x.y.push.apple.com/x",
+      "https://FCM.googleapis.com/x",
       "http://fcm.googleapis.com/x",
-      "https://web.push.apple.com/x",
+      "https://user:pw@fcm.googleapis.com/x",
+      "https://fcm.googleapis.com:8443/x",
+      "https://169.254.169.254/x",
       "bad",
+      "",
     ]) {
-      expect(isAllowedPushEndpoint(endpoint), endpoint).toBe(functionAllows(endpoint));
+      expect(isAllowedPushEndpoint(endpoint), endpoint).toBe(database.test(endpoint));
+      expect(functionAllows(endpoint), endpoint).toBe(database.test(endpoint));
     }
+    expect(isAllowedPushEndpoint(undefined)).toBe(false);
+    expect(isAllowedPushEndpoint(42)).toBe(false);
   });
 });

@@ -1,46 +1,29 @@
 /**
- * Server side of push subscriptions. Every query runs as the signed-in user (publishable key, RLS):
- * the push_subscriptions policies let an owner insert, select and delete only their own rows. The
- * service-role key is used by the notify Edge Function and nowhere in the web app.
+ * Server side of push subscriptions. Every query runs as the signed-in user (publishable key, RLS);
+ * the service-role key is used by the notify Edge Function and nowhere in the web app.
+ *
+ * Saving goes through the database function claim_push_subscription (W2.1, packages/db
+ * `claimPushSubscription`): it upserts by endpoint, and moves an endpoint from another account only
+ * when the caller presents that subscription's own p256dh and auth, which only the browser that holds
+ * the subscription has (a shared device after switching accounts). Otherwise it raises `endpoint_taken`.
  */
+import { claimPushSubscription, MaholDbError, type MaholClient } from "@mahol/db";
 import { MAX_SUBSCRIPTIONS_PER_USER, type PushSubscriptionInput } from "./subscription";
 
-interface DbError {
-  message: string;
-  code?: string;
-}
-interface DbResult {
-  data: unknown;
-  error: DbError | null;
-}
-/** The slice of the supabase-js builder used here. TODO(W2.1 types): drop it for the generated types once push_subscriptions is in @mahol/db. */
-interface DbQuery extends PromiseLike<DbResult> {
-  eq(column: string, value: unknown): DbQuery;
-  in(column: string, values: readonly unknown[]): DbQuery;
-  order(column: string, options?: { ascending?: boolean }): DbQuery;
-  maybeSingle(): PromiseLike<DbResult>;
-}
-interface DbTable {
-  select(columns: string): DbQuery;
-  insert(row: Record<string, unknown>): PromiseLike<DbResult>;
-  delete(): DbQuery;
-}
-export interface PushDb {
-  from(table: "push_subscriptions"): DbTable;
-}
+/** The typed Supabase client of the signed-in user. Tests pass a fake cast to this type. */
+export type PushDb = MaholClient;
 
-export type SaveResult = "saved" | "exists" | "conflict";
+export type SaveResult = "saved" | "conflict";
 
-function fail(operation: string, error: DbError): never {
-  throw new Error(`push_subscriptions ${operation} failed: ${error.code ?? error.message}`);
-}
+/** unique_violation: two requests inserted the same new endpoint at once and this one lost. */
+const UNIQUE_VIOLATION = "23505";
 
 /**
  * Stores this browser's subscription for `userId`.
- *  saved     new row
- *  exists    the same subscription is already stored
- *  conflict  the endpoint belongs to another account (same browser, someone else signed in before).
- *            RLS hides that row, so the caller must create a fresh subscription instead.
+ *  saved     the row now belongs to this account (new, refreshed, or taken over on a shared device)
+ *  conflict  the endpoint belongs to another account and the keys do not prove it is the same
+ *            browser subscription (`endpoint_taken`), or two requests kept racing on it. The
+ *            caller must create a fresh subscription instead.
  */
 export async function savePushSubscription(
   db: PushDb,
@@ -48,51 +31,66 @@ export async function savePushSubscription(
   input: PushSubscriptionInput,
   userAgent: string | null,
 ): Promise<SaveResult> {
-  const table = db.from("push_subscriptions");
-
-  // Every query names the caller explicitly: RLS already limits rows to the owner, and this keeps the
-  // code correct (and unit-testable) without it, e.g. if a policy is ever widened for support tooling.
-  const found = await table
-    .select("id, p256dh, auth")
-    .eq("endpoint", input.endpoint)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (found.error) fail("select", found.error);
-  const row = found.data as { id: string; p256dh: string; auth: string } | null;
-  if (row) {
-    if (row.p256dh === input.keys.p256dh && row.auth === input.keys.auth) return "exists";
-    // Same endpoint, new keys (the browser re-subscribed): replace the row.
-    const removed = await table.delete().eq("id", row.id).eq("user_id", userId);
-    if (removed.error) fail("delete", removed.error);
-  }
-
-  const inserted = await table.insert({
-    user_id: userId,
-    kind: "webpush",
+  const subscription = {
     endpoint: input.endpoint,
     p256dh: input.keys.p256dh,
     auth: input.keys.auth,
-    user_agent: userAgent ? userAgent.slice(0, 256) : null,
-  });
-  if (inserted.error) {
-    if (inserted.error.code === "23505") return "conflict"; // unique(endpoint) held by another account
-    fail("insert", inserted.error);
-  }
+    userAgent,
+  };
 
-  // Keep the newest MAX_SUBSCRIPTIONS_PER_USER; dropping old ones also cleans up long-gone devices.
-  const mine = await table
+  let raced = false;
+  let pruned = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await claimPushSubscription(db, subscription);
+      await pruneOldSubscriptions(db, userId, MAX_SUBSCRIPTIONS_PER_USER);
+      return "saved";
+    } catch (error) {
+      if (!(error instanceof MaholDbError)) throw error;
+      if (error.code === "endpoint_taken") return "conflict";
+      if (error.sqlState === UNIQUE_VIOLATION) {
+        // The other request created the row first. Asking again takes the update path (same
+        // account: refreshed; another account: endpoint_taken unless the keys match).
+        if (raced) return "conflict";
+        raced = true;
+        continue;
+      }
+      if (error.code === "too_many_subscriptions" && !pruned) {
+        // The database allows 20 per account (Web Push and mobile together). Make room, once.
+        pruned = true;
+        await pruneOldSubscriptions(db, userId, MAX_SUBSCRIPTIONS_PER_USER - 1);
+        continue;
+      }
+      throw error;
+    }
+  }
+  return "conflict";
+}
+
+/**
+ * Keeps this account's newest `keep` Web Push subscriptions (by last_seen_at, which registering
+ * refreshes); dropping old ones also cleans up long-gone devices. Mobile (expo) rows are not touched.
+ */
+async function pruneOldSubscriptions(db: PushDb, userId: string, keep: number): Promise<void> {
+  const mine = await db
+    .from("push_subscriptions")
     .select("id")
     .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+    .eq("kind", "webpush")
+    .order("last_seen_at", { ascending: false });
   if (mine.error) fail("list", mine.error);
-  const extra = (Array.isArray(mine.data) ? (mine.data as { id: string }[]) : [])
-    .slice(MAX_SUBSCRIPTIONS_PER_USER)
-    .map((r) => r.id);
-  if (extra.length > 0) {
-    const pruned = await table.delete().in("id", extra).eq("user_id", userId);
-    if (pruned.error) fail("prune", pruned.error);
-  }
-  return "saved";
+  const extra = (mine.data ?? []).slice(keep).map((row) => row.id);
+  if (extra.length === 0) return;
+  const removed = await db
+    .from("push_subscriptions")
+    .delete()
+    .in("id", extra)
+    .eq("user_id", userId);
+  if (removed.error) fail("prune", removed.error);
+}
+
+function fail(operation: string, error: { code?: string; message: string }): never {
+  throw new Error(`push_subscriptions ${operation} failed: ${error.code ?? error.message}`);
 }
 
 /** Removes this account's row for `endpoint`. Idempotent: unknown endpoints are fine. */

@@ -1,25 +1,22 @@
 /**
  * Push services Mahol accepts subscriptions from. An endpoint is a URL the browser hands us and the
- * notify function later POSTs to, so only the real push services of the major browsers are allowed.
- * Keep identical to supabase/functions/_shared/push-endpoints.ts (a test compares them).
+ * notify function later POSTs to, so only the real push services of the major browsers are allowed:
+ * Chrome, Edge, Brave, Opera and Samsung Internet (FCM), Firefox, Edge/Windows (WNS), Safari.
+ *
+ * This is the pattern of the CHECK constraint `push_subscriptions_webpush_shape` in
+ * supabase/migrations/20261219100100_p2_notifications.sql, character for character, and identical to
+ * supabase/functions/_shared/push-endpoints.ts (a test compares all three, including the SQL text).
  */
-export const PUSH_HOST_SUFFIXES: readonly string[] = [
-  "fcm.googleapis.com", // Chrome, Edge, Brave, Opera, Samsung Internet
-  "push.services.mozilla.com", // Firefox
-  "notify.windows.com", // Edge on Windows (WNS)
-  "push.apple.com", // Safari (web.push.apple.com)
-];
+export const PUSH_ENDPOINT_PATTERN =
+  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com|([a-z0-9-]+\.)?push\.apple\.com)\//;
 
-export function isAllowedPushEndpoint(endpoint: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.password !== "") {
-    return false;
-  }
-  const host = url.hostname.toLowerCase();
-  return PUSH_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+/** The database column allows 1 to 2048 characters. */
+export const MAX_ENDPOINT_LENGTH = 2048;
+
+export function isAllowedPushEndpoint(endpoint: unknown): boolean {
+  return (
+    typeof endpoint === "string" &&
+    endpoint.length <= MAX_ENDPOINT_LENGTH &&
+    PUSH_ENDPOINT_PATTERN.test(endpoint)
+  );
 }
