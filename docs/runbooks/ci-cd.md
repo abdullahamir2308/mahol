@@ -77,6 +77,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | yes | optional | smoke tests through Vercel Deployment Protection |
 | `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` (vars) | | optional | optional | Sentry source map upload during `vercel build`; skipped with a notice when unset (`oncall.md`) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `NOTIFY_SECRET` (secrets), `VAPID_SUBJECT` (var, defaults to `STAGING_URL`) | | optional | later | Web Push: function secrets and Vault `notify_url`/`notify_secret` set by `deploy-staging.yml`; the public key is also built into the web app. All three secrets or none; skipped with a notice when unset (`notifications.md`) |
+| `PURGE_SECRET` (secret) | | optional | optional | Verification-photo purge: function secret and Vault `purge_url`/`purge_secret` set by `deploy-staging.yml` and `release.yml`; skipped with a notice when unset, so queued photos wait in Storage until it is set (`purge-verifications.md`) |
 | `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |
 
 Set values with the `gh` CLI prompt, never by pasting into chat or a file: `gh secret set SUPABASE_ACCESS_TOKEN --env staging` (it asks for the value), `gh variable set STAGING_URL --env staging`.

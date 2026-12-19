@@ -59,7 +59,8 @@ The in-app list (S11) needs no extra API: a signed-in user selects their own row
 | Web Push + VAPID (Web Crypto, no dependency) | `supabase/functions/_shared/webpush.ts` |
 | Copy (en, ur) | `packages/i18n/messages/{en,ur}.json`, namespace `notify`. The function bundles a snapshot, `notify/messages.generated.ts`. After editing copy run `pnpm --filter @mahol/web notify:sync`; a unit test fails while the snapshot is stale |
 | Browser: permission, subscribe, unsubscribe, upkeep | `apps/web/lib/push/client.ts` (`enablePush` must be called from a tap; `syncPushSubscription` on app start; `disablePush` on switch-off and sign-out) |
-| Saving a subscription | `POST/DELETE /api/push/subscription` (`apps/web/app/api/push/subscription/route.ts`), as the signed-in user through RLS. Never the service role |
+| Saving a subscription | `POST/DELETE /api/push/subscription` (`apps/web/app/api/push/subscription/route.ts`), as the signed-in user. Saving calls W2.1's `claim_push_subscription` RPC through `claimPushSubscription` in `@mahol/db` (one atomic upsert; an endpoint another account holds moves to the caller only when it comes with the same `p256dh` and `auth`). Never the service role |
+| Allowed push services | `https://` and exactly: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`, `push.apple.com` (and `*.push.apple.com`). The database CHECK `push_subscriptions_webpush_shape` is the authority; `apps/web/lib/push/endpoints.ts` and `supabase/functions/_shared/push-endpoints.ts` carry the same pattern, and a unit test (`lib/push/server.test.ts`) reads the pattern out of the migration and fails if either copy differs. Add a service in all three together |
 | Service worker | `apps/web/public/sw.js`: `push`, `notificationclick`, `pushsubscriptionchange` |
 | Deploy | `.github/workflows/deploy-staging.yml`: functions, secrets, Vault, reachability check |
 | Tests | `apps/web/tests/notify/`, `apps/web/tests/sw-push.test.ts`, `apps/web/lib/push/*.test.ts`, `apps/web/app/api/push/` (Vitest; they import the function code, which is why they live in `@mahol/web` and run in CI's `unit` job) |
@@ -99,6 +100,8 @@ The configuration step checks every value's shape before it changes anything and
 
 Rotate `NOTIFY_SECRET` freely: change the GitHub secret and rerun the workflow, which updates both sides.
 
+The hourly verification-photo purge is a second database-called function with its own secret (`PURGE_SECRET`, Vault `purge_url` and `purge_secret`), configured by the same workflows in a separate step: `docs/runbooks/purge-verifications.md`.
+
 ## Local development
 
 ```bash
@@ -109,10 +112,23 @@ supabase functions serve notify --no-verify-jwt --env-file supabase/functions/.e
 
 - The service worker registers only in a production build (`apps/web/app/_pwa/sw-register.tsx`): test push with `pnpm build && pnpm start`, on `localhost` (a secure context). Put `NEXT_PUBLIC_VAPID_PUBLIC_KEY=<public key>` in the shell or `apps/web/.env.local` before building.
 - Local database to local function: pg_net runs inside Docker, so the Vault `notify_url` must be reachable from there, for example `http://host.docker.internal:54321/functions/v1/notify` on Docker Desktop. `notify_secret` is the same value as `NOTIFY_SECRET` in `.env`.
-- `supabase/config.jsonc` should carry `functions.notify.verify_jwt = false` so `supabase start` serves it the same way (W2.1 owns that file; until then pass `--no-verify-jwt` as above).
+- `supabase/config.jsonc` carries `functions.notify.verify_jwt = false` (and the same for `purge-verifications`), so `supabase start` serves both the way the hosted project does. Put `NOTIFY_SECRET` and the VAPID values in `supabase/functions/.env` and restart the stack; the seed's Vault `notify_secret` is `local-notify-secret`, so use that value locally.
 - Unit tests: `pnpm --filter @mahol/web test` (everything below `apps/web/tests/notify/`).
 
-End-to-end delivery against the local stack (insert a row, see the push on a real device) is pending W2.1's merge: it needs the tables, the trigger and the sweep. Nothing in the function depends on guesses about them beyond the column names in the Wave 1 contract; `store.test.ts` pins every query.
+### Run it end to end (insert to push)
+
+`apps/web/tests/notify/pipeline.integration.test.ts` runs in CI's `e2e` job (`E2E_SUPABASE=1`, local stack) and locally:
+
+```bash
+pnpm db:start
+# values come from the stack, none are secrets (local demo keys); the admin key is the stack's own
+eval "$(pnpm --silent --filter @mahol/db exec supabase status -o env --workdir ../.. | sed -n 's/^API_URL=/export NEXT_PUBLIC_SUPABASE_URL=/p;s/^ANON_KEY=/export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=/p;s/^SERVICE_ROLE_KEY=/export E2E_SUPABASE_ADMIN_KEY=/p')"
+E2E_SUPABASE=1 pnpm --filter @mahol/web exec vitest run tests/notify/pipeline.integration.test.ts
+```
+
+What is real: the plan-request trigger and RLS, `claim_push_subscription` and its endpoint CHECK, PostgREST, the notify handler and store, RFC 8291 encryption, the VAPID signature (verified with the public key). What is fake: the push service, which decrypts the body with the subscriber's private key and answers with the status the scenario asks for. Scenarios: delivered and readable (and idempotent), 410 deletes the subscription, 403 retries with `notify.config_error`, 503 retries then succeeds, notifications switched off, quiet hours then delivery, no subscription, wrong secret and unknown id, and the Edge runtime answering both functions without a JWT. The scenarios run on a pinned Pakistan clock (12:00 and 23:30), so the result does not depend on the hour of the run. It runs the handler in the test process on purpose: the Edge runtime would send to real push services.
+
+The one hop it cannot cover in CI is Postgres to HTTP (pg_net posting the trigger's request to a handler). Checked once on the local stack (Docker Desktop): run the handler in a Node server on the host, set Vault `notify_url` to `http://host.docker.internal:<port>/functions/v1/notify` and `notify_secret` to the handler's secret, request a spot on an approval plan, and the row went `pending` to `sent` with the POST carrying `x-notify-secret` and `{"notification_id": ...}`. pgTAP (`145_notifications.test.sql`) pins what the trigger queues.
 
 ## Test-fire
 
@@ -127,7 +143,7 @@ node --env-file=supabase/functions/.env supabase/functions/_scripts/send-test-pu
 
 It prints the push service host and `OK (HTTP 201)` or the reason (never the endpoint). Node prints a harmless "Reparsing as ES module" notice. `GONE` means that subscription expired. `RETRY ... (HTTP 401)` or `(HTTP 403)` means the push service refused the VAPID credentials: the public key the browser subscribed with differs from `VAPID_PUBLIC_KEY`, or the private key is not its match. `RETRY` with 429 or 5xx is the push service being slow. `REJECTED` is a request-level refusal (400, 413).
 
-**2. The whole pipeline (needs W2.1)**: enqueue a real notification for a test user and watch the row.
+**2. The whole pipeline**: enqueue a real notification for a test user and watch the row.
 
 ```sql
 select private.enqueue_notification('<user uuid>', 'plan_updated',
@@ -185,11 +201,11 @@ select net.http_post(
 
 `select * from net._http_response order by created desc limit 5;` shows what the function answered.
 
-**Kill switch.** `delete from vault.secrets where name = 'notify_url';` stops the trigger posting (rows stay `pending`; confirm with W2.1 that the sweep also reads it). Rerunning the workflow puts it back. Unsetting `NOTIFY_SECRET` makes the function answer 503 and leave rows untouched.
+**Kill switch.** `delete from vault.secrets where name = 'notify_url';` stops the trigger posting (rows stay `pending`; the sweep reads the same Vault entries and also sends nothing). Rerunning the workflow puts it back. Unsetting `NOTIFY_SECRET` makes the function answer 503 and leave rows untouched.
 
 ## Production
 
-`release.yml` deploys `notify` the same way as staging (`--use-api --yes --remote=<ref>`, and `--no-verify-jwt` for `notify` only; the Supabase CLI 3.6 `functions deploy` has no `--project-ref`) and runs the same "notify answers 401" check right after, before the web deploy and again after a rollback. It does not set the function secrets or the Vault entries: production has no notification configuration automation yet (production is deferred). Until the Configure step is added to the release job, the function answers 503 `not_configured` there and the database trigger does nothing without the Vault entries, which is the safe state. `supabase/config.jsonc` should also carry `functions.notify.verify_jwt = false` (W2.1 is adding it) so local and hosted agree.
+`release.yml` deploys the functions the same way as staging (`--use-api --yes --remote=<ref>`, and `--no-verify-jwt` for `notify` and `purge-verifications` only; the Supabase CLI 3.6 `functions deploy` has no `--project-ref`) and runs the same "answers 401" checks right after, before the web deploy and again after a rollback. It configures the purge (function secret and Vault, skipped with a notice when `PURGE_SECRET` is not in the `production` environment) but not notifications: production has no notification configuration automation yet (production is deferred). Until a Configure step is added to the release job, `notify` answers 503 `not_configured` there and the database trigger does nothing without the Vault entries, which is the safe state.
 
 ## Metrics and the §9.3 alert
 
@@ -238,8 +254,8 @@ Until then the weekly check is the table query above, and the dead-letter query 
 
 ## Known limits and follow-ups
 
-- **Shared devices.** `push_subscriptions.endpoint` is unique and RLS hides other users' rows, so account B signing in on a browser that account A subscribed cannot insert the same endpoint (the route answers 409). The client then throws that subscription away and subscribes again for a new endpoint, but account A's row keeps pointing at the old one until the push service reports it gone, so A's pushes can still reach that browser. Call `disablePush` on sign-out (W2.1/W2.4 wiring), or give W2.1 a definer RPC that takes over an endpoint.
-- **Types and the web client.** `push_subscriptions` is not in `@mahol/db` types until W2.1 regenerates them; `lib/push/server.ts` uses a small local interface (`TODO(W2.1 types)`).
+- **Shared devices.** `claim_push_subscription` moves an endpoint to the signed-in account only when the request carries the endpoint's own `p256dh` and `auth` (a browser can prove it by being the browser). A mismatch is `endpoint_taken`, which the route answers 409 and the client treats as "subscribe again for a new endpoint". Account A's old row then stays until the push service reports it gone, so call `disablePush` on sign-out (W2.4 wiring) to remove it early.
+- **Subscription cap.** The database allows 20 subscriptions per account (`too_many_subscriptions`); the route then removes the account's oldest rows (by `last_seen_at`) once and retries.
 - **Urdu copy** is a draft for co-founder review (W2.7).
 - **iOS Safari** delivers Web Push only to an installed home-screen app (iOS 16.4+); there `PushManager` is missing in a normal tab and `getPushState` reports `unsupported`. The UI should say "install the app first".
 - A device that failed while another succeeded for the same notification is not retried (at least one device is the success rule).

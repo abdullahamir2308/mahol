@@ -59,6 +59,7 @@ jobs:
           # Booleans, so the secrets themselves are not exposed to this step.
           SENTRY_TOKEN_SET: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
           NOTIFY_SECRETS_SET: ${{ secrets.NOTIFY_SECRET != '' && secrets.VAPID_PUBLIC_KEY != '' && secrets.VAPID_PRIVATE_KEY != '' }}
+          PURGE_SECRET_SET: ${{ secrets.PURGE_SECRET != '' }}
           # Not secret: the contact push services may use to reach the operator. Defaults to the staging URL.
           VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || vars.STAGING_URL }}
         run: |
@@ -93,6 +94,18 @@ jobs:
             skip "Notification secrets" "neither variable VAPID_SUBJECT nor STAGING_URL is set in the staging environment."
           else
             notify=true
+          fi
+
+          # Verification-photo purge (docs/runbooks/purge-verifications.md): the hourly database job wakes the
+          # purge-verifications function, which needs PURGE_SECRET (the same value goes to Vault as purge_secret).
+          # Without it the function still deploys (it answers 503 until configured) and the queue just waits.
+          purge=false
+          if [ "$functions" != true ] || [ ! -f supabase/functions/purge-verifications/index.ts ]; then
+            skip "Purge secret" "the purge-verifications function is not deployed in this run."
+          elif [ "$PURGE_SECRET_SET" != true ]; then
+            skip "Purge secret" "secret PURGE_SECRET is not set in the staging environment. Queued verification photos stay in Storage until it is (docs/runbooks/purge-verifications.md)."
+          else
+            purge=true
           fi
 
           # Demo data (supabase/seed.sql: local and staging only) and the hosted Auth config both need the
@@ -130,6 +143,7 @@ jobs:
             echo "migrate=$migrate"
             echo "functions=$functions"
             echo "notify=$notify"
+            echo "purge=$purge"
             echo "seed=$seed"
             echo "auth=$auth"
             echo "vercel=$vercel"
@@ -141,10 +155,10 @@ jobs:
           .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
           .github/scripts/supabase.sh db push --remote --yes
 
-      # Deployed one by one so each function's flags are explicit. `notify` is called by the database
-      # (pg_net) with an x-notify-secret header and never with a user's JWT, so the gateway must not
-      # demand one; the function checks the secret itself (supabase/functions/notify/handler.ts). Every
-      # other function keeps the default JWT check. --use-api bundles server-side, so no Docker is needed.
+      # Deployed one by one so each function's flags are explicit. `notify` and `purge-verifications` are
+      # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret) and
+      # never with a user's JWT, so the gateway must not demand one; each function checks its secret itself
+      # (supabase/functions/*/handler.ts). Every other function keeps the default JWT check. --use-api bundles server-side, so no Docker is needed.
       - name: Deploy Edge Functions to staging
         if: steps.plan.outputs.functions == 'true'
         run: |
@@ -154,7 +168,7 @@ jobs:
             case "$name" in _*) continue ;; esac
             [ -f "${dir}index.ts" ] || continue
             flags=(--use-api --yes)
-            case "$name" in notify) flags+=(--no-verify-jwt) ;; esac
+            case "$name" in notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
             .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
           done
 
@@ -268,6 +282,91 @@ jobs:
             sleep 5
           done
           echo "::error title=notify function::it did not answer like the notify function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/notifications.md."
+          exit 1
+
+      # Same order and rules as the notifications step above: the function and its secret exist before
+      # the database learns where to post, and the Vault entries are what turn the purge on (the hourly
+      # job sends nothing while either is missing). Until then queued photos simply wait in Storage.
+      - name: Configure purge-verifications on staging (function secret, Vault)
+        if: steps.plan.outputs.purge == 'true'
+        env:
+          PURGE_SECRET: ${{ secrets.PURGE_SECRET }}
+        run: |
+          set -euo pipefail
+          # Same allow-list as the notifications step: never write these to a project that is not staging.
+          node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
+
+          # bash's own =~ anchors to the whole value. (MSYS/Git Bash caps {n,m} at 255.)
+          fail() { echo "::error title=Purge secret::$1"; exit 1; }
+          secret_shape='^[A-Za-z0-9_:@./+=-]{32,255}$'
+          [[ "$PURGE_SECRET" =~ $secret_shape ]] ||
+            fail "PURGE_SECRET must be 32 to 255 characters from A-Z a-z 0-9 _ : @ . / + = - (try: openssl rand -hex 32)."
+
+          umask 077
+          env_file="$RUNNER_TEMP/purge.env"
+          sql_file="$RUNNER_TEMP/purge-vault.sql"
+          trap 'rm -f "$env_file" "$sql_file"' EXIT
+
+          # 1. Function secret (SUPABASE_URL and the service-role key are injected by Supabase itself).
+          printf 'PURGE_SECRET=%s\n' "$PURGE_SECRET" > "$env_file"
+          .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
+
+          # 2. Vault: create or update, so reruns and rotations are the same code path.
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/purge-verifications"
+          cat > "$sql_file" <<SQL
+          do \$\$
+          declare
+            v_id uuid;
+          begin
+            select id into v_id from vault.secrets where name = 'purge_url';
+            if v_id is null then
+              perform vault.create_secret('${url}', 'purge_url', 'purge-verifications Edge Function URL (deploy-staging.yml)');
+            else
+              perform vault.update_secret(v_id, '${url}', 'purge_url', 'purge-verifications Edge Function URL (deploy-staging.yml)');
+            end if;
+            select id into v_id from vault.secrets where name = 'purge_secret';
+            if v_id is null then
+              perform vault.create_secret('${PURGE_SECRET}', 'purge_secret', 'purge-verifications shared secret (deploy-staging.yml)');
+            else
+              perform vault.update_secret(v_id, '${PURGE_SECRET}', 'purge_secret', 'purge-verifications shared secret (deploy-staging.yml)');
+            end if;
+          end
+          \$\$;
+          SQL
+          db_query() { .github/scripts/supabase.sh db query --remote --agent no "$@"; }
+          db_query --yes --file "$sql_file"
+
+          present="$(db_query --read-only --output-format json \
+            "select count(*) as n from vault.secrets where name in ('purge_url', 'purge_secret')" \
+            | jq -r '.[0].n')"
+          if [ "$present" != "2" ]; then
+            echo "::error title=Purge Vault::expected purge_url and purge_secret in Vault, found $present."
+            exit 1
+          fi
+          echo "Verification purge configured on staging: function secret set, Vault purge_url and purge_secret present." >> "$GITHUB_STEP_SUMMARY"
+
+      # Same proof as for notify: a wrong secret must be answered by the function itself, not by the
+      # gateway's JWT check, or the hourly purge would be refused before it started.
+      - name: Check the purge-verifications function answers
+        if: steps.plan.outputs.functions == 'true' && hashFiles('supabase/functions/purge-verifications/index.ts') != ''
+        run: |
+          set -euo pipefail
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/purge-verifications"
+          for attempt in 1 2 3 4 5 6; do
+            reply="$(curl -sS --max-time 15 -X POST "$url" \
+              -H 'content-type: application/json' -H 'x-purge-secret: smoke-wrong-secret' \
+              -d '{}' -w '\n%{http_code}' || true)"
+            code="${reply##*$'\n'}"
+            body="${reply%$'\n'*}"
+            if { [ "$code" = 401 ] && [ "$body" = '{"error":"unauthorized"}' ]; } ||
+               { [ "$code" = 503 ] && [ "$body" = '{"error":"not_configured"}' ]; }; then
+              echo "purge-verifications answered $code on attempt $attempt."
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP ${code:-none} (the function may still be starting)"
+            sleep 5
+          done
+          echo "::error title=purge-verifications function::it did not answer like the purge-verifications function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/purge-verifications.md."
           exit 1
 
       # Test OTP numbers, phone provider, before_user_created hook, low SMS rate limit

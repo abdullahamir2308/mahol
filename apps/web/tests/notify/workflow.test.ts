@@ -1,5 +1,5 @@
-// Dry run of the notification steps in .github/workflows/deploy-staging.yml and the function deploy in
-// release.yml (docs/runbooks/ci-cd.md, "Testing a workflow change"). The real `run:` script of each step
+// Dry run of the notification and purge steps in .github/workflows/deploy-staging.yml and the function deploy
+// and purge configuration in release.yml (docs/runbooks/ci-cd.md, "Testing a workflow change"). The real `run:` script of each step
 // is pulled out of the YAML and executed with bash against stubs of the Supabase CLI, node, curl and jq,
 // so a change to the workflow text is what gets tested. Nothing is deployed and nothing talks to Supabase.
 import { spawnSync } from "node:child_process";
@@ -158,6 +158,7 @@ describeWithBash("deploy-staging.yml: what can run (notification part)", () => {
     SUPABASE_PROJECT_REF: REF,
     SUPABASE_DB_PASSWORD: "p",
     NOTIFY_SECRETS_SET: "true",
+    PURGE_SECRET_SET: "true",
     VAPID_SUBJECT: SUBJECT,
   };
   let scratchDir = "";
@@ -208,6 +209,33 @@ describeWithBash("deploy-staging.yml: what can run (notification part)", () => {
     expect(out).toContain("the notify function is not deployed in this run");
   });
 
+  it("turns the purge configuration on when the function is deployed and PURGE_SECRET is set", () => {
+    const { code, outputs, out } = plan(base);
+    expect(code, out).toBe(0);
+    expect(outputs).toMatchObject({ functions: "true", purge: "true" });
+    expect(out).not.toContain("Purge secret skipped");
+  });
+
+  it("skips the purge configuration cleanly, with a notice, when PURGE_SECRET is not set", () => {
+    const { code, outputs, out } = plan({ ...base, PURGE_SECRET_SET: "false" });
+    expect(code, out).toBe(0);
+    expect(outputs).toMatchObject({ functions: "true", notify: "true", purge: "false" });
+    expect(out).toContain("::notice title=Purge secret skipped::");
+    expect(out).toContain("secret PURGE_SECRET is not set");
+  });
+
+  it("does not configure the purge when migrations (and so functions) are not running", () => {
+    const { code, outputs, out } = plan({ ...base, SUPABASE_ACCESS_TOKEN: "" });
+    expect(code, out).toBe(0);
+    expect(outputs).toMatchObject({ functions: "false", purge: "false" });
+    expect(out).toContain("the purge-verifications function is not deployed in this run");
+  });
+
+  it("is independent of the notification secrets", () => {
+    const { outputs } = plan({ ...base, NOTIFY_SECRETS_SET: "false" });
+    expect(outputs).toMatchObject({ notify: "false", purge: "true" });
+  });
+
   it("never fails the deploy, whatever is configured", () => {
     expect(plan({}).code).toBe(0);
   });
@@ -220,7 +248,12 @@ describeWithBash("deploy-staging.yml: what can run (notification part)", () => {
       writeFileSync(join(project, "supabase/functions/_shared/index.ts"), "");
       writeFileSync(join(project, "supabase/config.jsonc"), "{}");
       const { outputs } = plan(base, posix(project));
-      expect(outputs).toMatchObject({ migrate: "true", functions: "false", notify: "false" });
+      expect(outputs).toMatchObject({
+        migrate: "true",
+        functions: "false",
+        notify: "false",
+        purge: "false",
+      });
     } finally {
       rmSync(project, { recursive: true, force: true });
     }
@@ -231,14 +264,22 @@ describeWithBash("deploy-staging.yml: function deploy and notification configura
   describe("Deploy Edge Functions to staging", () => {
     const script = runScript("Deploy Edge Functions to staging");
 
-    it("deploys every real function by name, and only notify without a JWT check", () => {
-      const s = scratch(["_shared", "_scripts", "notify", "other", "no-entrypoint"]);
+    it("deploys every real function by name, and only the database-called ones without a JWT check", () => {
+      const s = scratch([
+        "_shared",
+        "_scripts",
+        "notify",
+        "other",
+        "purge-verifications",
+        "no-entrypoint",
+      ]);
       const { code } = run(script, s.root, s.env);
       expect(code).toBe(0);
       const deploys = s.log().trim().split("\n");
       expect(deploys).toEqual([
         `supabase functions deploy notify --use-api --yes --no-verify-jwt --remote=${REF}`,
         `supabase functions deploy other --use-api --yes --remote=${REF}`,
+        `supabase functions deploy purge-verifications --use-api --yes --no-verify-jwt --remote=${REF}`,
       ]);
     });
 
@@ -440,15 +481,24 @@ const checkCopies = [
   ["release.yml (rollback job)", releaseWorkflow, 1],
 ] as const;
 
-describeWithBash.each(checkCopies)(
-  "%s: Check the notify function answers",
-  (_file, source, nth) => {
-    const script = runScript("Check the notify function answers", source, nth);
+const reachabilityChecks = [
+  { step: "Check the notify function answers", name: "notify", header: "x-notify-secret" },
+  {
+    step: "Check the purge-verifications function answers",
+    name: "purge-verifications",
+    header: "x-purge-secret",
+  },
+] as const;
+
+for (const { step, name, header } of reachabilityChecks) {
+  describeWithBash.each(checkCopies)("%s: " + step, (_file, source, nth) => {
+    const script = runScript(step, source, nth);
     /** curl replies with the given bodies in turn (the last repeats); sleep does nothing. The call count lives in a file because the script calls curl inside $(...). */
     const withReplies = (...replies: { body: string; code: number }[]) =>
       [
         "sleep() { :; }",
         "curl() {",
+        '  echo "$*" >> "$STUB_COUNT.args"',
         '  n=$(cat "$STUB_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB_COUNT"',
         '  case "$n" in',
         ...replies.map(
@@ -474,7 +524,15 @@ describeWithBash.each(checkCopies)(
     it("passes when the function itself rejects a wrong secret", () => {
       const { code, out } = check(unauthorized);
       expect(code, out).toBe(0);
-      expect(out).toContain("notify answered 401 on attempt 1");
+      expect(out).toContain(`${name} answered 401 on attempt 1`);
+    });
+
+    it("calls its own function with a wrong secret in its own header, and nothing else secret", () => {
+      check(unauthorized);
+      const args = readFileSync(join(counterDir, "count.args"), "utf8");
+      expect(args).toContain(`https://${REF}.supabase.co/functions/v1/${name} `);
+      expect(args).toContain(`-H ${header}: smoke-wrong-secret`);
+      expect(args).not.toMatch(/authorization|apikey/i);
     });
 
     it("passes before the secrets are configured (the function answers 503 not_configured)", () => {
@@ -486,13 +544,13 @@ describeWithBash.each(checkCopies)(
       const starting = { body: "upstream connect error", code: 503 };
       const { code, out } = check(starting, starting, unauthorized);
       expect(code, out).toBe(0);
-      expect(out).toContain("notify answered 401 on attempt 3");
+      expect(out).toContain(`${name} answered 401 on attempt 3`);
     });
 
     it("fails when the Supabase gateway answers instead (the function was deployed with a JWT check)", () => {
       const { code, out } = check(gateway);
       expect(code).toBe(1);
-      expect(out).toContain("::error title=notify function::");
+      expect(out).toContain(`::error title=${name} function::`);
       expect(out).toContain("--no-verify-jwt");
     });
 
@@ -502,10 +560,139 @@ describeWithBash.each(checkCopies)(
     });
 
     it("is the same script in every workflow that deploys the function", () => {
-      expect(script).toBe(runScript("Check the notify function answers"));
+      expect(script).toBe(runScript(step));
     });
+  });
+}
+
+const PURGE_SECRET = `pUrge-${"s".repeat(40)}`;
+
+/** The Supabase CLI is the stub file; `node` (the staging-project guard) and `jq` are shell functions. */
+function withStubs(script: string): string {
+  const prelude = [
+    'node() { echo "node $*" >> "$STUB_LOG"; [ "${STUB_STAGING_OK:-1}" = 1 ]; }',
+    // jq() needs a real node, by absolute path, because node() above is the guard stub.
+    `jq() { "${posix(process.execPath)}" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s)[0].n)+"\\n"))'; }`,
+  ].join("\n");
+  return `${prelude}\n${script}`;
+}
+
+const purgeConfigures = [
+  {
+    file: "deploy-staging.yml",
+    source: workflow,
+    step: "Configure purge-verifications on staging (function secret, Vault)",
+    guarded: true,
   },
-);
+  {
+    file: "release.yml",
+    source: releaseWorkflow,
+    step: "Configure purge-verifications in production (function secret, Vault)",
+    guarded: false,
+  },
+] as const;
+
+describeWithBash.each(purgeConfigures)("$file: $step", ({ source, step, guarded }) => {
+  const script = withStubs(runScript(step, source));
+  const good = { PURGE_SECRET };
+
+  it("sets the function secret, then writes both Vault entries, and verifies them", () => {
+    const s = scratch(["purge-verifications"]);
+    const { code, out } = run(script, s.root, { ...s.env, ...good });
+    expect(code, out).toBe(0);
+
+    const calls = s.log().trim().split("\n");
+    if (guarded) {
+      expect(calls.shift()).toBe(
+        "node scripts/supabase/hosted-auth-config.mjs --env staging --check-project",
+      );
+    }
+    expect(calls[0]).toMatch(
+      /^supabase secrets set --env-file \S+ --remote=abcdefghijklmnopqrst --yes$/,
+    );
+    expect(calls[1]).toMatch(/^supabase db query --remote --agent no --yes --file \S+$/);
+    expect(calls[2]).toContain(
+      "supabase db query --remote --agent no --read-only --output-format json",
+    );
+    expect(calls).toHaveLength(3);
+
+    // The function gets its own secret and nothing else.
+    expect(s.read("captured.env").trim().split("\n")).toEqual([`PURGE_SECRET=${PURGE_SECRET}`]);
+
+    // The database gets the function's URL and the same secret under the names the purge job reads.
+    const sql = s.read("captured.sql");
+    expect(sql).toContain(`'https://${REF}.supabase.co/functions/v1/purge-verifications'`);
+    expect(sql).toContain(`'${PURGE_SECRET}'`);
+    for (const name of ["purge_url", "purge_secret"]) {
+      expect(sql).toContain(`select id into v_id from vault.secrets where name = '${name}'`);
+      expect(sql).toContain("vault.create_secret(");
+      expect(sql).toContain("vault.update_secret(v_id,");
+    }
+    expect(sql).not.toMatch(/notify_url|notify_secret|service_role_key|project_url/);
+    expect(sql).toMatch(/^do \$\$/m);
+    expect(sql).toMatch(/^\$\$;$/m);
+  });
+
+  it("never puts the secret on a command line or in the log, and leaves no files behind", () => {
+    const s = scratch(["purge-verifications"]);
+    const { code, out } = run(script, s.root, { ...s.env, ...good });
+    expect(code).toBe(0);
+    expect(s.log()).not.toContain(PURGE_SECRET);
+    expect(out).not.toContain(PURGE_SECRET);
+    expect(existsSync(join(dir, "runner/purge.env"))).toBe(false);
+    expect(existsSync(join(dir, "runner/purge-vault.sql"))).toBe(false);
+  });
+
+  it.each([
+    ["a quote that would break out of the SQL string", `${"a".repeat(32)}'; drop table x; --`],
+    ["a newline", `${"a".repeat(32)}\nEVIL=1`],
+    ["a space", `${"a".repeat(31)} b`],
+    ["31 characters", "a".repeat(31)],
+    ["256 characters", "a".repeat(256)],
+  ])("fails before changing anything for %s", (_label, secret) => {
+    const s = scratch(["purge-verifications"]);
+    const { code, out } = run(script, s.root, { ...s.env, PURGE_SECRET: secret });
+    expect(code).toBe(1);
+    expect(out).toContain("::error title=Purge secret::PURGE_SECRET");
+    expect(s.log()).not.toContain("secrets set");
+    expect(s.log()).not.toContain("db query");
+  });
+
+  it.each([
+    ["exactly 32 characters", "a".repeat(32)],
+    ["exactly 255 characters", "a".repeat(255)],
+    ["openssl rand -hex 32", "ab01".repeat(16)],
+  ])("accepts a secret of %s", (_label, secret) => {
+    const s = scratch(["purge-verifications"]);
+    const { code, out } = run(script, s.root, { ...s.env, PURGE_SECRET: secret });
+    expect(code, out).toBe(0);
+  });
+
+  it("fails when the Vault entries are not there afterwards", () => {
+    const s = scratch(["purge-verifications"]);
+    const { code, out } = run(script, s.root, { ...s.env, ...good, STUB_VAULT_COUNT: "1" });
+    expect(code).toBe(1);
+    expect(out).toContain("expected purge_url and purge_secret in Vault, found 1");
+  });
+
+  if (guarded) {
+    it("refuses to touch a project that is not staging", () => {
+      const s = scratch(["purge-verifications"]);
+      const { code } = run(script, s.root, { ...s.env, ...good, STUB_STAGING_OK: "0" });
+      expect(code).not.toBe(0);
+      expect(s.log()).not.toContain("secrets set");
+      expect(s.log()).not.toContain("db query");
+    });
+  } else {
+    it("skips cleanly, with a notice, when PURGE_SECRET is not set in the environment", () => {
+      const s = scratch(["purge-verifications"]);
+      const { code, out } = run(script, s.root, { ...s.env, PURGE_SECRET: "" });
+      expect(code, out).toBe(0);
+      expect(out).toContain("::notice title=Purge secret skipped::");
+      expect(s.log()).toBe("");
+    });
+  }
+});
 
 describe("deploy-staging.yml: secret handling for notifications", () => {
   it("passes the planning step booleans and a non-secret subject, never the secrets", () => {
@@ -531,7 +718,33 @@ describe("deploy-staging.yml: secret handling for notifications", () => {
       workflow.indexOf("    env:\n      SHA:"),
       workflow.indexOf("    steps:"),
     );
-    expect(jobEnvBlock).not.toMatch(/NOTIFY_SECRET|VAPID_PRIVATE_KEY/);
+    expect(jobEnvBlock).not.toMatch(/NOTIFY_SECRET|VAPID_PRIVATE_KEY|PURGE_SECRET/);
+  });
+
+  it("gives the planning step only a boolean for PURGE_SECRET, and only the purge steps the value", () => {
+    expect(stepEnv("Decide what can run").PURGE_SECRET_SET).toBe(
+      "${{ secrets.PURGE_SECRET != '' }}",
+    );
+    expect(stepEnv("Decide what can run")).not.toHaveProperty("PURGE_SECRET");
+    expect(stepEnv("Configure purge-verifications on staging (function secret, Vault)")).toEqual({
+      PURGE_SECRET: "${{ secrets.PURGE_SECRET }}",
+    });
+    // Not in either job-wide env, where every step (and the web build) would see it.
+    const deployJob = releaseWorkflow.slice(
+      releaseWorkflow.indexOf("    name: deploy to production"),
+    );
+    const releaseJobEnv = deployJob.slice(
+      deployJob.indexOf("    env:\n"),
+      deployJob.indexOf("    steps:"),
+    );
+    expect(releaseJobEnv).toContain("SUPABASE_PROJECT_REF");
+    expect(releaseJobEnv).not.toContain("PURGE_SECRET");
+    expect(
+      stepLines(
+        "Configure purge-verifications in production (function secret, Vault)",
+        releaseWorkflow,
+      ).join("\n"),
+    ).toContain("PURGE_SECRET: ${{ secrets.PURGE_SECRET }}");
   });
 
   it("builds the web app with the public key only", () => {
@@ -551,6 +764,16 @@ describe("deploy-staging.yml: secret handling for notifications", () => {
       at("Deploy web to staging (Vercel)"),
     );
     expect(at("Check the notify function answers")).toBeLessThan(
+      at("Deploy web to staging (Vercel)"),
+    );
+    // The purge function and its secret exist before the database is told where to post.
+    expect(at("Deploy Edge Functions to staging")).toBeLessThan(
+      at("Configure purge-verifications on staging (function secret, Vault)"),
+    );
+    expect(at("Configure purge-verifications on staging (function secret, Vault)")).toBeLessThan(
+      at("Check the purge-verifications function answers"),
+    );
+    expect(at("Check the purge-verifications function answers")).toBeLessThan(
       at("Deploy web to staging (Vercel)"),
     );
   });
@@ -574,8 +797,15 @@ describeWithBash("release.yml: Edge Functions in production", () => {
   const release = runScript("Apply migrations and deploy Edge Functions", releaseWorkflow);
   const rollback = runScript("Redeploy Edge Functions from the tag", releaseWorkflow);
 
-  it("applies migrations, then deploys each function by name, notify without a JWT check", () => {
-    const s = scratch(["_shared", "_scripts", "notify", "other", "no-entrypoint"]);
+  it("applies migrations, then deploys each function by name, the database-called ones without a JWT check", () => {
+    const s = scratch([
+      "_shared",
+      "_scripts",
+      "notify",
+      "other",
+      "purge-verifications",
+      "no-entrypoint",
+    ]);
     const { code, out } = run(release, s.root, s.env);
     expect(code, out).toBe(0);
     expect(s.log().trim().split("\n")).toEqual([
@@ -583,6 +813,7 @@ describeWithBash("release.yml: Edge Functions in production", () => {
       "supabase db push --remote --yes",
       `supabase functions deploy notify --use-api --yes --no-verify-jwt --remote=${REF}`,
       `supabase functions deploy other --use-api --yes --remote=${REF}`,
+      `supabase functions deploy purge-verifications --use-api --yes --no-verify-jwt --remote=${REF}`,
     ]);
   });
 
@@ -599,12 +830,13 @@ describeWithBash("release.yml: Edge Functions in production", () => {
   });
 
   it("redeploys from the tag the same way, and says so when the tag has no functions", () => {
-    const s = scratch(["_shared", "notify", "other"]);
+    const s = scratch(["_shared", "notify", "other", "purge-verifications"]);
     const { code, out } = run(rollback, s.root, { ...s.env, TAG: "v1.2.3" });
     expect(code, out).toBe(0);
     expect(s.log().trim().split("\n")).toEqual([
       `supabase functions deploy notify --use-api --yes --no-verify-jwt --remote=${REF}`,
       `supabase functions deploy other --use-api --yes --remote=${REF}`,
+      `supabase functions deploy purge-verifications --use-api --yes --no-verify-jwt --remote=${REF}`,
     ]);
 
     const none = scratch(["_shared"]);
@@ -619,18 +851,28 @@ describeWithBash("release.yml: Edge Functions in production", () => {
     const at = (name: string, nth: number) =>
       names.flatMap((n, i) => (n === name ? [i] : []))[nth] ?? -1;
     const deploy = at("Apply migrations and deploy Edge Functions", 0);
+    const purge = at("Configure purge-verifications in production (function secret, Vault)", 0);
     const check = at("Check the notify function answers", 0);
     const web = at("Build and stage the production deployment (no domain yet)", 0);
     expect(deploy).toBeGreaterThan(-1);
-    expect(check).toBe(deploy + 1);
-    expect(check).toBeLessThan(web);
+    // Function and secret exist before the database is told where to post; both checks come before the web deploy.
+    expect(purge).toBe(deploy + 1);
+    expect(check).toBe(purge + 1);
+    expect(at("Check the purge-verifications function answers", 0)).toBe(check + 1);
+    expect(at("Check the purge-verifications function answers", 0)).toBeLessThan(web);
     expect(at("Check the notify function answers", 1)).toBe(
       at("Redeploy Edge Functions from the tag", 0) + 1,
+    );
+    expect(at("Check the purge-verifications function answers", 1)).toBe(
+      at("Check the notify function answers", 1) + 1,
     );
     for (const nth of [0, 1]) {
       expect(stepField("Check the notify function answers", "if", releaseWorkflow, nth)).toBe(
         "hashFiles('supabase/functions/notify/index.ts') != ''",
       );
+      expect(
+        stepField("Check the purge-verifications function answers", "if", releaseWorkflow, nth),
+      ).toBe("hashFiles('supabase/functions/purge-verifications/index.ts') != ''");
     }
   });
 });
@@ -675,7 +917,7 @@ describe("workflows: Supabase CLI 3.6 flags", () => {
     for (const file of ["deploy-staging.yml", "release.yml"]) {
       const text = readWorkflow(file);
       expect(text.match(/flags=\(--use-api --yes\)/g)?.length, file).toBeGreaterThan(0);
-      expect(text, file).toContain("notify) flags+=(--no-verify-jwt)");
+      expect(text, file).toContain("notify|purge-verifications) flags+=(--no-verify-jwt)");
     }
   });
 });
