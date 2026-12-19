@@ -48,59 +48,59 @@ select throws_ok($$ select count(*) from public.notifications $$, '42501', null,
 -- ======================================== push_subscriptions RLS ===============================
 select tests.authenticate_as('nt_f');
 select lives_ok(format($$ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
-  values (%L, 'https://push.example.com/f1', 'p-key', 'a-key') $$, tests.user_id('nt_f')),
+  values (%L, 'https://fcm.googleapis.com/fcm/send/f1', 'p-key', 'a-key') $$, tests.user_id('nt_f')),
   'push_subscriptions: owner can add a Web Push subscription');
 select throws_ok(format($$ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
-  values (%L, 'https://push.example.com/x', 'p', 'a') $$, tests.user_id('nt_m')),
+  values (%L, 'https://fcm.googleapis.com/fcm/send/x', 'p', 'a') $$, tests.user_id('nt_m')),
   '42501', null, 'push_subscriptions: cannot add one for someone else');
 select throws_ok(format($$ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
-  values (%L, 'http://push.example.com/x', 'p', 'a') $$, tests.user_id('nt_f')),
+  values (%L, 'http://fcm.googleapis.com/fcm/send/x', 'p', 'a') $$, tests.user_id('nt_f')),
   '23514', null, 'push_subscriptions: Web Push endpoints must be https');
 select throws_ok(format($$ insert into public.push_subscriptions (user_id, endpoint)
-  values (%L, 'https://push.example.com/nokeys') $$, tests.user_id('nt_f')),
+  values (%L, 'https://fcm.googleapis.com/fcm/send/nokeys') $$, tests.user_id('nt_f')),
   '23514', null, 'push_subscriptions: Web Push needs p256dh and auth');
 select lives_ok(format($$ insert into public.push_subscriptions (user_id, kind, endpoint)
   values (%L, 'expo', 'ExponentPushToken[abcdefgh1234]') $$, tests.user_id('nt_f')),
   'push_subscriptions: Expo tokens are accepted');
-select is((select failed_count from public.push_subscriptions where endpoint = 'https://push.example.com/f1'), 0,
+select is((select failed_count from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/f1'), 0,
   'push_subscriptions: owner can read their subscription');
 select throws_ok($$ update public.push_subscriptions set failed_count = 0 $$, '42501', null,
   'push_subscriptions: no updates from clients');
 select tests.authenticate_as('nt_m');
 select is((select count(*)::int from public.push_subscriptions), 0, 'push_subscriptions: others see nothing');
 select is(tests.rows_affected('delete from public.push_subscriptions'), 0, 'push_subscriptions: others cannot delete');
-select throws_ok($$ select public.register_push_subscription('webpush', 'https://push.example.com/f1', 'other', 'keys') $$,
+select throws_ok($$ select public.register_push_subscription('webpush', 'https://fcm.googleapis.com/fcm/send/f1', 'other', 'keys') $$,
   '42501', 'endpoint_taken', 'register_push_subscription: someone else''s endpoint with other keys is refused');
-select is((public.register_push_subscription('webpush', 'https://push.example.com/f1', 'p-key', 'a-key', 'UA')).user_id,
+select is((public.register_push_subscription('webpush', 'https://fcm.googleapis.com/fcm/send/f1', 'p-key', 'a-key', 'UA')).user_id,
   tests.user_id('nt_m'), 'register_push_subscription: same browser keys move the endpoint to the signed-in account');
-select is((public.register_push_subscription('webpush', 'https://push.example.com/m2', 'p2', 'a2')).failed_count, 0,
+select is((public.register_push_subscription('webpush', 'https://fcm.googleapis.com/fcm/send/m2', 'p2', 'a2')).failed_count, 0,
   'register_push_subscription: creates a new subscription');
 select throws_ok($$ select public.register_push_subscription('webpush', 'ftp://bad', 'p', 'a') $$, '22023', 'invalid_input',
   'register_push_subscription: bad shape is invalid_input');
 -- claim_push_subscription (shared device): kind inferred, endpoint reassigned to the caller.
 select tests.authenticate_as('nt_other');
-select throws_ok($$ select public.claim_push_subscription('https://push.example.com/m2', 'p-x', 'a-x') $$,
+select throws_ok($$ select public.claim_push_subscription('https://fcm.googleapis.com/fcm/send/m2', 'p-x', 'a-x') $$,
   '42501', 'endpoint_taken', 'claim_push_subscription: another account''s endpoint without its keys is refused');
-select is((select user_id::text || ':' || kind::text from public.claim_push_subscription('https://push.example.com/m2', 'p2', 'a2', 'UA2')),
+select is((select user_id::text || ':' || kind::text from public.claim_push_subscription('https://fcm.googleapis.com/fcm/send/m2', 'p2', 'a2', 'UA2')),
   tests.user_id('nt_other')::text || ':webpush', 'claim_push_subscription: same browser keys move it to the caller (webpush)');
 select is((select kind::text from public.claim_push_subscription('ExponentPushToken[claimtok123]')), 'expo',
   'claim_push_subscription: Expo tokens are recognised');
 select tests.authenticate_as('nt_m');
 select is((select user_id from public.claim_push_subscription('ExponentPushToken[claimtok123]')), tests.user_id('nt_m'),
   'claim_push_subscription: an Expo token moves to whoever signs in on the device');
-select is((select count(*)::int from public.push_subscriptions where endpoint = 'https://push.example.com/m2'), 0,
+select is((select count(*)::int from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/m2'), 0,
   'claim_push_subscription: the previous owner no longer lists the endpoint');
 select throws_ok($$ select public.claim_push_subscription(null) $$, '22023', 'invalid_input',
   'claim_push_subscription: endpoint required');
 select tests.authenticate_as_anon();
-select throws_ok($$ select public.claim_push_subscription('https://push.example.com/anon', 'p', 'a') $$, '42501', null,
+select throws_ok($$ select public.claim_push_subscription('https://fcm.googleapis.com/fcm/send/anon', 'p', 'a') $$, '42501', null,
   'claim_push_subscription: anon cannot');
 select tests.authenticate_as('nt_f');
 select is((select count(*)::int from public.push_subscriptions), 1, 'push_subscriptions: the moved endpoint is no longer listed for the old owner');
 select is(tests.rows_affected('delete from public.push_subscriptions'), 1, 'push_subscriptions: owner can delete their own');
 select tests.authenticate_as('nt_susp');
 select throws_ok(format($$ insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
-  values (%L, 'https://push.example.com/s', 'p', 'a') $$, tests.user_id('nt_susp')),
+  values (%L, 'https://fcm.googleapis.com/fcm/send/s', 'p', 'a') $$, tests.user_id('nt_susp')),
   '42501', null, 'push_subscriptions: suspended users cannot subscribe');
 select tests.authenticate_as_anon();
 select throws_ok($$ select count(*) from public.push_subscriptions $$, '42501', null, 'push_subscriptions: anon has no access');

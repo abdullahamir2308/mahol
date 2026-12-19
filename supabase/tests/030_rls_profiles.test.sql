@@ -181,7 +181,7 @@ select hasnt_column('public', 'public_profiles', 'birth_year', 'public_profiles 
 select hasnt_column('public', 'public_profiles', 'hide_from_men', 'public_profiles does not expose privacy flags');
 select is(
   (select p.proargnames::text[] from pg_proc p where p.oid = 'public.get_public_profiles(uuid[])'::regprocedure),
-  array['p_ids', 'id', 'first_name', 'last_initial', 'city_id', 'bio', 'avatar_path', 'is_verified_host', 'reliability_score'],
+  array['p_ids', 'id', 'first_name', 'last_initial', 'city_id', 'bio', 'avatar_path', 'is_verified_host', 'reliability_score', 'reliability_band'],
   'get_public_profiles returns only public columns (no gender, birth year or privacy flags)');
 select ok(
   (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p

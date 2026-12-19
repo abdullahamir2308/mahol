@@ -232,6 +232,12 @@ begin
      and m.role = 'member' and m.status = 'approved'
      and m.attended is distinct from p_attended;
 
+  -- An admin marking someone else's plan is an admin action (docs/00-overview.md §3.5).
+  if v_plan.host_id <> v_caller.id then
+    perform private.write_audit(v_caller.id, 'plan.mark_attendance', 'plan', p_plan_id,
+      jsonb_build_object('user_ids', to_jsonb(v_ids), 'attended', p_attended));
+  end if;
+
   return cardinality(v_ids);
 end;
 $$;
@@ -307,6 +313,18 @@ revoke all on function private.is_crew_owner(uuid) from public, anon;
 grant execute on function private.is_crew_member(uuid) to authenticated, service_role;
 grant execute on function private.is_crew_owner(uuid) to authenticated, service_role;
 
+-- Removal tombstones: someone the owner (or an admin) removed can't re-add themselves through
+-- "Play again" on the source plan. Leaving on your own leaves no tombstone.
+create table private.crew_removals (
+  crew_id uuid not null references public.crews (id) on delete cascade,
+  user_id uuid not null,
+  removed_by uuid,
+  removed_at timestamptz not null default now(),
+  primary key (crew_id, user_id)
+);
+alter table private.crew_removals enable row level security;
+revoke all on private.crew_removals from public, anon, authenticated;
+
 -- The owner left: the longest-standing member becomes the owner (or the crew has none).
 create function private.crew_members_after_delete()
 returns trigger
@@ -316,7 +334,14 @@ set search_path = ''
 as $$
 declare
   v_next uuid;
+  v_uid uuid := (select auth.uid());
 begin
+  if v_uid is not null and v_uid <> old.user_id
+     and exists (select 1 from public.crews c where c.id = old.crew_id) then
+    insert into private.crew_removals (crew_id, user_id, removed_by)
+    values (old.crew_id, old.user_id, v_uid)
+    on conflict (crew_id, user_id) do update set removed_by = excluded.removed_by, removed_at = now();
+  end if;
   if old.role = 'owner' then
     select cm.id into v_next from public.crew_members cm
     where cm.crew_id = old.crew_id
@@ -407,9 +432,16 @@ begin
     raise exception 'not_eligible' using errcode = '42501';
   end if;
 
-  select * into v_crew from public.crews c where c.created_from_plan_id = p_plan_id;
+  select * into v_crew from public.crews c where c.created_from_plan_id = p_plan_id for update;
   if found then
-    if v_crew.owner_id is not null and private.is_blocked_between(v_caller.id, v_crew.owner_id) then
+    -- Joining an existing crew: not after being removed from it, not across a block with any
+    -- member, and only if the plan's audience allows the caller (a stale row is no ticket in).
+    if not exists (select 1 from public.crew_members cm where cm.crew_id = v_crew.id and cm.user_id = v_caller.id)
+       and (exists (select 1 from private.crew_removals r where r.crew_id = v_crew.id and r.user_id = v_caller.id)
+       or exists (select 1 from public.crew_members cm
+                  where cm.crew_id = v_crew.id and cm.user_id <> v_caller.id
+                    and private.is_blocked_between(v_caller.id, cm.user_id))
+       or (v_plan.host_id <> v_caller.id and not private.audience_allows(v_plan.audience, v_caller.gender))) then
       raise exception 'not_eligible' using errcode = '42501';
     end if;
     insert into public.crew_members (crew_id, user_id, role)

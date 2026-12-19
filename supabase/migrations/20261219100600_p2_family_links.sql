@@ -40,7 +40,8 @@ grant select on public.family_share_links to authenticated;
 -- Creators list their own links (the hash is useless without the token).
 create policy family_share_links_select_own on public.family_share_links
   for select to authenticated
-  using ((select private.is_active_caller()) and created_by = (select auth.uid()));
+  using ((select private.is_active_caller())
+         and (created_by = (select auth.uid()) or private.is_plan_host(plan_id)));
 
 create function public.create_family_link(p_plan_id uuid)
 returns table (id uuid, token text, expires_at timestamptz)
@@ -101,7 +102,10 @@ begin
   end if;
   update public.family_share_links l
      set revoked_at = coalesce(l.revoked_at, now())
-   where l.id = p_link_id and l.created_by = v_uid;
+   where l.id = p_link_id
+     and (l.created_by = v_uid
+          or exists (select 1 from public.plans p where p.id = l.plan_id and p.host_id = v_uid))
+     and private.is_active_caller();
   if not found then
     raise exception 'link_not_found' using errcode = 'P0002';
   end if;
@@ -187,7 +191,10 @@ begin
         and m.status = 'approved'
         and pr.status = 'active' and pr.deleted_at is null
         and pr.first_name is not null
-        and not pr.hide_from_men), '{}'::text[]),
+        and not pr.hide_from_men
+        and private.audience_allows(v_plan.audience, pr.gender)
+        and not private.is_blocked_between(m.user_id, v_creator.id)
+        and not private.is_blocked_between(m.user_id, v_host.id)), '{}'::text[]),
     v_link.expires_at
   from public.cities ci
   where ci.id = v_plan.city_id;

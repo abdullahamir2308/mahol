@@ -1905,6 +1905,7 @@ export type Database = {
                     "id": string;
                     "is_verified_host": boolean;
                     "last_initial": string;
+                    "reliability_band": string;
                     "reliability_score": number;
                 }[];
             };
@@ -1983,6 +1984,34 @@ export type Database = {
                     "starts_at": string;
                     "title": string;
                 }[];
+            };
+            "list_reports": {
+                Args: {
+                    "p_before"?: string;
+                    "p_limit"?: number;
+                    "p_status"?: Database["public"]['Enums']["report_status"];
+                };
+                Returns: {
+                    "created_at": string;
+                    "details": string | null;
+                    "handled_at": string | null;
+                    "handled_by": string | null;
+                    "id": string;
+                    "reason": string;
+                    "reporter_id": string | null;
+                    "resolution_action": string | null;
+                    "resolution_note": string | null;
+                    "status": Database["public"]['Enums']["report_status"];
+                    "target_id": string;
+                    "target_type": Database["public"]['Enums']["report_target"];
+                    "updated_at": string;
+                }[];
+                SetofOptions: {
+                    from: "*";
+                    to: "reports";
+                    isOneToOne: false;
+                    isSetofReturn: true;
+                };
             };
             "mark_attendance": {
                 Args: {

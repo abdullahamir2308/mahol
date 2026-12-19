@@ -60,8 +60,12 @@ begin
     order by p.id
   loop
     perform 1 from public.plans p where p.id = v_plan_id for no key update;
+    -- The caller leaving someone else's plan is their own cancellation, so a late one still
+    -- counts against reliability (plan_members_track_cancel); the other person is removed.
     update public.plan_members m
-       set status = 'removed', decided_at = clock_timestamp()
+       set status = case when m.user_id = v_caller.id then 'cancelled' else 'removed' end::public.member_status,
+           decided_at = case when m.user_id = v_caller.id then m.decided_at else clock_timestamp() end,
+           cancel_reason = case when m.user_id = v_caller.id then null else m.cancel_reason end
      where m.plan_id = v_plan_id
        and m.role = 'member'
        and m.status in ('requested', 'approved', 'waitlisted')
@@ -137,7 +141,11 @@ create trigger reports_set_updated_at before update on public.reports
 
 alter table public.reports enable row level security;
 revoke all on public.reports from anon, authenticated;
-grant select on public.reports to authenticated;
+-- Column grants: reporters never see who handled their report or the moderator's note. The
+-- moderation queue reads those through public.list_reports (moderators only). Clients must name
+-- columns (select=* fails).
+grant select (id, reporter_id, target_type, target_id, reason, details, status, handled_at,
+              resolution_action, created_at, updated_at) on public.reports to authenticated;
 
 create policy reports_select_own_or_moderator on public.reports
   for select to authenticated
@@ -430,6 +438,35 @@ begin
     'message', p_message_id, jsonb_strip_nulls(jsonb_build_object('reason', v_reason)));
 end;
 $$;
+
+-- Moderation queue with the handling columns (moderators only), newest first within a status.
+create function public.list_reports(
+  p_status public.report_status default 'open',
+  p_limit integer default 50,
+  p_before timestamptz default null
+)
+returns setof public.reports
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_moderator();
+  if p_limit is null or p_limit not between 1 and 200 then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_limit must be 1..200';
+  end if;
+  return query
+  select r.* from public.reports r
+  where (p_status is null or r.status = p_status)
+    and (p_before is null or r.created_at < p_before)
+  order by r.created_at desc, r.id desc
+  limit p_limit;
+end;
+$$;
+
+revoke all on function public.list_reports(public.report_status, integer, timestamptz) from public, anon;
+grant execute on function public.list_reports(public.report_status, integer, timestamptz) to authenticated, service_role;
 
 revoke all on function public.moderate_report(uuid, text, text) from public, anon;
 revoke all on function public.hide_message(uuid, boolean, text) from public, anon;

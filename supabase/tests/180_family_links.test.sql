@@ -2,7 +2,7 @@
 -- (hash only, unguessable), anon resolution with safe fields, and nothing for expired, revoked or
 -- restricted links.
 begin;
-select plan(34);
+select plan(35);
 -- The seed raises the abuse limits for e2e; tests use the production defaults.
 update public.app_settings set rate_limits = '{}'::jsonb;
 
@@ -50,7 +50,10 @@ select throws_ok($$ insert into public.family_share_links (token_hash, plan_id, 
 select tests.authenticate_as('fl_host');
 insert into links select 'host', l.token, l.id, l.expires_at from public.create_family_link(tests.plan_id('FL women')) l;
 select is((select count(*)::int from links where who = 'host'), 1, 'create_family_link: the host can create one');
-select is((select count(*)::int from public.family_share_links), 1, 'family_share_links: others'' links are not listed');
+select is((select count(*)::int from public.family_share_links), 3, 'family_share_links: the host lists every link to their plan');
+select tests.authenticate_as('fl_req');
+select is((select count(*)::int from public.family_share_links), 0, 'family_share_links: others'' links are not listed');
+select tests.authenticate_as('fl_host');
 select throws_ok(format($$ select * from public.create_family_link(%L) $$, tests.plan_id('FL draft')), 'P0001', 'plan_not_joinable',
   'create_family_link: not for a draft');
 select tests.authenticate_as('fl_req');

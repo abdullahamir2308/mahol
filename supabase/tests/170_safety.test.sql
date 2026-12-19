@@ -43,8 +43,8 @@ select is((select count(*)::int from public.plans where id = tests.plan_id('SF b
 select is(public.block_user(tests.user_id('sf_blocked')), true, 'block_user: blocks');
 select is(tests.member_status('SF host plan', 'sf_blocked'), 'removed'::public.member_status,
   'block_user: the blocked person is removed from the blocker''s upcoming plans');
-select is(tests.member_status('SF blocked plan', 'sf_host'), 'removed'::public.member_status,
-  'block_user: the blocker leaves the blocked person''s upcoming plans');
+select is(tests.member_status('SF blocked plan', 'sf_host'), 'cancelled'::public.member_status,
+  'block_user: the blocker leaves the blocked person''s upcoming plans (as their own cancellation)');
 select is(tests.member_status('SF host plan', 'sf_wait'), 'requested'::public.member_status,
   'block_user: the freed spot goes to the waitlist');
 select is(tests.member_status('SF shared', 'sf_blocked'), 'approved'::public.member_status,

@@ -87,7 +87,11 @@ create table public.push_subscriptions (
   last_seen_at timestamptz not null default now(),
   failed_count integer not null default 0 check (failed_count >= 0),
   constraint push_subscriptions_webpush_shape check (
-    kind <> 'webpush' or (endpoint ~ '^https://' and p256dh is not null and auth is not null)),
+    kind <> 'webpush' or (
+      -- Only the browser vendors' push services (Chrome/Edge via FCM or WNS, Firefox, Safari), so
+      -- the notify function can't be pointed at arbitrary URLs (SSRF / data exfiltration).
+      endpoint ~ '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com|([a-z0-9-]+\.)?push\.apple\.com)/'
+      and p256dh is not null and auth is not null)),
   constraint push_subscriptions_expo_shape check (
     kind <> 'expo' or endpoint ~ '^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,200}\]$')
 );

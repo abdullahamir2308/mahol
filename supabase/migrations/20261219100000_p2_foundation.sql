@@ -15,6 +15,12 @@
 
 create extension if not exists pg_cron with schema pg_catalog;
 create extension if not exists pg_net with schema extensions;
+-- Note: Supabase's pg_net event trigger grants the API roles USAGE on `net` and EXECUTE on
+-- http_*, and net's tables are granted to PUBLIC. Those objects belong to supabase_admin, so a
+-- migration (role postgres) cannot revoke them. The control is that `net` is not an exposed API
+-- schema (config api.schemas = public, graphql_public; PostgREST answers PGRST106), and no
+-- API-callable function or view in public touches net (pgTAP 197). Only postgres-owned definer
+-- functions in private call pg_net.
 
 -- =============================================================================================
 -- Enums (expand-only)

@@ -1,3 +1,6 @@
+-- contract: get_public_profiles(uuid[]) is dropped and recreated in one transaction to add the
+-- reliability_band column (a return type can't change in place). Same name, arguments and grants;
+-- existing columns unchanged, reliability_score now NULL for other people (band instead).
 -- Phase 2 schema v2 (W2.1), part 6: blocks hide content both ways, and get_public_profiles learns
 -- the new connections. Forward-only: policies change with ALTER POLICY and functions/views are
 -- replaced in place (same signatures and columns), each from its latest definition
@@ -13,6 +16,8 @@
 --  5. get_public_profiles: also returns people the viewer follows or is followed by, and crew-mates;
 --     never anyone in a block relationship with the viewer (admins excepted). A co-member only
 --     counts if they fit the plan's audience too (a stale approved row is no connection).
+--     The raw reliability_score is returned only for yourself (and to admins); everyone else gets
+--     reliability_band = private.reliability_band(score, attended) (docs/DECISIONS.md 2026-12-19).
 
 -- 1 ===========================================================================================
 alter policy plans_select_visible on public.plans
@@ -214,7 +219,29 @@ end;
 $$;
 
 -- 5 ===========================================================================================
-create or replace function public.get_public_profiles(p_ids uuid[])
+-- Reliability band shown to other people: 'new' (no score yet, or fewer than 3 attended plans),
+-- 'very_reliable' (score >= 95), 'reliable' (score >= 80); NULL below 80 (no badge, never a
+-- public "unreliable" label). A low score is never masked as 'new'.
+create function private.reliability_band(p_score numeric, p_attended integer)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_score is null then 'new'
+    when p_score < 80 then null
+    when coalesce(p_attended, 0) < 3 then 'new'
+    when p_score >= 95 then 'very_reliable'
+    else 'reliable'
+  end;
+$$;
+
+revoke all on function private.reliability_band(numeric, integer) from public, anon, authenticated;
+
+drop function public.get_public_profiles(uuid[]);
+
+create function public.get_public_profiles(p_ids uuid[])
 returns table (
   id uuid,
   first_name text,
@@ -223,7 +250,8 @@ returns table (
   bio text,
   avatar_path text,
   is_verified_host boolean,
-  reliability_score numeric
+  reliability_score numeric,
+  reliability_band text
 )
 language plpgsql
 stable
@@ -259,7 +287,11 @@ begin
 
   return query
   select pp.id, pp.first_name, pp.last_initial, pp.city_id, pp.bio, pp.avatar_path,
-         pp.is_verified_host, pp.reliability_score
+         pp.is_verified_host,
+         case when pp.id = v_uid or v_is_admin then pp.reliability_score end,
+         private.reliability_band(pp.reliability_score,
+           (select count(*)::integer from public.plan_members am
+             where am.user_id = pp.id and am.role = 'member' and am.attended is true))
   from public.public_profiles pp
   where pp.id = any (v_ids)
     and (v_is_admin or pp.id = v_uid or pp.id <> all (v_blocked))
@@ -307,3 +339,9 @@ begin
     );
 end;
 $$;
+
+revoke all on function public.get_public_profiles(uuid[]) from public, anon;
+grant execute on function public.get_public_profiles(uuid[]) to authenticated, service_role;
+
+comment on function public.get_public_profiles(uuid[]) is
+  'Public profiles (max 50 ids) of people the caller has a relationship with; privacy rules from public_profiles. reliability_score only for yourself (admins: everyone); others get reliability_band.';
