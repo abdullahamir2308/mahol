@@ -72,7 +72,7 @@ a reinstated host's plans come back.
   privacy rules but has no client grants (W1.8: it allowed scraping every profile). `profiles` is
   owner/admin only; `first_name` / `last_initial` have CHECK constraints with the onboarding rules
   (no digits, symbols or markup; a direct UPDATE that breaks them fails with SQLSTATE 23514).
-- `plans.crew_id` is always `NULL` for client writes until Phase 2 adds crews.
+- `plans.crew_id`: only a crew the writer belongs to (`crew_not_found` otherwise; admins exempt).
 - Plan covers (design.md §2.7.4): `plans.cover_path` (upload base `<plan_id>/<random>`, the app
   appends `-800.webp` / `-1600.webp`), `plans.cover_preset` (curated id `<category-slug>/<n>`) and
   `plans.cover_color` (`#RRGGBB` placeholder). At most one of path/preset is set; neither means
@@ -85,7 +85,8 @@ a reinstated host's plans come back.
   admins can delete. No public select policy, so folders can't be enumerated. Upload with the
   user's own session; never the service role.
 - Realtime: `plans`, `plan_members`, `plan_private` and `profiles` are deliberately in no
-  publication (a pgTAP tripwire fails if one is added without audience-safe channels).
+  publication (a pgTAP tripwire fails if one is added without audience-safe channels). `messages`
+  is in `supabase_realtime`; Realtime applies its RLS per subscriber.
 
 **Logged-out reads (anon + authenticated; never the meeting point, maps link or description):**
 
@@ -153,3 +154,35 @@ and category).
 `{ items, nextCursor }` ordered by `(starts_at, id)`; `getPlanDetail(client, planId, { viewerId })`
 returns `null` if hidden/missing, else plan, host, members (+ public profiles), `meetingPoint`
 (null unless allowed) and the viewer's membership.
+
+## Phase 2 contracts (W2.1; rules and limits in docs/DECISIONS.md 2026-12-19)
+
+Wrappers live in `src/phase2-rpc.ts`; errors map to `MaholDbError.code` (`rate_limited` = HTTP 429).
+Every read path below applies audience, `hide_from_men` and blocks (both directions) in SQL.
+
+- `messages` (Realtime): read/write by the host and approved members from publish until 14 days
+  after the end; insert `{ plan_id, body }` only (sender, kind, timestamps are forced). 10/min.
+  `kind = 'system'` rows carry `metadata.event` (`member_joined`, `member_left`,
+  `plan_starting_soon`). Hidden messages and messages from blocked people are not returned.
+- `notifications`: own rows; update `read_at` only. Payloads carry `plan_id`, `plan_title`,
+  `actor_id`, `actor_name`, `crew_id`, `crew_name` where they apply (filled per recipient).
+  `push_subscriptions`: own rows; register through `register_push_subscription` (upsert by
+  endpoint) or `claim_push_subscription` (shared device; kind inferred). `profiles.notification_prefs`:
+  `{ chat, reminders, requests, social }` booleans (missing = on).
+- `confirm_plan`, `mark_attendance` (host/admin, after the start, until end + 14 d),
+  `create_crew_from_plan` (participants who weren't no-shows; one crew per plan, idempotent).
+- `ratings`: insert/update own `{ plan_id, score 1..5, comment? }` after the end, within 14 days,
+  if you attended (not a no-show). `get_plan_rating_summary(plan)`: host/moderators only.
+- `follows`: insert own `{ follower_id, followee_id }` for people you shared a plan or crew with;
+  `crews` / `crew_members`: members read; owner renames/removes; members leave.
+- `get_public_profiles` also returns people you follow, who follow you, and crew-mates.
+- `block_user` / `unblock_user`; `blocks` lists your own. `report_content(target, id, reason,
+  details?)` for users, plans and messages you can see (one open report per target, 10/day).
+- `create_family_link(plan)` returns the token once (`/f/<token>`); `resolve_family_link(token)`
+  (anon) returns safe fields or nothing; `revoke_family_link(id)`.
+- Host verification: upload to `host-verifications/<uid>/<random>-{front,back,selfie}.{jpg,webp}`
+  with the user's session, then `submit_host_verification`. Moderators read via signed URLs.
+- Moderation (moderators; admins for roles/staff): `moderate_report`, `hide_message`,
+  `decide_host_verification`, `set_user_status`, `set_user_role`; all write `audit_log`.
+- Edge Functions (service role): `check_rate_limit(key, limit, window_seconds)` for OTP limits.
+  Built-in limits can be overridden by admins in `app_settings.rate_limits`.

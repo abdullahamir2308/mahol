@@ -131,13 +131,20 @@ select tests.authenticate_as('admin_nogender');
 select is(tests.pp_count(array['row_hidden']), 1, 'get_public_profiles: active admin needs no onboarding');
 
 -- ======================================== 6. crew_id ===========================================
+-- Phase 2 (crews exist): a crew_id the caller isn't a member of is refused instead of nulled
+-- (20261219100200_p2_social; crew members are tested in 150_social).
 select tests.authenticate_as('female');
-insert into public.plans (host_id, category_id, city_id, title, starts_at, capacity, audience, crew_id)
+select throws_ok(
+  $$ insert into public.plans (host_id, category_id, city_id, title, starts_at, capacity, audience, crew_id)
+     values (auth.uid(), (select id from public.categories where slug = 'sports'), (select id from public.cities where slug = 'lahore'),
+             'Crew plan', now() + interval '2 days', 5, 'family', gen_random_uuid()) $$,
+  'P0002', 'crew_not_found', 'crew_id: API insert with a crew the caller is not in is refused');
+insert into public.plans (host_id, category_id, city_id, title, starts_at, capacity, audience)
 values (auth.uid(), (select id from public.categories where slug = 'sports'), (select id from public.cities where slug = 'lahore'),
-        'Crew plan', now() + interval '2 days', 5, 'family', gen_random_uuid());
-select is((select crew_id from public.plans where title = 'Crew plan'), null, 'crew_id: forced to NULL on API insert');
-select is(tests.rows_affected($$ update public.plans set crew_id = gen_random_uuid() where title = 'Crew plan' $$), 1, 'crew_id: API update accepted ...');
-select is((select crew_id from public.plans where title = 'Crew plan'), null, '... but crew_id stays NULL');
+        'Crew plan', now() + interval '2 days', 5, 'family');
+select throws_ok($$ update public.plans set crew_id = gen_random_uuid() where title = 'Crew plan' $$,
+  'P0002', 'crew_not_found', 'crew_id: API update to a crew the caller is not in is refused');
+select is((select crew_id from public.plans where title = 'Crew plan'), null, '... and crew_id stays NULL');
 
 -- ======================================== 8. decide_request after start ========================
 select tests.clear_authentication();
