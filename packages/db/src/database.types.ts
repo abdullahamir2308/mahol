@@ -1727,6 +1727,16 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "claim_storage_deletions": {
+                Args: {
+                    "p_bucket": string;
+                    "p_limit"?: number;
+                };
+                Returns: {
+                    "id": number;
+                    "object_name": string;
+                }[];
+            };
             "complete_onboarding": {
                 Args: {
                     "p_city_id": string;
@@ -1738,6 +1748,12 @@ export type Database = {
                     "p_locale": string;
                 };
                 Returns: undefined;
+            };
+            "complete_storage_deletions": {
+                Args: {
+                    "p_ids": (number)[];
+                };
+                Returns: number;
             };
             "confirm_plan": {
                 Args: {
