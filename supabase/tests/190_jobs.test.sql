@@ -3,12 +3,17 @@
 -- verification file purge 30 days after the decision (with the Storage API deletion queue), and
 -- rate-limit cleanup.
 begin;
-select plan(42);
+select plan(45);
 -- The seed raises the abuse limits for e2e; tests use the production defaults.
 update public.app_settings set rate_limits = '{}'::jsonb;
 
-delete from vault.secrets where name in ('project_url', 'service_role_key');
+delete from vault.secrets where name in ('project_url', 'service_role_key', 'purge_url', 'purge_secret');
 create temp table q0 on commit drop as select coalesce(max(id), 0) as m from net.http_request_queue;
+-- Requests the purge job could send: a DELETE (the old Storage API call) or one carrying the purge header.
+-- Other jobs and triggers queue unrelated requests in the same table.
+create temp view purge_requests as
+  select r.* from net.http_request_queue r
+  where r.id > (select m from q0) and (r.method = 'DELETE' or r.headers ? 'x-purge-secret');
 
 select tests.create_user('jb_host', 'female');
 select tests.create_user('jb_conf', 'female');
@@ -132,25 +137,39 @@ select is((select cnic_front_path is not null from public.host_verifications whe
 select is((select array_agg(split_part(object_name, '/', 2) order by split_part(object_name, '/', 2)) from private.storage_deletions where done_at is null),
   array['abandoned1-front.jpg', 'oldfiles01-back.jpg', 'oldfiles01-front.jpg', 'oldfiles01-selfie.jpg'],
   'purge: the decided files and an abandoned upload are queued for deletion');
-select is((select count(*)::int from net.http_request_queue where id > (select m from q0) and method = 'DELETE'), 0,
-  'purge: without Vault project_url/service_role_key nothing is sent');
+select is((select count(*)::int from purge_requests), 0,
+  'purge: without Vault purge_url/purge_secret nothing is sent');
 select is(private.purge_verification_files(now() + interval '2 days'), 1, 'purge (time-shifted +2 days): the 29-day decision is now due');
 select is((select files_purged_at is not null from public.host_verifications where user_id = tests.user_id('jb_ver_new')), true,
   'purge (time-shifted): files_purged_at set');
--- With Vault configured the queue goes to the Storage API.
+-- The old project_url/service_role_key secrets are not read any more: nothing is sent with only those.
 select vault.create_secret('https://example.test', 'project_url');
 select vault.create_secret('test-service-key', 'service_role_key');
 select private.purge_verification_files(now() + interval '2 days');
-select is((select count(*)::int from net.http_request_queue
-           where id > (select m from q0) and method = 'DELETE' and url = 'https://example.test/storage/v1/object/host-verifications'), 1,
-  'purge: one Storage API DELETE for the batch');
-select ok((select jsonb_array_length(convert_from(body, 'utf8')::jsonb -> 'prefixes') = 7
-                  and headers ->> 'Authorization' = 'Bearer test-service-key'
-           from net.http_request_queue where id > (select m from q0) and method = 'DELETE'),
-  'purge: the DELETE carries every queued path and the service key');
-select private.purge_verification_files(now() + interval '2 days 10 minutes');
-select is((select count(*)::int from net.http_request_queue where id > (select m from q0) and method = 'DELETE'), 1,
-  'purge: no re-send within the hour');
+select is((select count(*)::int from purge_requests), 0,
+  'purge: Vault project_url/service_role_key are no longer used');
+-- With purge_url and purge_secret the purge-verifications Edge Function is woken: one POST per run.
+select vault.create_secret('https://example.test/functions/v1/purge-verifications', 'purge_url');
+select vault.create_secret('test-purge-secret', 'purge_secret');
+select private.purge_verification_files(now() + interval '2 days');
+select is((select count(*)::int from purge_requests
+           where method = 'POST' and url = 'https://example.test/functions/v1/purge-verifications'), 1,
+  'purge: one POST wakes the purge-verifications function');
+select ok((select headers ->> 'x-purge-secret' = 'test-purge-secret'
+                  and not (headers ? 'Authorization') and not (headers ? 'apikey')
+                  and position('test-service-key' in headers::text || convert_from(body, 'utf8')) = 0
+                  and convert_from(body, 'utf8')::jsonb = '{}'::jsonb
+           from purge_requests),
+  'purge: the request carries only the purge secret and an empty body: no service key, no object path');
+-- The function claims the queue (this is what counts an attempt), then nothing is due for an hour.
+select is((select count(*)::int from public.claim_storage_deletions('host-verifications', 100)), 7,
+  'purge: the function claims all seven queued objects');
+select private.purge_verification_files(now() + interval '10 minutes');
+select is((select count(*)::int from purge_requests), 1,
+  'purge: a batch that was just claimed is not announced again within the hour');
+select private.purge_verification_files(now() + interval '2 hours');
+select is((select count(*)::int from purge_requests), 2,
+  'purge: still pending after the retry window (the function did not finish): announced again');
 -- The Storage API deleted the objects (simulated): the next run marks the queue done.
 set local storage.allow_delete_query = 'true';
 delete from storage.objects where bucket_id = 'host-verifications'
