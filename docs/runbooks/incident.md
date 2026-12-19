@@ -62,7 +62,7 @@ CPU over 80 percent for 10 minutes, connections over 80 percent of the pool, or 
 
 ### notification-failures (P2)
 
-Push failure rate above 5 percent over an hour. Check the push provider credentials and expired subscriptions; failed subscriptions should be pruned.
+Push failure rate above 5 percent over an hour. Check the push provider credentials and expired subscriptions; failed subscriptions should be pruned. Pipeline, dead letters, re-drive, queries and the alert definition: `notifications.md`.
 
 ### cron-missed (P2)
 

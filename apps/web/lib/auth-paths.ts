@@ -43,11 +43,17 @@ export function continuePath(next?: string | null): string {
 
 /**
  * `/api/*` is public at the proxy on purpose: route handlers answer machines (uptime checks, OG
- * crawlers) and must guard themselves: health is harmless, debug/* answers 404 unless
- * ENABLE_DEBUG_ROUTES is on (never in production), og renders public plan fields only. Every handler must be listed in
+ * crawlers, the service worker) and must guard themselves: health is harmless, debug/* answers 404 unless
+ * ENABLE_DEBUG_ROUTES is on (never in production), og renders public plan fields only, push/subscription
+ * checks the session, the origin and the body itself (lib/push/server.ts). Every handler must be listed in
  * SELF_GUARDING_API_ROUTES; a test fails when a new one appears.
  */
-export const SELF_GUARDING_API_ROUTES = ["/api/health", "/api/og", "/api/debug/*"] as const;
+export const SELF_GUARDING_API_ROUTES = [
+  "/api/health",
+  "/api/og",
+  "/api/debug/*",
+  "/api/push/subscription",
+] as const;
 
 /**
  * Routes anyone may open logged out. Everything else needs a session (and a finished onboarding,

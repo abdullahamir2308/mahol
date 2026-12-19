@@ -501,6 +501,15 @@
     // },
   },
 
+  // Mahol: these two are called by the database (pg_net) with their own shared-secret header, never
+  // with a user's JWT, so the gateway must not demand one; each function checks its secret itself.
+  // The hosted deploy passes --no-verify-jwt for the same two (deploy-staging.yml, release.yml).
+  // Every other function keeps the default JWT check.
+  "functions": {
+    "notify": { "verify_jwt": false },
+    "purge-verifications": { "verify_jwt": false }
+  },
+
   // Mahol: local log analytics (Logflare + Vector) is off; it is not needed for dev/CI and slows
   // `supabase start`, especially on Windows Docker. Observability is Sentry/Better Stack (§9).
   "analytics": {
