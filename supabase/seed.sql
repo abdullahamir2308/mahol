@@ -238,3 +238,33 @@ begin
   end loop;
 end;
 $$;
+
+-- Keyword filter starter list (Phase 2). Matching chat messages are flagged for moderator review,
+-- never blocked. Moderators manage the list in the admin console.
+insert into public.moderation_terms (term) values
+  ('hookup'), ('sugar daddy'), ('escort'), ('nudes'), ('onlyfans'), ('send pics')
+on conflict (term) do nothing;
+
+-- Notification dispatch (Phase 2, Wave 1 contract): the database POSTs new notification ids to the
+-- notify Edge Function using Vault `notify_url` and `notify_secret`. These are LOCAL values: the
+-- functions runtime as seen from the database container, and a throwaway shared secret that the
+-- local notify function must also use (NOTIFY_SECRET). Hosted projects get real values from the
+-- deploy workflow; the guard keeps a re-seed from overwriting them.
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'notify_url') then
+    perform vault.create_secret('http://api.supabase.internal:8000/functions/v1/notify', 'notify_url',
+      'notify Edge Function URL (local functions runtime)');
+  end if;
+  if not exists (select 1 from vault.secrets where name = 'notify_secret') then
+    perform vault.create_secret('local-notify-secret', 'notify_secret',
+      'x-notify-secret header value (local only)');
+  end if;
+end;
+$$;
+
+-- Local/CI only: e2e and the web integration tests reuse a few seeded users for many plans, joins
+-- and messages, so the abuse limits are raised here. Production and staging keep the defaults
+-- (docs/DECISIONS.md 2026-12-19); pgTAP resets this to '{}' where it tests the limits.
+update public.app_settings
+   set rate_limits = '{"plan_create": 100000, "join": 100000, "msg": 100000, "report": 100000, "family_link": 100000, "verification": 100000}'::jsonb;
