@@ -42,7 +42,10 @@ export type PublicProfile = {
   bio: string | null;
   avatar_path: string | null;
   is_verified_host: boolean;
+  /** Only your own (and admins') profile carries the number; everyone else gets the band. */
   reliability_score: number | null;
+  /** What other people see: 'new', 'reliable', 'very_reliable', or null (no badge). */
+  reliability_band: string | null;
 };
 
 export interface PlanDetailOptions {
