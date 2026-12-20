@@ -11,15 +11,12 @@ import {
 import { Button, OtpInput, PhoneInput, type PhoneInputCountry } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import {
-  authErrorCode,
-  formatCountdown,
-  resendSecondsLeft,
-  type AuthErrorCode,
-} from "../../../lib/auth-errors";
+import { authErrorCode, formatCountdown, resendSecondsLeft } from "../../../lib/auth-errors";
 import { identify, track } from "../../../lib/analytics";
 import { continuePath } from "../../../lib/auth-paths";
 import { phoneCountryText, type AuthTextSource } from "../../../lib/phone-country-text";
+import { postOtpRequest, type OtpRequestResult, type SignInErrorCode } from "./otp-request";
+import { useTurnstile } from "./turnstile";
 // Type only: the module itself is loaded on demand (see loadBrowserClient).
 import type { createSupabaseBrowserClient } from "../../../lib/supabase/client";
 
@@ -57,15 +54,15 @@ function offline(): boolean {
 export function SignInForm({
   next,
   locale,
-  allowSignup,
   countries,
+  turnstile,
 }: {
   next: string;
   locale: string;
-  /** Server-evaluated `public_signup` flag. Off = only existing accounts get a code. */
-  allowSignup: boolean;
   /** Enabled sign-in countries (database config), in display order. At least one. */
   countries: readonly PhoneCountry[];
+  /** Cloudflare Turnstile site key and its strings (catalog namespace `safety.turnstile`). */
+  turnstile: { siteKey: string | null; label: string; failed: string };
 }) {
   const t = useTranslations("auth");
   const brand = useTranslations("brand")("name");
@@ -81,10 +78,14 @@ export function SignInForm({
   const [now, setNow] = useState(() => Date.now());
   const [pending, setPending] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
-  const [error, setError] = useState<AuthErrorCode | null>(null);
+  const [error, setError] = useState<SignInErrorCode | null>(null);
   const [status, setStatus] = useState("");
   const busy = useRef(false);
 
+  const { containerRef: captchaRef, ...captcha } = useTurnstile({
+    siteKey: turnstile.siteKey,
+    locale,
+  });
   const secondsLeft = resendSecondsLeft(sentAt, now);
   const country = countries.find((c) => c.isoCode === iso) ?? countries[0];
 
@@ -107,19 +108,25 @@ export function SignInForm({
       setError("network");
       return false;
     }
+    // Turnstile first (W2.5): the server refuses to text a code without a valid token.
+    const token = await captcha.getToken(captcha.failed ? 4_000 : 15_000);
+    if (!token) {
+      captcha.consume();
+      setError("captcha_failed");
+      return false;
+    }
+    let result: OtpRequestResult;
     try {
-      const supabase = await loadBrowserClient();
-      const { error: authError } = await supabase.auth.signInWithOtp({
-        phone: e164,
-        // `locale` seeds profiles.locale for brand-new users (handle_new_user trigger).
-        options: { channel: "sms", shouldCreateUser: allowSignup, data: { locale } },
-      });
-      if (authError) {
-        setError(authErrorCode(authError, { step: "request" }));
-        return false;
-      }
-    } catch (err) {
-      setError(authErrorCode(err, { step: "request" }));
+      result = await postOtpRequest({ phone: e164, turnstileToken: token, locale });
+    } catch {
+      setError("network");
+      return false;
+    } finally {
+      // Tokens are single-use: get a fresh one for the next request (resend, retry).
+      captcha.consume();
+    }
+    if (!result.ok) {
+      setError(result.error);
       return false;
     }
     track("otp_requested");
@@ -218,9 +225,21 @@ export function SignInForm({
   const text = country ? countryText(country) : null;
   const errorText = !error
     ? undefined
-    : error === "invalid_phone" && text
-      ? text.invalid
-      : t(`errors.${error}`, { brand });
+    : error === "captcha_failed"
+      ? turnstile.failed
+      : error === "invalid_phone" && text
+        ? text.invalid
+        : t(`errors.${error}`, { brand });
+  // The widget lives outside both steps so its token survives the step change (resend needs it).
+  const widget = (
+    <div
+      ref={captchaRef}
+      aria-label={turnstile.label}
+      role="group"
+      className="min-h-0 empty:hidden"
+      data-testid="turnstile"
+    />
+  );
   const picker: PhoneInputCountry[] | undefined =
     countries.length > 1
       ? countries.map((c) => ({
@@ -230,9 +249,9 @@ export function SignInForm({
         }))
       : undefined;
 
-  if (step === "phone") {
-    return (
-      <form noValidate onSubmit={onSubmitPhone} className="flex flex-col gap-6">
+  const form =
+    step === "phone" ? (
+      <form key="phone" noValidate onSubmit={onSubmitPhone} className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h1 className="text-title">{t("signIn.heading")}</h1>
           <p className="text-body text-muted">{t("signIn.intro")}</p>
@@ -266,57 +285,62 @@ export function SignInForm({
         </Button>
         <p className="text-sm text-muted">{t("signIn.terms", { brand })}</p>
       </form>
+    ) : (
+      <form
+        key="otp"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void verify(code);
+        }}
+        className="flex flex-col gap-6"
+      >
+        <div className="flex flex-col gap-2">
+          <h1 className="text-title">{t("signIn.otpHeading")}</h1>
+          <p className="text-body text-muted">
+            {t.rich("signIn.sentTo", { phone: formatPhone(phone, countries), ltr })}
+          </p>
+        </div>
+        <OtpInput
+          name="code"
+          value={code}
+          onValueChange={(value) => {
+            setCode(value);
+            if (error) setError(null);
+          }}
+          onComplete={(value) => void verify(value)}
+          error={errorText}
+          disabled={redirecting}
+          autoFocus
+        />
+        <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>
+          {redirecting ? t("signIn.redirecting") : t("signIn.verify")}
+        </Button>
+        <div className="flex flex-col items-stretch gap-2">
+          <Button
+            variant="secondary"
+            fullWidth
+            disabled={secondsLeft > 0 || redirecting}
+            onClick={() => void resend()}
+          >
+            {secondsLeft > 0
+              ? t.rich("signIn.resendIn", { time: formatCountdown(secondsLeft), ltr })
+              : t("signIn.resend")}
+          </Button>
+          <Button variant="ghost" fullWidth disabled={redirecting} onClick={changeNumber}>
+            {t("signIn.changeNumber")}
+          </Button>
+        </div>
+        <p role="status" aria-live="polite" className="text-sm text-muted">
+          {status}
+        </p>
+      </form>
     );
-  }
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void verify(code);
-      }}
-      className="flex flex-col gap-6"
-    >
-      <div className="flex flex-col gap-2">
-        <h1 className="text-title">{t("signIn.otpHeading")}</h1>
-        <p className="text-body text-muted">
-          {t.rich("signIn.sentTo", { phone: formatPhone(phone, countries), ltr })}
-        </p>
-      </div>
-      <OtpInput
-        name="code"
-        value={code}
-        onValueChange={(value) => {
-          setCode(value);
-          if (error) setError(null);
-        }}
-        onComplete={(value) => void verify(value)}
-        error={errorText}
-        disabled={redirecting}
-        autoFocus
-      />
-      <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>
-        {redirecting ? t("signIn.redirecting") : t("signIn.verify")}
-      </Button>
-      <div className="flex flex-col items-stretch gap-2">
-        <Button
-          variant="secondary"
-          fullWidth
-          disabled={secondsLeft > 0 || redirecting}
-          onClick={() => void resend()}
-        >
-          {secondsLeft > 0
-            ? t.rich("signIn.resendIn", { time: formatCountdown(secondsLeft), ltr })
-            : t("signIn.resend")}
-        </Button>
-        <Button variant="ghost" fullWidth disabled={redirecting} onClick={changeNumber}>
-          {t("signIn.changeNumber")}
-        </Button>
-      </div>
-      <p role="status" aria-live="polite" className="text-sm text-muted">
-        {status}
-      </p>
-    </form>
+    <div className="flex flex-col gap-4">
+      {form}
+      {widget}
+    </div>
   );
 }

@@ -346,11 +346,30 @@ jobs:
           # The release name is the commit SHA, not the tag, so it matches /api/health and Sentry events.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_RELEASE: ${{ env.SHA }}
+          # Runtime-only secrets for the OTP limiter (W2.5, docs/runbooks/deploy.md): not named
+          # SUPABASE_SECRET_KEY here so `next build` never sees them; passed with `vercel deploy --env`.
+          LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          LIMITER_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
           vercel pull --yes --environment=production
+          # Sign-in must not ship unprotected: the Turnstile keys live in the Vercel project's env (like
+          # staging), and the limiter's key comes from this environment's secrets. Names only, never values.
+          # `vercel env ls` lists names even for Sensitive variables, which `vercel pull` leaves empty.
+          names="$(vercel env ls production 2>/dev/null | awk '{print $1}')"
+          missing=""
+          for name in NEXT_PUBLIC_TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+            grep -qx "$name" <<<"$names" || missing="$missing $name"
+          done
+          if [ -z "$LIMITER_SECRET_KEY" ] && ! grep -qx SUPABASE_SECRET_KEY <<<"$names"; then
+            missing="$missing SUPABASE_SECRET_KEY"
+          fi
+          [ -z "$missing" ] || { echo "::error title=Missing sign-in protection (Vercel env or secrets)::$missing"; exit 1; }
           vercel build --prod
-          url="$(vercel deploy --prebuilt --prod --skip-domain --env GIT_COMMIT_SHA="$SHA" --meta release="$TAG")"
+          runtime=(--env GIT_COMMIT_SHA="$SHA" --env APP_ENV=production)
+          if [ -n "$LIMITER_SECRET_KEY" ]; then runtime+=(--env SUPABASE_SECRET_KEY="$LIMITER_SECRET_KEY"); fi
+          if [ -n "$LIMITER_PEPPER" ]; then runtime+=(--env RATE_LIMIT_PEPPER="$LIMITER_PEPPER"); fi
+          url="$(vercel deploy --prebuilt --prod --skip-domain "${runtime[@]}" --meta release="$TAG")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Staged production deployment: $url" >> "$GITHUB_STEP_SUMMARY"
 

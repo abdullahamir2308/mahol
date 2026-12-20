@@ -433,11 +433,24 @@ jobs:
           # the Sentry token: relies on the Vercel CLI passing this environment to `next build`. Fallback:
           # `vercel env add NEXT_PUBLIC_VAPID_PUBLIC_KEY production` (docs/runbooks/notifications.md).
           NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          # Runtime-only secrets for the OTP limiter (W2.5, docs/runbooks/deploy.md). Deliberately NOT
+          # named SUPABASE_SECRET_KEY here, so `next build` never sees the key; they reach the deployment's
+          # runtime through `vercel deploy --env` only, and are never echoed.
+          LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          LIMITER_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
           vercel pull --yes --environment=production
           vercel build --prod
-          url="$(vercel deploy --prebuilt --prod --env GIT_COMMIT_SHA="$SHA")"
+          # APP_ENV=staging makes the OTP route strict: real Turnstile keys and the limiter are required.
+          runtime=(--env GIT_COMMIT_SHA="$SHA" --env APP_ENV=staging)
+          if [ -n "$LIMITER_SECRET_KEY" ]; then
+            runtime+=(--env SUPABASE_SECRET_KEY="$LIMITER_SECRET_KEY")
+          else
+            echo "::warning title=OTP limiter not configured::Add the SUPABASE_SECRET_KEY secret to the staging environment; until then /auth/otp answers 503 on staging."
+          fi
+          if [ -n "$LIMITER_PEPPER" ]; then runtime+=(--env RATE_LIMIT_PEPPER="$LIMITER_PEPPER"); fi
+          url="$(vercel deploy --prebuilt --prod "${runtime[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
 

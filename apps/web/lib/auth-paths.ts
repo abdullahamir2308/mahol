@@ -16,6 +16,14 @@ export const ONBOARDING_PATH = "/onboarding";
 export const CONTINUE_PATH = "/auth/continue";
 /** POST: signs out and redirects to "/". */
 export const SIGN_OUT_PATH = "/auth/sign-out";
+/** POST: Turnstile + rate limits, then Supabase Auth texts a code (W2.5, lib/auth-otp.ts). */
+export const OTP_REQUEST_PATH = "/auth/otp";
+
+/**
+ * Visitors have no stable id before signing in, so the `public_signup` gate is evaluated for one
+ * fixed id (the flag is on/off per environment). No `$feature_flag_called` events are sent for it.
+ */
+export const SIGNUP_GATE_DISTINCT_ID = "signup-gate";
 
 /** Routing hint set once onboarding is done (value = user id). RLS, not this cookie, enforces access. */
 export const ONBOARDED_COOKIE = "mahol-onboarded";
@@ -61,7 +69,8 @@ export const SELF_GUARDING_API_ROUTES = [
  * except /onboarding itself). New public pages (e.g. legal pages) must be added here.
  */
 const PUBLIC_EXACT = new Set(["/", SIGN_IN_PATH, "/manifest.webmanifest", "/sw.js"]);
-const PUBLIC_PREFIXES = ["/p/", "/auth/", "/api/", "/icons/", "/brand/", "/_next/"];
+// "/share/": S15 family pages (token in the path, no sign-in; W2.5).
+const PUBLIC_PREFIXES = ["/p/", "/share/", "/auth/", "/api/", "/icons/", "/brand/", "/_next/"];
 
 export function isPublicPath(pathname: string): boolean {
   if (PUBLIC_EXACT.has(pathname)) return true;
