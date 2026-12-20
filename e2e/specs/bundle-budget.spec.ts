@@ -4,7 +4,18 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { signInWithApi } from "../fixtures/auth";
 import { findPublicFamilyPlanId } from "../fixtures/supabase";
-import { SKIP_REASON, SUPABASE_ENABLED } from "./_w15/supabase";
+import {
+  cityBySlug,
+  cleanup,
+  createPlan,
+  daysFromNow,
+  joinAs,
+  liveCategories,
+  signIn,
+  SKIP_REASON,
+  SUPABASE_ENABLED,
+  unique,
+} from "./_w15/supabase";
 
 /**
  * Initial JavaScript per route, measured on the running production build with apps/web/scripts/measure-bundle.mjs
@@ -12,7 +23,7 @@ import { SKIP_REASON, SUPABASE_ENABLED } from "./_w15/supabase";
  * docs/design.md §2.7.4 (decision D-13, docs/DECISIONS.md); change all three together.
  *
  *   - HARD budgets, a product limit: `/` (the shell) 150 KB; `/sign-in`, `/discover` and `/p/[id]` 170 KB.
- *   - RATCHET, for signed-in routes that are still above their target (`/plans`, `/profile`, `/create`; `/onboarding`
+ *   - RATCHET, for signed-in routes that are still above their target (`/plans`, `/profile`, `/create`, `/p/[id]/chat`; `/onboarding`
  *     is not measured here): the size measured in W1.8 plus a little headroom. A ratchet only stops growth. Lower it
  *     as work lands, never raise it without a note in docs/qa/phase-1/defects.md. The target is 200 KB or less by Phase 2.
  *
@@ -37,7 +48,31 @@ const LIMITS = [
   { route: "/plans", limit: 181, kind: "ratchet", signedIn: true },
   { route: "/profile", limit: 194, kind: "ratchet", signedIn: true },
   { route: "/create", limit: 238, kind: "ratchet", signedIn: true },
+  // The chat room's own code is lazy-loaded (Supabase client, report sheet); the first page is server-rendered.
+  { route: "/p/:plan/chat", limit: 195, kind: "ratchet", signedIn: true }, // W2.3: measured 192.2
 ] as const;
+
+/** A plan the measured user (user 1) is an approved member of, so the chat route renders the room. */
+async function chatPlanForMember(): Promise<{ id: string; remove: () => Promise<void> }> {
+  const [admin, host, member] = await Promise.all([
+    signIn("admin"),
+    signIn("maleHost"),
+    signIn("male"),
+  ]);
+  const city = await cityBySlug(admin.client, "islamabad");
+  const [category] = await liveCategories(admin.client);
+  const id = await createPlan({
+    host,
+    title: unique("E2E bundle chat"),
+    cityId: city.id,
+    categoryId: category!.id,
+    startsAt: daysFromNow(3, 2),
+    joinMode: "open",
+    capacity: 6,
+  });
+  await joinAs(member, id);
+  return { id, remove: () => cleanup(admin, [id]) };
+}
 
 test.describe("initial JS budget", () => {
   for (const { route, limit, kind, signedIn } of LIMITS) {
@@ -52,12 +87,14 @@ test.describe("initial JS budget", () => {
         cookie = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
         await context.close();
       }
-      const path = route.replace(":plan", await findPublicFamilyPlanId());
+      const chat = route.endsWith("/chat") ? await chatPlanForMember() : null;
+      const path = route.replace(":plan", chat?.id ?? (await findPublicFamilyPlanId()));
       const run = spawnSync(
         process.execPath,
         [script, "--url", baseURL!, "--route", path, "--budget", String(limit)],
         { env: { ...process.env, MEASURE_COOKIE: cookie }, encoding: "utf8", timeout: 60_000 },
       );
+      await chat?.remove();
       const output = `${run.stdout}${run.stderr}`;
       // Also fails when the route redirected (for example to /sign-in): that would measure another page.
       expect(run.status, output).toBe(0);

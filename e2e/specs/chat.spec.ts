@@ -84,11 +84,36 @@ async function stored(planId: string, text?: string) {
   let query = adminClient()
     .from("messages")
     .select("id, body, hidden_at, sender_id")
-    .eq("plan_id", planId);
+    .eq("plan_id", planId)
+    .eq("kind", "user");
   if (text) query = query.eq("body", text);
   const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
+}
+
+/**
+ * The local seed lifts every rate limit so specs can run freely. The message limit is the thing under
+ * test here, so put the real default (10 a minute) back for the duration of `run`, then restore.
+ */
+async function withMessageLimit<T>(limit: number, run: () => Promise<T>): Promise<T> {
+  const db = adminClient();
+  const { data, error } = await db
+    .from("app_settings")
+    .select("rate_limits")
+    .eq("id", true)
+    .single();
+  if (error) throw error;
+  const original = (data.rate_limits ?? {}) as Record<string, number>;
+  const set = (rate_limits: Record<string, number>) =>
+    db.from("app_settings").update({ rate_limits }).eq("id", true);
+  const applied = await set({ ...original, msg: limit });
+  if (applied.error) throw applied.error;
+  try {
+    return await run();
+  } finally {
+    await set(original);
+  }
 }
 
 test.beforeAll(async () => {
@@ -291,14 +316,12 @@ test.describe("who gets nothing", () => {
   });
 
   test("a man gets no chat, no messages and no hint of a women-only plan", async ({ browser }) => {
-    await adminClient()
-      .from("messages")
-      .insert({
-        plan_id: plans.women,
-        sender_id: femaleHost.userId,
-        kind: "user",
-        body: "women only secret",
-      });
+    await adminClient().from("messages").insert({
+      plan_id: plans.women,
+      sender_id: femaleHost.userId,
+      kind: "user",
+      body: "women only secret",
+    });
 
     const context = await newContext(browser, male);
     const page = await context.newPage();
@@ -450,32 +473,43 @@ test.describe("report and moderation", () => {
 });
 
 test.describe("limits", () => {
-  test("the eleventh message in a minute is not sent, and says why", async ({ browser }) => {
-    const context = await newContext(browser, femaleHost);
-    try {
-      const page = await openChat(context, plans.rate);
-      for (let i = 1; i <= 10; i++) {
-        await say(page, `quick ${i}`);
-        await expect(bubble(page, `quick ${i}`)).toHaveAttribute("data-status", "sent");
-      }
-      await say(page, "quick 11");
-      const eleventh = bubble(page, "quick 11");
-      await expect(eleventh).toHaveAttribute("data-status", "failed", { timeout: 15_000 });
-      await expect(eleventh).toContainText("Not sent");
-      await expect(eleventh).toContainText("You can send 10 a minute");
-      await expect(eleventh.getByRole("button", { name: "Retry" })).toBeVisible();
-      expect(await stored(plans.rate, "quick 11")).toHaveLength(0);
-      expect(await stored(plans.rate)).toHaveLength(10);
+  test("a message over the 10-a-minute limit is not sent, and says why", async ({ browser }) => {
+    await withMessageLimit(10, async () => {
+      const context = await newContext(browser, femaleHost);
+      try {
+        const page = await openChat(context, plans.rate);
+        // Send until the database says stop. A fresh stack stops at the 11th message; a re-run inside
+        // the same minute stops sooner because the earlier run's messages still count.
+        let sentCount = 0;
+        let refused = "";
+        for (let i = 1; i <= 12 && !refused; i++) {
+          const text = `quick ${String(i).padStart(2, "0")}`;
+          await say(page, text);
+          const item = bubble(page, text);
+          await expect(item).toHaveAttribute("data-status", /^(sent|failed)$/, { timeout: 15_000 });
+          if ((await item.getAttribute("data-status")) === "sent") sentCount++;
+          else refused = text;
+        }
+        expect(refused, "the limit must stop a 12th message at the latest").not.toBe("");
+        expect(sentCount).toBeLessThanOrEqual(10);
 
-      // Delete drops it for good; it never comes back after a reload.
-      await eleventh.getByRole("button", { name: "Delete" }).click();
-      await expect(bubble(page, "quick 11")).toHaveCount(0);
-      await page.reload();
-      await expect(page.locator("[data-chat-room]")).toBeVisible();
-      await expect(bubble(page, "quick 11")).toHaveCount(0);
-    } finally {
-      await context.close();
-    }
+        const failed = bubble(page, refused);
+        await expect(failed).toContainText("Not sent");
+        await expect(failed).toContainText("You can send 10 a minute");
+        await expect(failed.getByRole("button", { name: "Retry" })).toBeVisible();
+        expect(await stored(plans.rate, refused)).toHaveLength(0);
+        expect((await stored(plans.rate)).length).toBe(sentCount);
+
+        // Delete drops it for good; it never comes back after a reload.
+        await failed.getByRole("button", { name: "Delete" }).click();
+        await expect(bubble(page, refused)).toHaveCount(0);
+        await page.reload();
+        await expect(page.locator("[data-chat-room]")).toBeVisible();
+        await expect(bubble(page, refused)).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    });
   });
 });
 
@@ -562,11 +596,12 @@ test.describe("history", () => {
     const context = await newContext(browser, male);
     try {
       const page = await openChat(context, plans.paging);
-      const users = page.locator('li[data-kind="user"]');
+      // Every row, people and system. The 30 newest rows are the join notice (written just now) and history 70..42.
+      const users = page.locator("li[data-kind]");
       await expect(users).toHaveCount(30);
       await expect(bubble(page, "history 70")).toBeVisible();
-      await expect(bubble(page, "history 41")).toHaveCount(1);
-      await expect(bubble(page, "history 40")).toHaveCount(0);
+      await expect(bubble(page, "history 42")).toHaveCount(1);
+      await expect(bubble(page, "history 41")).toHaveCount(0);
 
       const log = page.getByRole("log", { name: "Messages" });
       // The newest message is in view at the bottom.
@@ -580,14 +615,15 @@ test.describe("history", () => {
         el.scrollTop = 0;
       });
       await expect(users).toHaveCount(60, { timeout: 15_000 });
-      await expect(bubble(page, "history 11")).toHaveCount(1);
-      const anchor = bubble(page, "history 41");
+      await expect(bubble(page, "history 12")).toHaveCount(1);
+      await expect(bubble(page, "history 11")).toHaveCount(0);
+      const anchor = bubble(page, "history 42");
       await expect(anchor).toBeInViewport({ ratio: 0.1 });
 
       await log.evaluate((el) => {
         el.scrollTop = 0;
       });
-      await expect(users).toHaveCount(70, { timeout: 15_000 });
+      await expect(users).toHaveCount(71, { timeout: 15_000 });
       await expect(page.getByText("This is the start of the chat")).toBeVisible();
       await expect(page.getByRole("button", { name: "Show earlier messages" })).toHaveCount(0);
     } finally {
