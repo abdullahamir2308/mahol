@@ -1654,6 +1654,78 @@ export type Database = {
             };
         };
         Functions: {
+            "admin_search_plans": {
+                Args: {
+                    "p_city_id"?: string;
+                    "p_ids"?: (string)[];
+                    "p_limit"?: number;
+                    "p_query"?: string;
+                    "p_status"?: Database["public"]['Enums']["plan_status"];
+                };
+                Returns: {
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "capacity": number;
+                    "category_id": string;
+                    "city_id": string;
+                    "created_at": string;
+                    "host_first_name": string;
+                    "host_id": string;
+                    "host_last_initial": string;
+                    "id": string;
+                    "spots_taken": number;
+                    "starts_at": string;
+                    "status": Database["public"]['Enums']["plan_status"];
+                    "title": string;
+                }[];
+            };
+            "admin_search_users": {
+                Args: {
+                    "p_ids"?: (string)[];
+                    "p_limit"?: number;
+                    "p_query"?: string;
+                    "p_role"?: Database["public"]['Enums']["user_role"];
+                    "p_status"?: Database["public"]['Enums']["account_status"];
+                };
+                Returns: {
+                    "city_id": string;
+                    "created_at": string;
+                    "deleted_at": string;
+                    "first_name": string;
+                    "gender": Database["public"]['Enums']["gender"];
+                    "id": string;
+                    "is_verified_host": boolean;
+                    "last_initial": string;
+                    "phone_last4": string;
+                    "role": Database["public"]['Enums']["user_role"];
+                    "status": Database["public"]['Enums']["account_status"];
+                }[];
+            };
+            "admin_weekend_plan_counts": {
+                Args: {
+                    "p_from": string;
+                    "p_to": string;
+                };
+                Returns: {
+                    "category_id": string;
+                    "city_id": string;
+                    "plans": number;
+                }[];
+            };
+            "ambassador_find_hosts": {
+                Args: {
+                    "p_limit"?: number;
+                    "p_phones"?: (string)[];
+                    "p_query"?: string;
+                };
+                Returns: {
+                    "city_id": string;
+                    "first_name": string;
+                    "gender": Database["public"]['Enums']["gender"];
+                    "id": string;
+                    "last_initial": string;
+                    "phone_last4": string;
+                }[];
+            };
             "block_user": {
                 Args: {
                     "p_user_id": string;
@@ -1813,6 +1885,61 @@ export type Database = {
                     "id": string;
                     "token": string;
                 }[];
+            };
+            "create_plan_for_host": {
+                Args: {
+                    "p_area_name"?: string;
+                    "p_audience": Database["public"]['Enums']["plan_audience"];
+                    "p_capacity": number;
+                    "p_category_id": string;
+                    "p_city_id": string;
+                    "p_cost_note"?: string;
+                    "p_cost_per_person_pkr"?: number;
+                    "p_description"?: string;
+                    "p_ends_at"?: string;
+                    "p_host_id": string;
+                    "p_join_mode"?: Database["public"]['Enums']["join_mode"];
+                    "p_maps_url"?: string;
+                    "p_meeting_point_text"?: string;
+                    "p_publish"?: boolean;
+                    "p_skill_level"?: Database["public"]['Enums']["skill_level"];
+                    "p_starts_at": string;
+                    "p_title": string;
+                };
+                Returns: {
+                    "area_name": string | null;
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "capacity": number;
+                    "category_id": string;
+                    "city_id": string;
+                    "cost_note": string | null;
+                    "cost_per_person_pkr": number;
+                    "cover_color": string | null;
+                    "cover_path": string | null;
+                    "cover_preset": string | null;
+                    "created_at": string;
+                    "crew_id": string | null;
+                    "description": string | null;
+                    "ends_at": string | null;
+                    "host_id": string;
+                    "id": string;
+                    "is_multi_day": boolean;
+                    "join_mode": Database["public"]['Enums']["join_mode"];
+                    "location": unknown;
+                    "skill_level": Database["public"]['Enums']["skill_level"];
+                    "spots_taken": number;
+                    "starts_at": string;
+                    "status": Database["public"]['Enums']["plan_status"];
+                    "title": string;
+                    "updated_at": string;
+                    "waitlist_count": number;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "plans";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
             };
             "decide_host_verification": {
                 Args: {
@@ -2159,6 +2286,12 @@ export type Database = {
                     "p_link_id": string;
                 };
                 Returns: boolean;
+            };
+            "set_rate_limit_overrides": {
+                Args: {
+                    "p_overrides": Json;
+                };
+                Returns: Json;
             };
             "set_user_role": {
                 Args: {

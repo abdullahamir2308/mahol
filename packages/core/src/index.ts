@@ -7,3 +7,4 @@ export * from "./plans";
 export * from "./plans-membership";
 export * from "./plans-requests";
 export * from "./covers";
+export * from "./admin";
