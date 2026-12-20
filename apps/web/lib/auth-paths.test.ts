@@ -39,6 +39,8 @@ describe("auth paths", () => {
     `${PLAN}`,
     "/auth/continue",
     "/auth/sign-out",
+    "/auth/otp",
+    `/share/${"a".repeat(43)}`,
     "/api/og",
     "/api/health",
   ])("%s is public", (path) => expect(isPublicPath(path)).toBe(true));
@@ -52,6 +54,9 @@ describe("auth paths", () => {
     "/onboarding",
     "/p",
     "/admin",
+    "/share",
+    "/settings/safety",
+    "/verify",
   ])("%s needs a session", (path) => expect(isPublicPath(path)).toBe(false));
 
   it("recognises the onboarding route", () => {

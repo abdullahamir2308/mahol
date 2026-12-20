@@ -1,0 +1,142 @@
+/**
+ * POST /auth/otp, the logic (W2.5). Server only. Order matters:
+ *
+ *   1. body + phone shape (enabled countries)     400 invalid_phone / captcha_failed
+ *   2. Cloudflare Turnstile siteverify            403 captcha_failed (503 if Cloudflare is down)
+ *   3. per-IP, then per-phone limits (Postgres)   429 rate_limited + Retry-After
+ *   4. Supabase Auth signInWithOtp                200 / mapped Auth error
+ *
+ * Turnstile runs before the limits, so a bot without a valid token can't use up a real person's
+ * per-phone budget. Every dependency is injected, so this is unit-tested without the network.
+ */
+import {
+  findPhoneCountry,
+  OTP_RATE_LIMITS,
+  otpRequestBodySchema,
+  type PhoneCountry,
+} from "@mahol/core";
+import { authErrorCode, type AuthErrorCode } from "./auth-errors";
+import type { TurnstileResult } from "./auth-turnstile";
+import type { LimitCheck } from "./rate-limit-server";
+
+export type OtpErrorCode = AuthErrorCode | "captcha_failed" | "unavailable";
+
+export type OtpOutcome =
+  | { status: 200; body: { ok: true } }
+  | {
+      status: 400 | 403 | 429 | 500 | 502 | 503;
+      body: { ok: false; error: OtpErrorCode; retryAfter?: number };
+    };
+
+export interface OtpDeps {
+  countries: () => Promise<readonly PhoneCountry[]>;
+  /** null when production has no Turnstile secret (fail closed). */
+  verifyCaptcha: ((token: string) => Promise<TurnstileResult>) | null;
+  /**
+   * null when no limiter is configured. `required` says whether that is fatal (production) or
+   * just skipped (local dev, CI e2e builds without a service-role key).
+   */
+  limits: {
+    check: ((checks: { ip: string | null; phone: string }) => Promise<LimitCheck>) | null;
+    required: boolean;
+  };
+  ip: string | null;
+  allowSignup: () => Promise<boolean>;
+  sendOtp: (args: {
+    phone: string;
+    shouldCreateUser: boolean;
+    locale: "en" | "ur";
+  }) => Promise<{ error: unknown }>;
+  log: (event: string, fields: Record<string, unknown>) => void;
+}
+
+function fail(
+  status: 400 | 403 | 429 | 500 | 502 | 503,
+  error: OtpErrorCode,
+  retryAfter?: number,
+): OtpOutcome {
+  return { status, body: retryAfter ? { ok: false, error, retryAfter } : { ok: false, error } };
+}
+
+function statusFor(code: AuthErrorCode): 400 | 403 | 429 | 500 | 502 {
+  switch (code) {
+    case "invalid_phone":
+      return 400;
+    case "signup_closed":
+      return 403;
+    case "rate_limited":
+      return 429;
+    case "network":
+    case "sms_failed":
+      return 502;
+    default:
+      return 500;
+  }
+}
+
+export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<OtpOutcome> {
+  const parsed = otpRequestBodySchema.safeParse(raw);
+  if (!parsed.success) {
+    const captcha = parsed.error.issues.some((i) => i.path[0] === "turnstileToken");
+    return fail(400, captcha ? "captcha_failed" : "invalid_phone");
+  }
+  const { phone, turnstileToken, locale = "en" } = parsed.data;
+
+  const countries = await deps.countries();
+  if (!findPhoneCountry(phone, countries)) return fail(400, "invalid_phone");
+
+  if (!deps.verifyCaptcha) {
+    deps.log("auth.otp.captcha_unconfigured", {});
+    return fail(503, "unavailable");
+  }
+  const captcha = await deps.verifyCaptcha(turnstileToken);
+  if (!captcha.ok) {
+    deps.log("auth.otp.captcha_failed", { reason: captcha.reason, codes: captcha.codes });
+    return captcha.reason === "unavailable"
+      ? fail(503, "unavailable")
+      : fail(403, "captcha_failed");
+  }
+
+  if (deps.limits.check) {
+    let result: LimitCheck;
+    try {
+      result = await deps.limits.check({ ip: deps.ip, phone });
+    } catch (error) {
+      // The limiter is a guard, not the product: a database hiccup shouldn't lock everyone out.
+      // Turnstile already passed and Supabase Auth still applies its own per-phone limits.
+      deps.log("auth.otp.limiter_error", { error: String(error).slice(0, 200) });
+      result = { allowed: true };
+    }
+    if (!result.allowed) {
+      deps.log("auth.otp.rate_limited", { rule: result.rule });
+      return fail(429, "rate_limited", result.retryAfterSeconds);
+    }
+  } else if (deps.limits.required) {
+    deps.log("auth.otp.limiter_unconfigured", {});
+    return fail(503, "unavailable");
+  }
+
+  // Server-side, so the sign-up gate can't be flipped by the browser (the DB hook is still the gate).
+  const shouldCreateUser = await deps.allowSignup();
+  let sent: { error: unknown };
+  try {
+    sent = await deps.sendOtp({ phone, shouldCreateUser, locale });
+  } catch (error) {
+    sent = { error };
+  }
+  if (sent.error) {
+    const code = authErrorCode(sent.error, { step: "request" });
+    deps.log("auth.otp.send_failed", { code });
+    return fail(statusFor(code), code);
+  }
+  return { status: 200, body: { ok: true } };
+}
+
+/** The limiter checks for one request: per IP (when known), then per phone (hour, then day). */
+export function otpLimitChecks(ip: string | null, phone: string) {
+  return [
+    ...(ip ? [{ rule: OTP_RATE_LIMITS.ipHour, subject: ip }] : []),
+    { rule: OTP_RATE_LIMITS.phoneHour, subject: phone },
+    { rule: OTP_RATE_LIMITS.phoneDay, subject: phone },
+  ];
+}
