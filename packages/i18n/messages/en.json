@@ -849,5 +849,427 @@
       "actor": "Someone",
       "crew": "a crew"
     }
+  },
+  "admin": {
+    "title": "Admin",
+    "skipToContent": "Skip to content",
+    "backToApp": "Back to {brand}",
+    "signedInAs": "Signed in as {role}",
+    "nav": {
+      "label": "Admin sections",
+      "overview": "Overview",
+      "reports": "Reports",
+      "audit": "Audit log",
+      "verifications": "Verifications",
+      "users": "Users",
+      "plans": "Plans",
+      "settings": "Settings",
+      "ambassador": "Ambassador tools"
+    },
+    "roles": {
+      "user": "User",
+      "ambassador": "Ambassador",
+      "moderator": "Moderator",
+      "admin": "Admin"
+    },
+    "statuses": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "banned": "Banned"
+    },
+    "planStatus": {
+      "draft": "Draft",
+      "published": "Published",
+      "full": "Full",
+      "cancelled": "Cancelled",
+      "completed": "Completed"
+    },
+    "targetTypes": {
+      "user": "Person",
+      "plan": "Plan",
+      "message": "Chat message"
+    },
+    "gender": {
+      "male": "Man",
+      "female": "Woman"
+    },
+    "common": {
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "search": "Search",
+      "reset": "Clear",
+      "saved": "Saved",
+      "unknownPerson": "Unknown person",
+      "system": "System",
+      "showOlder": "Show older",
+      "noteLabel": "Note",
+      "noteHint": "Saved in the audit log. Up to 1,000 characters.",
+      "reasonLabel": "Reason",
+      "filterLabel": "Filter",
+      "all": "All",
+      "age": {
+        "minutes": "{minutes} min",
+        "hours": "{hours} h {minutes} min",
+        "days": "{days} d {hours} h"
+      },
+      "ago": "{age} ago"
+    },
+    "errors": {
+      "not_authenticated": "Please sign in again to continue.",
+      "forbidden": "Your account isn't allowed to do that.",
+      "not_found": "We couldn't find that. It may have been removed.",
+      "invalid_state": "Someone already handled this. Reload the page to see the latest.",
+      "invalid_input": "Some of the details aren't valid. Check them and try again.",
+      "invalid": "Some of the details aren't valid. Check them and try again.",
+      "rate_limited": "Daily limit reached. Try again later, or ask an admin to raise the limit.",
+      "host_not_allowed": "This host can't host that plan. Check that they are verified, active and that the audience fits their profile.",
+      "duplicate_plan": "A plan with the same host, title and start time already exists.",
+      "starts_in_past": "The start time must be in the future.",
+      "category_requires_women_only": "Women's circles are always women only.",
+      "verified_host_required": "Multi-day plans need a verified host.",
+      "unknown": "Something went wrong. Please try again.",
+      "network": "No connection. Check your internet and try again."
+    },
+    "overview": {
+      "title": "Moderation overview",
+      "openReports": "Open reports",
+      "oldestOpen": "Oldest open report",
+      "noneOpen": "Nothing waiting",
+      "overSla": "Open longer than 24 h",
+      "pendingVerifications": "Verifications waiting",
+      "slaTitle": "Reports handled within 24 hours",
+      "slaWindow": "Last {days} days",
+      "slaDetail": "{within} of {due} on time",
+      "slaNone": "No reports are due yet",
+      "slaNote": "A report is on time when it was handled within 24 hours of being filed. Open reports older than 24 hours count as late. Reports younger than 24 hours are not counted yet.",
+      "slaWarning": "{count, plural, one {# report is} other {# reports are}} past the 24-hour target.",
+      "goReports": "Open the reports queue",
+      "goVerifications": "Review verifications"
+    },
+    "sla": {
+      "ok": "On time",
+      "due_soon": "Due soon",
+      "breached": "Overdue",
+      "met": "Handled on time",
+      "missed": "Handled late"
+    },
+    "reports": {
+      "title": "Reports",
+      "tabs": {
+        "label": "Report status",
+        "open": "Open",
+        "actioned": "Actioned",
+        "dismissed": "Dismissed"
+      },
+      "empty": {
+        "open": "No open reports. Nice and quiet.",
+        "actioned": "No actioned reports yet.",
+        "dismissed": "No dismissed reports yet."
+      },
+      "filed": "Filed {age} ago",
+      "reportedBy": "Reported by {name}",
+      "keywordFlag": "Flagged automatically by the keyword filter",
+      "details": "What the reporter wrote",
+      "target": "Reported",
+      "messageIn": "In the chat of {plan}",
+      "messageHidden": "This message is already hidden.",
+      "messageUnavailable": "The message is no longer available to review.",
+      "planBy": "Hosted by {host}",
+      "planMeta": "{audience}, {status}",
+      "personMeta": "{role}, {status}",
+      "offender": "Account that actions apply to: {name}",
+      "noOffender": "No account is linked to this report.",
+      "handled": "Handled {when} by {name}",
+      "handledSystem": "Handled {when}",
+      "resolution": "Decision: {action}",
+      "resolutionNote": "Note: {note}",
+      "act": "Take action",
+      "dialogTitle": "Take action on this report",
+      "dialogDescription": "Your decision and note are saved in the audit log.",
+      "actionLegend": "Action",
+      "submit": "Save decision",
+      "done": "Decision saved.",
+      "reasons": {
+        "harassment": "Harassment",
+        "spam": "Spam",
+        "inappropriate": "Inappropriate",
+        "dating_or_solicitation": "Dating or solicitation",
+        "safety": "Safety concern",
+        "fake_profile": "Fake profile",
+        "other": "Other",
+        "keyword_filter": "Keyword filter"
+      },
+      "actions": {
+        "dismiss": "Dismiss",
+        "warn": "Warn",
+        "hide_content": "Hide content",
+        "suspend": "Suspend account",
+        "ban": "Ban account"
+      },
+      "actionHints": {
+        "dismiss": "Nothing to act on. Closes the report.",
+        "warn": "Records a warning and closes the report. The person is told their content was reported.",
+        "hide_content": "Hides the message or cancels the plan, then closes the report.",
+        "suspend": "Blocks the account from signing in to {brand} until it is reinstated.",
+        "ban": "Permanently blocks the account."
+      }
+    },
+    "audit": {
+      "title": "Audit log",
+      "intro": "Every moderation and admin action, newest first. Entries cannot be edited or deleted.",
+      "groupLabel": "Kind of action",
+      "groups": {
+        "report": "Reports",
+        "verification": "Verifications",
+        "user": "Accounts",
+        "message": "Messages",
+        "plan": "Plans",
+        "settings": "Settings",
+        "cities": "Cities",
+        "categories": "Categories",
+        "app_settings": "App switches",
+        "profiles": "Profile edits"
+      },
+      "empty": "No entries yet.",
+      "by": "By {name}",
+      "noTarget": "No single target",
+      "details": "Details"
+    },
+    "verifications": {
+      "title": "Host verifications",
+      "tabs": {
+        "label": "Verification status",
+        "pending": "Pending",
+        "approved": "Approved",
+        "rejected": "Rejected"
+      },
+      "empty": {
+        "pending": "No verifications waiting.",
+        "approved": "Nothing approved yet.",
+        "rejected": "Nothing rejected yet."
+      },
+      "submitted": "Submitted {age} ago",
+      "previewNote": "These previews expire after 5 minutes. Reload the page to get fresh ones. Don't save or share the images.",
+      "front": "Front of the ID card",
+      "back": "Back of the ID card",
+      "selfie": "Selfie",
+      "previewUnavailable": "This image can't be shown right now.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectTitle": "Reject this verification",
+      "rejectDescription": "The reason is saved in the audit log and the person is told it wasn't approved.",
+      "rejectReason": "Reason",
+      "rejectReasonHint": "Required. Up to 500 characters, for example: the photo is blurry.",
+      "rejectSubmit": "Reject verification",
+      "approved": "Approved.",
+      "rejected": "Rejected.",
+      "decidedBy": "{status} {when} by {name}",
+      "decidedBySystem": "{status} {when}",
+      "reasonShown": "Reason: {reason}",
+      "filesPurged": "The files were deleted.",
+      "reasonRequired": "Write a reason so the person knows what to fix."
+    },
+    "users": {
+      "title": "Users",
+      "searchLabel": "Name, last 4 digits of the phone, or id",
+      "roleLabel": "Role",
+      "statusLabel": "Status",
+      "anyRole": "Any role",
+      "anyStatus": "Any status",
+      "hint": "Type at least part of a name, or the last 4 digits of a phone number.",
+      "results": "{count, plural, =0 {No people found} one {# person} other {# people}}",
+      "empty": "No one matches. Try fewer letters or clear the filters.",
+      "phoneEnding": "Phone ending {last4}",
+      "joined": "Joined {date}",
+      "deleted": "Account deleted",
+      "verifiedHost": "Verified host",
+      "changeStatus": "Change status",
+      "statusTitle": "Change account status",
+      "statusDescription": "Suspended and banned people can't use {brand}. The change and your reason are saved in the audit log.",
+      "statusField": "New status",
+      "statusSubmit": "Save status",
+      "statusDone": "Status updated.",
+      "changeRole": "Change role",
+      "roleTitle": "Change role",
+      "roleDescription": "Ambassadors can create plans for verified hosts. Moderators handle reports and verifications. Only admins can change roles.",
+      "roleField": "New role",
+      "roleSubmit": "Save role",
+      "roleDone": "Role updated.",
+      "staffNeedsAdmin": "Staff accounts can only be changed by an admin."
+    },
+    "plans": {
+      "title": "Plans",
+      "searchLabel": "Title or plan id",
+      "statusLabel": "Status",
+      "cityLabel": "City",
+      "anyStatus": "Any status",
+      "anyCity": "Any city",
+      "results": "{count, plural, =0 {No plans found} one {# plan} other {# plans}}",
+      "empty": "No plans match. Try fewer letters or clear the filters.",
+      "hostedBy": "Hosted by {host}",
+      "spots": "{taken} of {capacity} spots taken",
+      "starts": "Starts {when}",
+      "hint": "Includes plans of every audience, so you can review any report."
+    },
+    "settings": {
+      "title": "Settings",
+      "cities": "Cities",
+      "citiesHint": "Only live cities appear in the app and can be chosen when creating a plan.",
+      "categories": "Categories",
+      "categoriesHint": "Only live categories can be chosen when creating a plan.",
+      "live": "Live",
+      "hidden": "Hidden",
+      "toggleOn": "Show {name} in the app",
+      "toggleOff": "Hide {name} from the app",
+      "toggleDone": "Updated.",
+      "rateLimits": {
+        "title": "Rate limits",
+        "intro": "Override the built-in limits for everyone. Leave a field empty to use the default. Changes take effect straight away and are saved in the audit log.",
+        "fieldHint": "Default: {limit} per {window}",
+        "windows": {
+          "minute": "minute",
+          "hour": "hour",
+          "day": "day"
+        },
+        "names": {
+          "plan_create": "Plans created per day",
+          "join": "Join requests per hour",
+          "msg": "Chat messages per minute",
+          "report": "Reports per day",
+          "family_link": "Family share links per day",
+          "verification": "Verification submissions per day"
+        },
+        "planCreateNote": "Ambassadors, moderators and admins have a built-in limit of 200 a day. An override here applies to them too.",
+        "invalid": "Enter a whole number from 1 to 1,000,000, or leave it empty.",
+        "save": "Save limits",
+        "done": "Limits saved."
+      }
+    },
+    "ambassador": {
+      "title": "Ambassador tools",
+      "tabs": {
+        "label": "Ambassador tools",
+        "create": "Create a plan",
+        "bulk": "Bulk upload",
+        "weekend": "Seed weekend"
+      },
+      "create": {
+        "title": "Create a plan for a host",
+        "intro": "The plan is published under the host's name. The audience follows the host's profile, not yours. Everything you create is saved in the audit log.",
+        "hostSearch": "Find a verified host by first name",
+        "hostSearchHint": "Type the start of their first name.",
+        "hostSearchButton": "Find host",
+        "hostResults": "Verified hosts",
+        "hostNone": "No verified host with that name.",
+        "hostSelected": "Creating for {name}",
+        "hostPhone": "Phone ending {last4}",
+        "hostChange": "Choose someone else",
+        "pickHostFirst": "Choose a host to continue.",
+        "category": "Category",
+        "city": "City",
+        "titleField": "Title",
+        "description": "Description",
+        "startsAt": "Starts",
+        "endsAt": "Ends",
+        "area": "Area",
+        "areaHint": "For example F-7 Markaz.",
+        "meetingPoint": "Exact meeting point",
+        "meetingPointHint": "Only approved members see it.",
+        "mapsUrl": "Maps link",
+        "capacity": "Spots",
+        "cost": "Cost per person (PKR)",
+        "costNote": "Cost note",
+        "audience": "Who can join",
+        "audienceHint": "Based on the host. Women's circles are always women only.",
+        "joinMode": "How people join",
+        "skill": "Skill level",
+        "join": {
+          "open": "Open: join straight away",
+          "approval": "Host approves each request"
+        },
+        "skills": {
+          "any": "Any level",
+          "beginner": "Beginner",
+          "intermediate": "Intermediate",
+          "advanced": "Advanced"
+        },
+        "submit": "Publish plan",
+        "success": "Plan published for {host}.",
+        "viewPlan": "Open the plan page",
+        "another": "Create another",
+        "fixErrors": "Fix the highlighted fields and try again."
+      },
+      "bulk": {
+        "title": "Bulk upload plans",
+        "intro": "Upload a CSV with one plan per row. Rows are checked first. Valid rows are created, and rows with problems are listed so you can fix them and upload them again.",
+        "steps": "1. Download the template. 2. Fill in one row per plan. 3. Check the file. 4. Create the valid plans.",
+        "template": "Download the template",
+        "columnsTitle": "Columns",
+        "columnsHint": "Required: host (phone number), city (slug, like lahore), category (slug, like sports), title, starts_at (Pakistan time, like 2026-12-26 10:00), area, meeting_point, capacity, audience (family, women_only or men_only). Optional: ends_at, maps_url, cost_pkr (per person), cost_note, join_mode (open or approval), skill_level, description.",
+        "chooseFile": "Choose a CSV file",
+        "orPaste": "Or paste the rows here",
+        "pasteLabel": "CSV text",
+        "check": "Check file",
+        "checking": "Checking",
+        "fileProblem": "We can't read this file",
+        "ignoredColumns": "These columns are ignored: {columns}",
+        "rowsRead": "{count, plural, one {# row read} other {# rows read}}",
+        "summary": "{ok, plural, =0 {No rows are ready} one {# row is ready} other {# rows are ready}}, {bad, plural, =0 {none has problems} one {# row has problems} other {# rows have problems}}.",
+        "createButton": "{count, plural, one {Create # plan} other {Create # plans}}",
+        "creating": "Creating",
+        "nothingToCreate": "Fix the rows with problems, then check the file again.",
+        "created": "{count, plural, one {# plan created} other {# plans created}}.",
+        "createdNone": "No plans were created.",
+        "row": "Row {row}",
+        "rowReady": "Ready",
+        "rowProblem": "Needs a fix",
+        "rowCreated": "Created",
+        "rowNotCreated": "Not created",
+        "column": "Column {column}",
+        "downloadErrors": "Download rows with problems",
+        "startOver": "Start over",
+        "parseErrors": {
+          "empty": "The file is empty.",
+          "too_large": "The file is larger than 512 KB.",
+          "unterminated_quote": "A quoted cell is never closed. Check the quote marks.",
+          "no_rows": "The file has a header but no plans.",
+          "too_many_rows": "A file can hold at most 200 plans. Split it into smaller files.",
+          "field_too_long": "A cell in row {row} is too long.",
+          "duplicate_column": "The column {columns} appears twice in the header.",
+          "missing_columns": "The header is missing these columns: {columns}."
+        },
+        "errors": {
+          "invalid_row": "This row couldn't be read.",
+          "host_required": "Add the host's phone number.",
+          "host_invalid": "That isn't a Pakistani mobile number.",
+          "host_not_found": "No verified, active host has that number.",
+          "city_unknown": "That city isn't live. Use its slug, like lahore.",
+          "category_unknown": "That category isn't live. Use its slug, like sports.",
+          "duplicate_in_file": "The same plan (host, title and start) appears earlier in this file."
+        }
+      },
+      "weekend": {
+        "title": "Seed weekend",
+        "intro": "Live plans starting on the coming weekend, for every audience, against the target of {min} to {max} per city and category.",
+        "window": "Weekend of {saturday} and {sunday} (Pakistan time)",
+        "target": "Target: {min} to {max} plans",
+        "count": "{count} {count, plural, one {plan} other {plans}}",
+        "cityTotal": "{count} plans in total, {onTarget} of {categories} categories on target",
+        "status": {
+          "empty": "Nothing yet. Add {count} plans.",
+          "needs_plans": "Add {count} more plans.",
+          "on_target": "On target.",
+          "over_target": "Above target."
+        },
+        "statusLabel": {
+          "empty": "Empty",
+          "needs_plans": "Needs plans",
+          "on_target": "On target",
+          "over_target": "Above target"
+        },
+        "add": "Add plans",
+        "emptyCities": "No live cities."
+      }
+    }
   }
 }
