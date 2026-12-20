@@ -1,0 +1,53 @@
+import { getMyProfile, getSessionUser, type MyProfile } from "@/lib/auth";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { canAccessSection, isStaffRole, type AdminSection, type StaffRole } from "@mahol/core";
+import type { MaholClient } from "@mahol/db";
+import type { User } from "@supabase/supabase-js";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+
+/**
+ * Server-side access to the admin console (W2.6). Everything under /admin goes through here, and the
+ * answer comes from the database (the signed-in user's own `profiles` row), never from the request. The
+ * database functions and RLS policies check the role again on every call: this layer decides what to
+ * show and answers 404 (not 403) so the console does not announce itself to people who are not staff.
+ */
+
+export interface AdminContext {
+  user: User;
+  profile: MyProfile;
+  role: StaffRole;
+  /** Acts as the signed-in user (publishable key). RLS and the RPC role checks apply. */
+  client: MaholClient;
+}
+
+/** The signed-in, active staff member, or null (logged out, not staff, suspended, deleted). Cached per request. */
+export const getAdminContext = cache(async (): Promise<AdminContext | null> => {
+  const user = await getSessionUser();
+  if (!user) return null;
+  const profile = await getMyProfile();
+  if (!profile || profile.status !== "active" || profile.deleted_at !== null) return null;
+  if (!isStaffRole(profile.role)) return null;
+  const client: MaholClient = await createSupabaseServerClient();
+  return { user, profile, role: profile.role, client };
+});
+
+/** For pages and layouts: the staff member who may open this section, or a 404. */
+export async function requireAdminSection(section: AdminSection): Promise<AdminContext> {
+  const ctx = await getAdminContext();
+  if (!ctx || !canAccessSection(ctx.role, section)) notFound();
+  return ctx;
+}
+
+export type AdminActor =
+  | { ok: true; ctx: AdminContext }
+  | { ok: false; code: "not_authenticated" | "forbidden" };
+
+/** For server actions, which answer with a result instead of a 404. */
+export async function getAdminActor(section: AdminSection): Promise<AdminActor> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, code: "not_authenticated" };
+  const ctx = await getAdminContext();
+  if (!ctx || !canAccessSection(ctx.role, section)) return { ok: false, code: "forbidden" };
+  return { ok: true, ctx };
+}

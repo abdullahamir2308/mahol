@@ -1713,6 +1713,7 @@ export type Database = {
             };
             "ambassador_find_hosts": {
                 Args: {
+                    "p_ids"?: (string)[];
                     "p_limit"?: number;
                     "p_phones"?: (string)[];
                     "p_query"?: string;

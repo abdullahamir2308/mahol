@@ -2,7 +2,7 @@
 -- ambassador_find_hosts, admin_search_users, admin_search_plans, admin_weekend_plan_counts and
 -- set_rate_limit_overrides. Each function: who may call it (allow) and who may not (deny).
 begin;
-select plan(104);
+select plan(105);
 -- The seed raises the abuse limits for e2e; tests use the production defaults.
 update public.app_settings set rate_limits = '{}'::jsonb;
 
@@ -231,6 +231,8 @@ select is((select id from public.ambassador_find_hosts(p_phones => array['+92 30
 select is((select phone_last4 from public.ambassador_find_hosts(p_phones => array['923000000777'])), '0777',
   'find hosts: only the last 4 digits come back');
 select is((select count(*)::int from public.ambassador_find_hosts('%')), 0, 'find hosts: wildcards are literal');
+select is((select count(*)::int from public.ambassador_find_hosts(p_ids => array[tests.user_id('ac_host_f'), tests.user_id('ac_unver'), tests.user_id('ac_susp')])), 1,
+  'find hosts: by id (the server re-checks a picked host); unverified and suspended ids are not returned');
 select throws_ok($$ select * from public.ambassador_find_hosts(p_limit => 0) $$, '22023', 'invalid_input', 'find hosts: limit 0');
 select tests.authenticate_as('ac_user');
 select throws_ok($$ select * from public.ambassador_find_hosts('Ac') $$, '42501', 'forbidden', 'find hosts: a regular user cannot');

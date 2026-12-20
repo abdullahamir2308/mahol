@@ -226,12 +226,14 @@ grant execute on function public.create_plan_for_host(uuid, uuid, uuid, text, ti
 -- =============================================================================================
 -- Host picker
 -- =============================================================================================
--- Verified, active hosts an ambassador may create plans for, by first-name prefix and/or by phone
--- (a list of +923XXXXXXXXX values, at most 200). Only the last 4 digits of the phone come back.
+-- Verified, active hosts an ambassador may create plans for, by first-name prefix, by phone (a list
+-- of +923XXXXXXXXX values, at most 200) and/or by id (so the server can re-check the host an
+-- ambassador picked). Only the last 4 digits of the phone come back.
 create function public.ambassador_find_hosts(
   p_query text default null,
   p_phones text[] default null,
-  p_limit integer default 50
+  p_limit integer default 50,
+  p_ids uuid[] default null
 )
 returns table (
   id uuid,
@@ -262,6 +264,9 @@ begin
       into v_phones
       from unnest(p_phones) as x;
   end if;
+  if p_ids is not null and cardinality(p_ids) > 200 then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_ids must have at most 200 entries';
+  end if;
   if v_query is not null and char_length(v_query) > 60 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'p_query';
   end if;
@@ -276,6 +281,7 @@ begin
     and p.is_18_confirmed
     and p.gender is not null
     and (v_phones is null or u.phone = any (v_phones))
+    and (p_ids is null or p.id = any (p_ids))
     and (v_query is null
          or p.first_name ilike private.like_escape(v_query) || '%' escape '\'
          or (p.first_name || ' ' || coalesce(p.last_initial, '')) ilike private.like_escape(v_query) || '%' escape '\')
@@ -284,8 +290,8 @@ begin
 end;
 $$;
 
-revoke all on function public.ambassador_find_hosts(text, text[], integer) from public, anon;
-grant execute on function public.ambassador_find_hosts(text, text[], integer) to authenticated, service_role;
+revoke all on function public.ambassador_find_hosts(text, text[], integer, uuid[]) from public, anon;
+grant execute on function public.ambassador_find_hosts(text, text[], integer, uuid[]) to authenticated, service_role;
 
 -- =============================================================================================
 -- Moderator search
