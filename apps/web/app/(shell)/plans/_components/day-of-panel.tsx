@@ -4,7 +4,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getTranslations } from "next-intl/server";
 import { loadDayOf, type DayOfInput } from "../_lib/day-of";
 import { AfterEntryCard } from "./after-entry-card";
-import { ConfirmPanel, type ConfirmLabels } from "./confirm-panel";
+import type { ConfirmLabels } from "./confirm-panel";
+import { LazyConfirmPanel } from "./confirm-panel-lazy";
 
 /**
  * The plan page's day-of area (design.md 2.5 flow 1): "Are you still coming?" within 24 hours before
@@ -52,7 +53,7 @@ export async function DayOfPanel({ planId, plan }: { planId: string; plan: DayOf
         genericError: leave("generic"),
       };
       return (
-        <ConfirmPanel
+        <LazyConfirmPanel
           planId={planId}
           startsAt={plan.startsAt}
           confirmed={view.confirmed}
