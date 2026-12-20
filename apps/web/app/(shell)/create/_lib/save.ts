@@ -53,16 +53,18 @@ export async function persistPlan(
     existing: ExistingPlanRow | null;
     data: PlanData;
     intent: "draft" | "publish";
+    /** Only used when the plan is created: the crew whose members are invited first. */
+    crewId?: string | null;
   },
 ): Promise<PersistResult> {
-  const { hostId, existing, data, intent } = args;
+  const { hostId, existing, data, intent, crewId } = args;
   const row = toPlanRow(data);
 
   let planId: string;
   if (existing === null) {
     const { data: inserted, error } = await client
       .from("plans")
-      .insert({ ...row, host_id: hostId, status: "draft" })
+      .insert({ ...row, host_id: hostId, status: "draft", ...(crewId ? { crew_id: crewId } : {}) })
       .select("id")
       .single();
     if (error) throw toMaholDbError(error);

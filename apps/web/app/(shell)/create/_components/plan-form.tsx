@@ -62,6 +62,8 @@ export interface PlanFormProps {
   nowIso: string;
   /** The stored cover (edit mode). */
   initialCover?: StoredCover | null;
+  /** New plan for a crew: the crew's members are invited first when it is published (W2.4). */
+  crewId?: string | null;
 }
 
 type Intent = "draft" | "publish";
@@ -194,7 +196,7 @@ export function PlanForm(props: PlanFormProps) {
     startTransition(async () => {
       let result: SavePlanResult;
       try {
-        result = await savePlanAction({ planId, intent, values });
+        result = await savePlanAction({ planId, intent, values, crewId: props.crewId ?? null });
       } catch (error) {
         reportError(error);
         setFormError(

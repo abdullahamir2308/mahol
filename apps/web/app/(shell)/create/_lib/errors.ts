@@ -36,6 +36,7 @@ export function planFailureFromDb(error: unknown): PlanFailure {
       return { status: "error", code: "plan_not_found" };
     case "not_authenticated":
       return { status: "error", code: "not_authenticated" };
+    case "crew_not_found":
     case "host_not_allowed":
       // Publishing a draft or moving a plan re-runs the host rules (18+, audience, live city and category).
       return { status: "error", code: "not_allowed" };
