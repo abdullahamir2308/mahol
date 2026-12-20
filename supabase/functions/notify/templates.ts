@@ -64,6 +64,7 @@ export function notificationUrl(
 ): string {
   const planId = uuid(payload?.plan_id);
   const actorId = uuid(payload?.actor_id);
+  const crewId = uuid(payload?.crew_id);
   switch (type) {
     case "request_received":
       return planId ? `/plans/${planId}/requests` : "/notifications";
@@ -75,7 +76,9 @@ export function notificationUrl(
       return actorId ? `/u/${actorId}` : "/notifications";
     case "verification_decided":
       return "/verify";
+    // A crew plan going live carries both ids: the plan is what the person acts on.
     case "crew_invite":
+      return planId ? `/p/${planId}` : crewId ? `/crews/${crewId}` : "/notifications";
     case "report_actioned":
       return "/notifications";
     default:

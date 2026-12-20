@@ -41,6 +41,7 @@ import {
   ReportPlanButton,
 } from "@/components/safety/entry-points";
 import { ChatLink } from "./_components/chat-link";
+import { DayOfPanel } from "@/app/(shell)/plans/_components/day-of-panel";
 import { HeroActions } from "./_components/hero-actions";
 import { JoinPanel, type JoinLabels } from "./_components/join-panel";
 import { ShareActions } from "./_components/share-actions";
@@ -359,6 +360,19 @@ async function PlanDetails({
             {view.title}
           </h1>
         </header>
+
+        {viewer.signedIn ? (
+          <DayOfPanel
+            planId={planId}
+            plan={{
+              startsAt: view.startsAt,
+              endsAt: view.endsAt,
+              status: view.status,
+              isHost: viewer.isHost,
+              membership: viewer.membership,
+            }}
+          />
+        ) : null}
 
         <ul className="flex flex-col gap-4">
           <li>

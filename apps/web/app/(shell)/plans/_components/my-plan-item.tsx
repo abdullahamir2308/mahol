@@ -36,6 +36,7 @@ export function MyPlanItem({
   now: Date;
 }) {
   const t = useTranslations("myPlans.card");
+  const tAfter = useTranslations("after.entry");
   const isDraft = plan.status === "draft";
   const live = !isDraft && plan.status !== "cancelled" && plan.status !== "completed";
   const status = cardStatus(plan, now);
@@ -110,6 +111,15 @@ export function MyPlanItem({
               ) : null}
               {tab === "hosting" && isDraft ? (
                 <DeleteDraftButton planId={plan.id} title={plan.title} />
+              ) : null}
+              {tab === "past" && !isDraft && plan.status !== "cancelled" ? (
+                <Link
+                  href={`/plans/${plan.id}/after`}
+                  className={buttonClassName({ variant: "secondary" })}
+                  data-testid="after-link"
+                >
+                  {tAfter("myPlans")}
+                </Link>
               ) : null}
               {tab === "going" ? (
                 <LeaveButton

@@ -1,9 +1,15 @@
+import {
+  NOTIFICATION_TYPES as CORE_TYPES,
+  notificationHref,
+  TYPE_CATEGORY as CORE_CATEGORY,
+} from "../../../../packages/core/src/notifications";
 import { describe, expect, it } from "vitest";
 import en from "../../../../packages/i18n/messages/en.json";
 import ur from "../../../../packages/i18n/messages/ur.json";
 import { NOTIFY_MESSAGES } from "../../../../supabase/functions/notify/messages.generated.ts";
 import {
   NOTIFICATION_TYPES,
+  TYPE_CATEGORY,
   type NotificationType,
 } from "../../../../supabase/functions/notify/prefs.ts";
 import {
@@ -163,8 +169,40 @@ describe("notificationUrl", () => {
     expect(url("rate_plan")).toBe(`/plans/${PLAN}/after`);
     expect(url("new_follower")).toBe(`/u/${ACTOR}`);
     expect(url("verification_decided")).toBe("/verify");
-    expect(url("crew_invite")).toBe("/notifications");
+    expect(url("crew_invite")).toBe(`/p/${PLAN}`);
     expect(url("report_actioned")).toBe("/notifications");
+  });
+
+  it("sends a crew invite with no plan to the crew page", () => {
+    const crew = "9d8c7b6a-1111-4222-8333-444455556666";
+    expect(notificationUrl("crew_invite", { crew_id: crew })).toBe(`/crews/${crew}`);
+    expect(notificationUrl("crew_invite", { crew_id: "../x" })).toBe("/notifications");
+    expect(notificationUrl("crew_invite", null)).toBe("/notifications");
+  });
+
+  it("agrees with the in-app list (packages/core) for every type and payload shape", () => {
+    const crew = "9d8c7b6a-1111-4222-8333-444455556666";
+    const shapes: Array<Record<string, unknown> | null> = [
+      payload,
+      null,
+      {},
+      { plan_id: "nope", actor_id: "nope", crew_id: "nope" },
+      { crew_id: crew },
+      { plan_id: PLAN, crew_id: crew },
+      { actor_id: ACTOR },
+    ];
+    for (const type of NOTIFICATION_TYPES) {
+      for (const shape of shapes) {
+        expect(notificationHref(type, shape), `${type} ${JSON.stringify(shape)}`).toBe(
+          notificationUrl(type, shape),
+        );
+      }
+    }
+  });
+
+  it("lists the same types and settings categories as the push function", () => {
+    expect([...CORE_TYPES].sort()).toEqual([...NOTIFICATION_TYPES].sort());
+    expect(CORE_CATEGORY).toEqual(TYPE_CATEGORY);
   });
 
   it("falls back to the notifications list when an id is missing or not a uuid", () => {
