@@ -35,6 +35,7 @@ import type { Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ChatLink } from "./_components/chat-link";
 import { DayOfPanel } from "@/app/(shell)/plans/_components/day-of-panel";
 import { HeroActions } from "./_components/hero-actions";
 import { JoinPanel, type JoinLabels } from "./_components/join-panel";
@@ -423,6 +424,8 @@ async function PlanDetails({
             )}
           </Section>
         ) : null}
+
+        {inside ? <ChatLink planId={planId} /> : null}
 
         {view.description ? (
           <Section id="plan-about" title={t("labels.about")}>

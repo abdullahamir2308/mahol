@@ -658,6 +658,124 @@
       "generic": "Something went wrong. Please try again."
     }
   },
+  "chat": {
+    "title": "Plan chat",
+    "open": "Open chat",
+    "back": "Back to plan",
+    "log": "Messages",
+    "you": "You",
+    "unknownSender": "A member",
+    "from": "From {name}",
+    "composer": {
+      "label": "Message",
+      "placeholder": "Write a message",
+      "send": "Send",
+      "counter": "{count, plural, one {# character left} other {# characters left}}",
+      "tooLong": "Messages can be up to {max} characters.",
+      "queueFull": "Too many messages are waiting to send. Check your connection.",
+      "readOnly": "You can read this chat, but not write in it."
+    },
+    "empty": {
+      "title": "No messages yet",
+      "description": "Be the first to say salam. Sort out rides, what to bring, or if you're running late."
+    },
+    "history": {
+      "loading": "Loading earlier messages",
+      "more": "Show earlier messages",
+      "start": "This is the start of the chat"
+    },
+    "newMessages": "{count, plural, one {# new message} other {# new messages}}",
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "status": {
+      "sending": "Sending",
+      "failed": "Not sent"
+    },
+    "retry": "Retry",
+    "discard": "Delete",
+    "failure": {
+      "rate_limited": "You're sending messages fast. You can send {limit} a minute. Wait a moment, then retry.",
+      "forbidden": "You can't send messages in this chat any more.",
+      "session": "Your session ended. Sign in again to send this message.",
+      "invalid": "This message can't be sent. Check that it isn't empty or too long.",
+      "network": "No connection. We'll send it when you're back online.",
+      "unknown": "Something went wrong. Please try again."
+    },
+    "banner": {
+      "offline": "You're offline. Messages will send when you're back online.",
+      "reconnecting": "Reconnecting to the chat",
+      "queued": "{count, plural, one {# message waiting to send} other {# messages waiting to send}}"
+    },
+    "system": {
+      "member_joined": "{name} joined the plan",
+      "member_left": "{name} left the plan",
+      "plan_starting_soon": "Starting soon. Leave a little early so you arrive on time.",
+      "unknown": "Plan update"
+    },
+    "actions": {
+      "open": "More options for the message from {name}",
+      "title": "Message options",
+      "report": "Report message",
+      "hide": "Hide message",
+      "hideHint": "Moderators only. The message disappears for everyone."
+    },
+    "report": {
+      "title": "Report this message",
+      "description": "Tell us what's wrong. A moderator will review it, usually within a day.",
+      "reasonLabel": "Reason",
+      "reasons": {
+        "harassment": "Harassment or bullying",
+        "inappropriate": "Inappropriate or unsafe content",
+        "spam": "Spam or ads",
+        "dating_or_solicitation": "Dating, flirting or solicitation",
+        "safety": "A safety concern",
+        "other": "Something else"
+      },
+      "details": "Anything else we should know?",
+      "detailsHint": "Optional. Up to {max} characters.",
+      "submit": "Send report",
+      "sending": "Sending report",
+      "cancel": "Cancel",
+      "doneTitle": "Thanks, we got your report",
+      "doneBody": "A moderator will take a look. Your report is private.",
+      "done": "Done",
+      "errors": {
+        "rate_limited": "You've sent a lot of reports today. Please try again tomorrow.",
+        "target_not_found": "This message isn't available any more.",
+        "network": "No connection. Check it and try again.",
+        "unknown": "We couldn't send your report. Please try again."
+      }
+    },
+    "hide": {
+      "done": "Message hidden",
+      "error": "We couldn't hide the message. Please try again."
+    },
+    "states": {
+      "notJoined": {
+        "title": "Chat is for people who are going",
+        "description": "Join this plan to talk with the group.",
+        "action": "View plan"
+      },
+      "pending": {
+        "title": "Chat opens once the host approves you",
+        "description": "Your request is in. As soon as it's approved you can talk with the group.",
+        "action": "View plan"
+      },
+      "waitlisted": {
+        "title": "Chat opens when a spot is free",
+        "description": "You're on the waitlist. If a spot opens up you'll get into the group chat.",
+        "action": "View plan"
+      },
+      "closed": {
+        "title": "This chat has closed",
+        "description": "Chats close {days, plural, one {# day} other {# days}} after a plan ends. This one closed on {date}.",
+        "action": "View plan"
+      },
+      "cancelled": "This plan was cancelled. You can still read the chat."
+    }
+  },
   "offline": {
     "title": "You are offline",
     "body": "Check your connection and try again. {brand} needs the internet to show plans.",

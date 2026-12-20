@@ -1,6 +1,6 @@
 # Mahol state
-Updated: 2026-12-19 PKT by Orchestrator (Phase 2 start)
-Current phase: 2 — in progress, Wave 1 (W2.1 schema v2, W2.2 notifications infra) running. Plan: docs/phases/phase-2-plan.md. Phase 1 complete on staging, production deferred (DECISIONS 2026-12-18)
+Updated: 2026-12-20 PKT by Orchestrator (Phase 2, Wave 2)
+Current phase: 2 — in progress. Wave 1 merged (#52, #51); Wave 2 (W2.3 chat, W2.4 after, W2.5 safety, W2.6 admin) running. Plan: docs/phases/phase-2-plan.md. Phase 1 complete on staging, production deferred (DECISIONS 2026-12-18)
 Last tag: phase-1-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, functions in bom1, Vercel Authentication on; share link from the dashboard) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 ## Done (by workstream, PR links)
@@ -48,8 +48,10 @@ Repo: https://github.com/abdullahamir2308/mahol (private, free GitHub)
 - Done: Supabase login, SUPABASE_ACCESS_TOKEN (staging), VERCEL_TOKEN (staging).
 - Decided: keep mahol-staging NOT Git-connected in Vercel; deploys go only through deploy-staging.yml (migrations first, smoke, auto-rollback).
 ## Phase 2
-- 2026-12-19: started. Service check done (plan file). Upstash replaced by a Postgres limiter. Waiting on: Cloudflare Turnstile keys (test keys meanwhile), Better Stack (alerts DoD).
-- Wave 1: W2.1 `p2/w2.1-schema` (db-engineer, opus), W2.2 `p2/w2.2-notify` (platform-engineer). Merge order W2.1 then W2.2.
+- 2026-12-19: started. Service check done (plan file). Upstash replaced by a Postgres limiter. Waiting on: Better Stack (alerts DoD). Turnstile done.
+- Wave 1 merged: W2.1 schema v2 (#52, 08f9a59; reviewed, 9 findings fixed; 1184 pgTAP), W2.2 Web Push + purge-verifications Edge Functions (#51, 1ebd1a9; reviewed, 8 findings fixed; insert-to-push test in CI). Staging deploy 50530372971 green: both functions answer, Vault/function secrets set, VAPID public key in the web build.
+- Staging secrets set 2026-12-19/20: NOTIFY_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, PURGE_SECRET (GitHub `staging`); Turnstile keys in Vercel `mahol-staging` + GitHub `staging`.
+- Wave 2 started 2026-12-20: branches p2/w2.3-chat, p2/w2.4-after, p2/w2.5-safety (opus), p2/w2.6-admin. Paused once by the usage limit, resumed 09:30 PKT.
 ## Next step
 1. Finish Phase 2 waves per docs/phases/phase-2-plan.md; on resume, check open PRs (`gh pr list`) and the plan's Status section.
 2. Production setup (Terraform, release.yml once, monitoring) when the accounts exist: one session, see the report's "Needs from Abdullah".
