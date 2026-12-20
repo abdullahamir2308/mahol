@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { containsPii, isSensitiveKey, REDACTED, scrubString, scrubUrl, scrubValue } from "./pii";
+import {
+  containsPii,
+  isSensitiveKey,
+  REDACTED,
+  scrubSharePath,
+  scrubString,
+  scrubUrl,
+  scrubValue,
+} from "./pii";
 
 describe("scrubString", () => {
   it.each([
@@ -55,6 +63,17 @@ describe("isSensitiveKey", () => {
 });
 
 describe("scrubUrl", () => {
+  it("maps family share tokens to the route pattern (the token is the credential)", () => {
+    const token = "AbC-123_xyzAbC-123_xyzAbC-123_xyzAbC-123_x";
+    expect(scrubUrl(`/share/${token}`)).toBe("/share/[token]");
+    expect(scrubUrl(`https://mahol.app/share/${token}?utm=wa#top`)).toBe(
+      "https://mahol.app/share/[token]?utm=wa#top",
+    );
+    expect(scrubUrl("/share/[token]")).toBe("/share/[token]");
+    expect(scrubUrl(`/p/abc?next=/x`)).toBe("/p/abc?next=/x");
+    expect(scrubSharePath(`GET /share/${token} 200`)).toBe("GET /share/[token] 200");
+  });
+
   it("redacts sensitive query parameters and keeps the rest", () => {
     const url = scrubUrl("https://mahol.test/sign-in?phone=%2B923001234567&next=/p/abc&otp=123456");
     expect(url).toBe(

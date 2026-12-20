@@ -80,6 +80,7 @@ describe.skipIf(!INTEGRATION)("safety data paths (local Supabase)", () => {
     if (!adminKey || !url || !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(url)) return;
     const store = supabaseLimiterStore(
       createClient(url, adminKey, { auth: { persistSession: false } }) as never,
+      "integration-pepper",
     );
     const rule = { name: unique("otp_it").replace(/-/g, "_"), limit: 2, windowSeconds: 60 };
     const checks = [{ rule, subject: "+923001234567" }];

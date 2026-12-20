@@ -75,7 +75,8 @@ export function useTurnstile({
   siteKey,
   locale,
 }: {
-  siteKey: string;
+  /** null when the deployment has no real key: every request then fails the check. */
+  siteKey: string | null;
   locale: string;
 }): TurnstileHandle {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +92,7 @@ export function useTurnstile({
   }, []);
 
   useEffect(() => {
+    if (!siteKey) return;
     let cancelled = false;
     loadTurnstile()
       .then((api) => {
@@ -136,20 +138,24 @@ export function useTurnstile({
     };
   }, [siteKey, locale, settle]);
 
-  const getToken = useCallback((timeoutMs = 15_000) => {
-    if (token.current) return Promise.resolve(token.current);
-    return new Promise<string | null>((resolve) => {
-      const timer = window.setTimeout(() => {
-        waiters.current = waiters.current.filter((w) => w !== done);
-        resolve(null);
-      }, timeoutMs);
-      const done = (value: string | null) => {
-        window.clearTimeout(timer);
-        resolve(value);
-      };
-      waiters.current.push(done);
-    });
-  }, []);
+  const getToken = useCallback(
+    (timeoutMs = 15_000) => {
+      if (!siteKey) return Promise.resolve(null);
+      if (token.current) return Promise.resolve(token.current);
+      return new Promise<string | null>((resolve) => {
+        const timer = window.setTimeout(() => {
+          waiters.current = waiters.current.filter((w) => w !== done);
+          resolve(null);
+        }, timeoutMs);
+        const done = (value: string | null) => {
+          window.clearTimeout(timer);
+          resolve(value);
+        };
+        waiters.current.push(done);
+      });
+    },
+    [siteKey],
+  );
 
   const consume = useCallback(() => {
     token.current = null;

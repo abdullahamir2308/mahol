@@ -8,14 +8,18 @@
  * fails the build when that happens, and CI scans the client bundles for the key
  * (packages/config/ci/check-client-bundle.mjs).
  *
- * Keys are hashed (no phone numbers or IPs in the database) and namespaced by the database under
- * `ext:`. Admins can raise or lower a rule by name in `app_settings.rate_limits` without a deploy.
+ * Keys are HMAC-SHA256 digests under a server-only pepper (no phone numbers or IPs in the database,
+ * and a leaked table can't be reversed by hashing every Pakistani number) and namespaced by the
+ * database under `ext:`. Admins can raise or lower a rule by name in `app_settings.rate_limits`
+ * without a deploy.
  */
+import "server-only";
 import type { Database } from "@mahol/db";
 import type { RateLimitRule } from "@mahol/core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
+import { isLocalEnv } from "./auth-env";
 import { supabasePublicEnv } from "./supabase/env";
 
 type Env = Record<string, string | undefined>;
@@ -25,9 +29,21 @@ export function serverSecretKey(env: Env = process.env): string | undefined {
   return env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
 }
 
-/** True for the production deployment (the same switch as the cookie options). */
-export function isProductionEnv(env: Env = process.env): boolean {
-  return env.APP_ENV === "production" || env.NEXT_PUBLIC_APP_ENV === "production";
+/** The limiter is mandatory everywhere except local development and CI (staging included). */
+export function limiterRequired(env: Env = process.env): boolean {
+  return !isLocalEnv(env);
+}
+
+/**
+ * The HMAC pepper for limiter keys: `RATE_LIMIT_PEPPER`, else one derived from the service-role key
+ * (so it is as secret as the key and never a constant in the code). null without either; there is
+ * no limiter then anyway.
+ */
+export function rateLimitPepper(env: Env = process.env): string | null {
+  const configured = env.RATE_LIMIT_PEPPER?.trim();
+  if (configured) return configured;
+  const key = serverSecretKey(env);
+  return key ? createHmac("sha256", key).update("mahol:rate-limit-pepper:v1").digest("hex") : null;
 }
 
 let adminClient: SupabaseClient<Database> | undefined;
@@ -43,6 +59,8 @@ function limiterClient(key: string): SupabaseClient<Database> {
 
 /** Minimal surface of the limiter, so the logic is unit-tested with a fake. */
 export interface LimiterStore {
+  /** Server-only HMAC key for subjects (see rateLimitPepper). */
+  pepper: string;
   /** Counts one hit and answers whether it's within `limit` (fixed window). */
   hit(
     key: string,
@@ -55,9 +73,13 @@ export interface LimiterStore {
 
 const OVERRIDE_TTL_MS = 60_000;
 
-export function supabaseLimiterStore(client: SupabaseClient<Database>): LimiterStore {
+export function supabaseLimiterStore(
+  client: SupabaseClient<Database>,
+  pepper: string,
+): LimiterStore {
   let cached: { at: number; value: Record<string, unknown> } | undefined;
   return {
+    pepper,
     async hit(key, limit, windowSeconds) {
       const { data, error } = await client.rpc("check_rate_limit", {
         p_key: key,
@@ -88,12 +110,13 @@ export function supabaseLimiterStore(client: SupabaseClient<Database>): LimiterS
 
 /**
  * The limiter for this deployment, or null when no service-role key is configured (local dev and
- * CI e2e builds without one). Callers decide what null means (OTP: open outside production,
- * refused in production).
+ * CI e2e builds without one). Callers decide what null means (OTP: skipped locally, refused on
+ * staging and production, see limiterRequired).
  */
 export function defaultLimiterStore(env: Env = process.env): LimiterStore | null {
   const key = serverSecretKey(env);
-  return key ? supabaseLimiterStore(limiterClient(key)) : null;
+  const pepper = rateLimitPepper(env);
+  return key && pepper ? supabaseLimiterStore(limiterClient(key), pepper) : null;
 }
 
 /** A positive integer override (capped like the database's), else the rule's own limit. */
@@ -105,9 +128,9 @@ export function effectiveLimit(rule: RateLimitRule, overrides: Record<string, un
   return rule.limit;
 }
 
-/** sha256, hex, first 32 characters: stable per value, not reversible from the database alone. */
-export function hashKeyPart(value: string): string {
-  return createHash("sha256").update(value).digest("hex").slice(0, 32);
+/** HMAC-SHA256 under the pepper, hex, first 32 characters: stable per value, not reversible. */
+export function hashKeyPart(value: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(value).digest("hex").slice(0, 32);
 }
 
 export type LimitCheck =
@@ -124,7 +147,7 @@ export async function checkLimits(
 ): Promise<LimitCheck> {
   const overrides = await store.overrides().catch(() => ({}));
   for (const { rule, subject } of checks) {
-    const key = `${rule.name}:${hashKeyPart(subject)}`;
+    const key = `${rule.name}:${hashKeyPart(subject, store.pepper)}`;
     const result = await store.hit(key, effectiveLimit(rule, overrides), rule.windowSeconds);
     if (!result.allowed) {
       const reset = result.resetAt ? Date.parse(result.resetAt) : Number.NaN;
@@ -138,12 +161,14 @@ export async function checkLimits(
 }
 
 /**
- * The client's IP as the platform reports it. On Vercel `x-real-ip` and the first
- * `x-forwarded-for` entry are set by the edge (a client can't spoof them). IPv6 addresses are cut
- * to their /64 network: one device can rotate through a whole /64, so it counts as one client.
- * null when there is no usable address (local dev without a proxy).
+ * The client's IP as the platform reports it. Only on Vercel (`VERCEL` is set) are `x-real-ip` and
+ * the first `x-forwarded-for` entry trusted: Vercel's edge overwrites them, so a client can't spoof
+ * them. Anywhere else (`next start` behind an unknown proxy, or none) anyone could send the headers
+ * and rotate them to dodge the per-IP limit, so the IP is unknown and only the per-phone limits
+ * apply. IPv6 addresses are cut to their /64 network: one device can rotate through a whole /64.
  */
-export function clientIp(headers: Pick<Headers, "get">): string | null {
+export function clientIp(headers: Pick<Headers, "get">, env: Env = process.env): string | null {
+  if (!env.VERCEL) return null;
   const candidates = [headers.get("x-real-ip"), headers.get("x-forwarded-for")?.split(",")[0]].map(
     (v) => v?.trim(),
   );

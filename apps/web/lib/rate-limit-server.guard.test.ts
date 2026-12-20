@@ -44,6 +44,11 @@ describe("service-role key containment", () => {
     expect(readers).toEqual(["lib/rate-limit-server.ts"]);
   });
 
+  it("the limiter module is marked server-only (a client import fails the Next.js build)", () => {
+    const limiter = files.find((f) => f.path === "lib/rate-limit-server.ts");
+    expect(limiter?.text).toMatch(/^import "server-only";$/m);
+  });
+
   it("the limiter is used only by server code (route handlers and server modules)", () => {
     const users = files
       // Type-only imports carry no code (and no key) into a bundle.

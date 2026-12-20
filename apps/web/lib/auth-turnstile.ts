@@ -3,10 +3,13 @@
  * siteverify before Supabase Auth is asked to send an SMS. Server only (reads the secret key).
  *
  * Keys: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (public, built into the sign-in page) and
- * `TURNSTILE_SECRET_KEY` (server). When either is unset, Cloudflare's published test keys are used
- * (they always pass), so local dev and CI work without an account. Production refuses to run on
- * test keys: the OTP route then answers 503 instead of sending SMS unprotected.
+ * `TURNSTILE_SECRET_KEY` (server). Locally and in CI (APP_ENV development/test or unset off Vercel),
+ * an unset key falls back to Cloudflare's published test keys (they always pass), so no account is
+ * needed. Everywhere else (staging, production) a missing key or a Cloudflare TEST key counts as
+ * unset: the sign-in page gets no site key and the OTP route answers 503 instead of sending SMS
+ * unprotected.
  */
+import { isLocalEnv } from "./auth-env";
 
 export const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
 export const TURNSTILE_TEST_SECRET_KEY = "1x0000000000000000000000000000000AA";
@@ -16,20 +19,38 @@ export const TURNSTILE_ACTION = "otp";
 
 type Env = Record<string, string | undefined>;
 
-/** Site key for the widget. Literal access so Next.js inlines it. */
-export function turnstileSiteKey(): string {
-  return process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || TURNSTILE_TEST_SITE_KEY;
+/** Cloudflare's documented dummy keys (always pass / always fail / force a challenge). */
+const TEST_SITE_KEY = /^[123]x0{20}[A-F]{2}$/;
+const TEST_SECRET_KEY = /^[123]x0{31}AA$/;
+
+export const isTestSiteKey = (key: string) => TEST_SITE_KEY.test(key);
+export const isTestSecretKey = (key: string) => TEST_SECRET_KEY.test(key);
+
+/**
+ * Site key for the widget, or null on staging/production when there is no real key (the form then
+ * reports the check as failed; the server would refuse anyway). Literal access so Next.js inlines it.
+ */
+export function turnstileSiteKey(
+  env: Env = process.env,
+  configured: string | undefined = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+): string | null {
+  const key = configured?.trim();
+  if (isLocalEnv(env)) return key || TURNSTILE_TEST_SITE_KEY;
+  return key && !isTestSiteKey(key) ? key : null;
 }
 
 export type TurnstileSecret = { secret: string; test: boolean } | { secret: null; test: false };
 
-/** The secret to verify with, or `{ secret: null }` when production has none (fail closed). */
+/** The secret to verify with, or `{ secret: null }` when a deployed env has no real one (fail closed). */
 export function turnstileSecret(env: Env = process.env): TurnstileSecret {
   const configured = env.TURNSTILE_SECRET_KEY?.trim();
-  if (configured) return { secret: configured, test: configured === TURNSTILE_TEST_SECRET_KEY };
-  const production = env.APP_ENV === "production" || env.NEXT_PUBLIC_APP_ENV === "production";
-  if (production) return { secret: null, test: false };
-  return { secret: TURNSTILE_TEST_SECRET_KEY, test: true };
+  if (isLocalEnv(env)) {
+    const secret = configured || TURNSTILE_TEST_SECRET_KEY;
+    return { secret, test: isTestSecretKey(secret) };
+  }
+  return configured && !isTestSecretKey(configured)
+    ? { secret: configured, test: false }
+    : { secret: null, test: false };
 }
 
 export type TurnstileFailure =

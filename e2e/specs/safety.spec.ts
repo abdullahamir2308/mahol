@@ -313,6 +313,9 @@ test("family link opens logged out, then stops when revoked or expired", async (
   const response = await visitor.goto(new URL(url).pathname);
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
   expect(response?.headers()["x-robots-tag"]).toContain("noindex");
+  const cacheControl = response?.headers()["cache-control"] ?? "";
+  expect(cacheControl).toContain("private");
+  expect(cacheControl).toContain("no-store");
   await expect(visitor.getByRole("heading", { level: 1, name: title })).toBeVisible();
   await expect(visitor.getByText("E2E gate 7, Jinnah Park")).toBeVisible();
   await expect(visitor.getByTestId("family-expiry")).toContainText("This link works until");

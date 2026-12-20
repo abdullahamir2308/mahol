@@ -62,7 +62,7 @@ export function SignInForm({
   /** Enabled sign-in countries (database config), in display order. At least one. */
   countries: readonly PhoneCountry[];
   /** Cloudflare Turnstile site key and its strings (catalog namespace `safety.turnstile`). */
-  turnstile: { siteKey: string; label: string; failed: string };
+  turnstile: { siteKey: string | null; label: string; failed: string };
 }) {
   const t = useTranslations("auth");
   const brand = useTranslations("brand")("name");

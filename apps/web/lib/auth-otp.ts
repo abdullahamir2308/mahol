@@ -1,13 +1,15 @@
 /**
  * POST /auth/otp, the logic (W2.5). Server only. Order matters:
  *
- *   1. body + phone shape (enabled countries)     400 invalid_phone / captcha_failed
+ *   1. body shape (zod)                           400 invalid_phone / captcha_failed
  *   2. Cloudflare Turnstile siteverify            403 captcha_failed (503 if Cloudflare is down)
- *   3. per-IP, then per-phone limits (Postgres)   429 rate_limited + Retry-After
- *   4. Supabase Auth signInWithOtp                200 / mapped Auth error
+ *   3. phone from an enabled country (database)   400 invalid_phone
+ *   4. per-IP, then per-phone limits (Postgres)   429 rate_limited + Retry-After
+ *   5. Supabase Auth signInWithOtp                200 / mapped Auth error
  *
- * Turnstile runs before the limits, so a bot without a valid token can't use up a real person's
- * per-phone budget. Every dependency is injected, so this is unit-tested without the network.
+ * Nothing touches the database before Turnstile has passed, so a bot can't use this route to load
+ * the database or use up a real person's per-phone budget. Every dependency is injected, so this is
+ * unit-tested without the network.
  */
 import {
   findPhoneCountry,
@@ -82,9 +84,6 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
   }
   const { phone, turnstileToken, locale = "en" } = parsed.data;
 
-  const countries = await deps.countries();
-  if (!findPhoneCountry(phone, countries)) return fail(400, "invalid_phone");
-
   if (!deps.verifyCaptcha) {
     deps.log("auth.otp.captcha_unconfigured", {});
     return fail(503, "unavailable");
@@ -96,6 +95,9 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
       ? fail(503, "unavailable")
       : fail(403, "captcha_failed");
   }
+
+  const countries = await deps.countries();
+  if (!findPhoneCountry(phone, countries)) return fail(400, "invalid_phone");
 
   if (deps.limits.check) {
     let result: LimitCheck;

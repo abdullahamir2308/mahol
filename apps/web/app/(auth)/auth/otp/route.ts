@@ -1,5 +1,6 @@
 import { handleOtpRequest, otpLimitChecks } from "@/lib/auth-otp";
 import { SIGNUP_GATE_DISTINCT_ID } from "@/lib/auth-paths";
+import { isLocalEnv } from "@/lib/auth-env";
 import { turnstileSecret, verifyTurnstile } from "@/lib/auth-turnstile";
 import { isFeatureEnabled } from "@/lib/flags";
 import { logger, withRequestContext } from "@/lib/log";
@@ -9,7 +10,7 @@ import {
   checkLimits,
   clientIp,
   defaultLimiterStore,
-  isProductionEnv,
+  limiterRequired,
 } from "@/lib/rate-limit-server";
 import { supabasePublicEnv } from "@/lib/supabase/env";
 import type { Database } from "@mahol/db";
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 let warnedNoLimiter = false;
+let warnedNoIp = false;
 
 /** No session needed to ask for a code: a bare publishable-key client, nothing persisted. */
 function authClient() {
@@ -55,6 +57,11 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
     );
 
   const ip = clientIp(request.headers);
+  if (!ip && !warnedNoIp && !isLocalEnv()) {
+    // Off Vercel the forwarding headers aren't trusted: only the per-phone limits apply then.
+    warnedNoIp = true;
+    logger.warn("auth.otp.ip_unknown", { reason: "no trusted client IP; per-IP limit skipped" });
+  }
   const secret = turnstileSecret();
   const store = defaultLimiterStore();
   if (!store && !warnedNoLimiter) {
@@ -78,7 +85,7 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
       check: store
         ? ({ ip: from, phone }) => checkLimits(store, otpLimitChecks(from, phone))
         : null,
-      required: isProductionEnv(),
+      required: limiterRequired(),
     },
     ip,
     allowSignup: () =>

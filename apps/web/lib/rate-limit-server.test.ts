@@ -7,16 +7,20 @@ import {
   effectiveLimit,
   hashKeyPart,
   ipv6Network,
-  isProductionEnv,
+  limiterRequired,
+  rateLimitPepper,
   serverSecretKey,
   supabaseLimiterStore,
   type LimiterStore,
 } from "./rate-limit-server";
 
+const PEPPER = "test-pepper";
+
 function memoryStore(overrides: Record<string, unknown> = {}) {
   const hits = new Map<string, number>();
   const calls: { key: string; limit: number; windowSeconds: number }[] = [];
   const store: LimiterStore = {
+    pepper: PEPPER,
     async hit(key, limit, windowSeconds) {
       calls.push({ key, limit, windowSeconds });
       const n = (hits.get(key) ?? 0) + 1;
@@ -30,6 +34,7 @@ function memoryStore(overrides: Record<string, unknown> = {}) {
 
 const NOW = Date.parse("2026-12-20T10:30:00.000Z");
 const headers = (h: Record<string, string>) => new Headers(h);
+const ON_VERCEL = { VERCEL: "1" };
 
 describe("config", () => {
   it("prefers the new secret key and never invents one", () => {
@@ -41,10 +46,24 @@ describe("config", () => {
     expect(defaultLimiterStore({})).toBeNull();
   });
 
-  it("knows production", () => {
-    expect(isProductionEnv({ APP_ENV: "production" })).toBe(true);
-    expect(isProductionEnv({ NEXT_PUBLIC_APP_ENV: "production" })).toBe(true);
-    expect(isProductionEnv({ NEXT_PUBLIC_APP_ENV: "staging" })).toBe(false);
+  it("requires the limiter everywhere but local development and CI", () => {
+    expect(limiterRequired({ APP_ENV: "production" })).toBe(true);
+    expect(limiterRequired({ NEXT_PUBLIC_APP_ENV: "staging" })).toBe(true);
+    expect(limiterRequired({ APP_ENV: "staging", NEXT_PUBLIC_APP_ENV: "development" })).toBe(true);
+    expect(limiterRequired({ VERCEL: "1" })).toBe(true); // deployed without a tag: strict
+    expect(limiterRequired({})).toBe(false);
+    expect(limiterRequired({ APP_ENV: "test" })).toBe(false);
+    expect(limiterRequired({ NEXT_PUBLIC_APP_ENV: "development" })).toBe(false);
+  });
+
+  it("peppers with RATE_LIMIT_PEPPER, else a value derived from the secret key, never a constant", () => {
+    expect(rateLimitPepper({ RATE_LIMIT_PEPPER: " p " })).toBe("p");
+    const derived = rateLimitPepper({ SUPABASE_SECRET_KEY: "sb_secret_a" });
+    expect(derived).toMatch(/^[0-9a-f]{64}$/);
+    expect(derived).not.toContain("sb_secret_a");
+    expect(rateLimitPepper({ SUPABASE_SECRET_KEY: "sb_secret_b" })).not.toBe(derived);
+    expect(rateLimitPepper({ SUPABASE_SECRET_KEY: "sb_secret_a" })).toBe(derived);
+    expect(rateLimitPepper({})).toBeNull();
   });
 });
 
@@ -66,9 +85,17 @@ describe("checkLimits", () => {
   it("hashes subjects so phone numbers never reach the database", async () => {
     const { store, calls } = memoryStore();
     await checkLimits(store, [{ rule: OTP_RATE_LIMITS.phoneHour, subject: "+923001234567" }], NOW);
-    expect(calls[0]?.key).toBe(`otp_phone:${hashKeyPart("+923001234567")}`);
+    expect(calls[0]?.key).toBe(`otp_phone:${hashKeyPart("+923001234567", PEPPER)}`);
     expect(calls[0]?.key).not.toContain("3001234567");
     expect(calls[0]?.key.length).toBeLessThanOrEqual(190);
+  });
+
+  it("uses a keyed hash: another pepper gives another key, plain sha256 doesn't match", async () => {
+    const a = hashKeyPart("+923001234567", "one");
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(hashKeyPart("+923001234567", "two")).not.toBe(a);
+    const { createHash } = await import("node:crypto");
+    expect(createHash("sha256").update("+923001234567").digest("hex").slice(0, 32)).not.toBe(a);
   });
 
   it("allows up to the limit, then refuses with the seconds until the window resets", async () => {
@@ -101,6 +128,7 @@ describe("checkLimits", () => {
     await checkLimits(store, [{ rule: OTP_RATE_LIMITS.phoneHour, subject: "a" }], NOW);
     expect(calls[0]?.limit).toBe(2);
     const broken: LimiterStore = {
+      pepper: PEPPER,
       hit: store.hit,
       overrides: () => Promise.reject(new Error("down")),
     };
@@ -113,6 +141,7 @@ describe("checkLimits", () => {
 
   it("falls back to the whole window when the reset time is unknown", async () => {
     const store: LimiterStore = {
+      pepper: PEPPER,
       hit: async () => ({ allowed: false, resetAt: null }),
       overrides: async () => ({}),
     };
@@ -130,7 +159,7 @@ describe("supabaseLimiterStore", () => {
     }));
     const maybeSingle = vi.fn(async () => ({ data: { rate_limits: { otp_ip: 99 } }, error: null }));
     const from = vi.fn(() => ({ select: () => ({ limit: () => ({ maybeSingle }) }) }));
-    const store = supabaseLimiterStore({ rpc, from } as never);
+    const store = supabaseLimiterStore({ rpc, from } as never, PEPPER);
     expect(await store.hit("otp_ip:abc", 30, 3600)).toEqual({
       allowed: false,
       resetAt: "2026-12-20T11:00:00Z",
@@ -146,9 +175,10 @@ describe("supabaseLimiterStore", () => {
   });
 
   it("throws on a database error (the OTP route then fails open and logs)", async () => {
-    const store = supabaseLimiterStore({
-      rpc: async () => ({ data: null, error: { message: "permission denied" } }),
-    } as never);
+    const store = supabaseLimiterStore(
+      { rpc: async () => ({ data: null, error: { message: "permission denied" } }) } as never,
+      PEPPER,
+    );
     await expect(store.hit("k", 1, 60)).rejects.toThrow(/permission denied/);
   });
 });
@@ -156,22 +186,34 @@ describe("supabaseLimiterStore", () => {
 describe("clientIp", () => {
   it("prefers x-real-ip, then the first x-forwarded-for entry", () => {
     expect(
-      clientIp(headers({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.1" })),
+      clientIp(
+        headers({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.1" }),
+        ON_VERCEL,
+      ),
     ).toBe("203.0.113.9");
-    expect(clientIp(headers({ "x-forwarded-for": "198.51.100.1, 10.0.0.1" }))).toBe("198.51.100.1");
+    expect(clientIp(headers({ "x-forwarded-for": "198.51.100.1, 10.0.0.1" }), ON_VERCEL)).toBe(
+      "198.51.100.1",
+    );
+  });
+
+  it("trusts the forwarding headers only on Vercel (anyone can send them elsewhere)", () => {
+    const spoofable = headers({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.1" });
+    expect(clientIp(spoofable, {})).toBeNull();
+    expect(clientIp(spoofable, { APP_ENV: "production" })).toBeNull();
+    expect(clientIp(spoofable, ON_VERCEL)).toBe("203.0.113.9");
   });
 
   it("ignores garbage and returns null without an address", () => {
-    expect(clientIp(headers({ "x-forwarded-for": "not-an-ip" }))).toBeNull();
-    expect(clientIp(headers({}))).toBeNull();
+    expect(clientIp(headers({ "x-forwarded-for": "not-an-ip" }), ON_VERCEL)).toBeNull();
+    expect(clientIp(headers({}), ON_VERCEL)).toBeNull();
   });
 
   it("groups IPv6 clients by /64 and unwraps IPv4-mapped addresses", () => {
-    expect(clientIp(headers({ "x-real-ip": "2001:db8:1:2:aaaa:bbbb:cccc:dddd" }))).toBe(
+    expect(clientIp(headers({ "x-real-ip": "2001:db8:1:2:aaaa:bbbb:cccc:dddd" }), ON_VERCEL)).toBe(
       "2001:db8:1:2::/64",
     );
-    expect(clientIp(headers({ "x-real-ip": "2001:db8::1" }))).toBe("2001:db8:0:0::/64");
-    expect(clientIp(headers({ "x-forwarded-for": "[2001:db8:1:2::5]:443" }))).toBe(
+    expect(clientIp(headers({ "x-real-ip": "2001:db8::1" }), ON_VERCEL)).toBe("2001:db8:0:0::/64");
+    expect(clientIp(headers({ "x-forwarded-for": "[2001:db8:1:2::5]:443" }), ON_VERCEL)).toBe(
       "2001:db8:1:2::/64",
     );
     expect(ipv6Network("::ffff:203.0.113.9")).toBe("203.0.113.9");

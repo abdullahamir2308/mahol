@@ -24,6 +24,15 @@ const NETWORK_KEY = /^(x-forwarded-for|x-real-ip|forwarded|true-client-ip|cf-con
 
 const MAX_DEPTH = 8;
 
+// Family share links (W2.5): the token in /share/<token> IS the credential, so it never reaches a log,
+// Sentry or analytics. Mapped to the route pattern, like Next.js names the route.
+const SHARE_TOKEN_PATH = /(\/share\/)[^/?#\s]+/g;
+
+/** `/share/<token>` -> `/share/[token]` anywhere in a path or URL. */
+export function scrubSharePath(text: string): string {
+  return text.replace(SHARE_TOKEN_PATH, "$1[token]");
+}
+
 export function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY.test(key) || NETWORK_KEY.test(key);
 }
@@ -43,14 +52,16 @@ export function containsPii(text: string): boolean {
 
 /** Replaces emails and phone numbers inside free text. */
 export function scrubString(text: string): string {
-  return replacePhones(text.replace(EMAIL, EMAIL_PLACEHOLDER));
+  return replacePhones(scrubSharePath(text).replace(EMAIL, EMAIL_PLACEHOLDER));
 }
 
 /**
  * Scrubs a URL: sensitive query parameters are redacted, and emails or phone numbers in the path
  * or the remaining values are replaced. Relative URLs work too. Never throws.
  */
-export function scrubUrl(url: string): string {
+export function scrubUrl(input: string): string {
+  const pathEnd = input.indexOf("?") === -1 ? input.length : input.indexOf("?");
+  const url = scrubSharePath(input.slice(0, pathEnd)) + input.slice(pathEnd);
   const queryStart = url.indexOf("?");
   if (queryStart === -1) return scrubString(url);
 

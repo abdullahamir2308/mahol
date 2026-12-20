@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   SITEVERIFY_URL,
   TURNSTILE_TEST_SECRET_KEY,
+  TURNSTILE_TEST_SITE_KEY,
   turnstileSecret,
+  turnstileSiteKey,
   verifyTurnstile,
 } from "./auth-turnstile";
 
@@ -18,18 +20,46 @@ describe("turnstileSecret", () => {
       secret: "s3cret",
       test: false,
     });
+    expect(turnstileSecret({ APP_ENV: "production", TURNSTILE_SECRET_KEY: "s3cret" }).secret).toBe(
+      "s3cret",
+    );
   });
 
-  it("falls back to Cloudflare's test secret outside production", () => {
+  it("falls back to Cloudflare's test secret only locally and in CI", () => {
     expect(turnstileSecret({})).toEqual({ secret: TURNSTILE_TEST_SECRET_KEY, test: true });
-    expect(turnstileSecret({ NEXT_PUBLIC_APP_ENV: "staging" }).test).toBe(true);
+    expect(turnstileSecret({ APP_ENV: "test" }).test).toBe(true);
+    expect(
+      turnstileSecret({ TURNSTILE_SECRET_KEY: "2x0000000000000000000000000000000AA" }),
+    ).toEqual({ secret: "2x0000000000000000000000000000000AA", test: true });
   });
 
-  it("fails closed in production without a secret", () => {
-    expect(turnstileSecret({ APP_ENV: "production" })).toEqual({ secret: null, test: false });
+  it("fails closed on staging and production without a real secret (test keys count as unset)", () => {
+    for (const env of [
+      { APP_ENV: "production" },
+      { NEXT_PUBLIC_APP_ENV: "staging" },
+      { APP_ENV: "staging", TURNSTILE_SECRET_KEY: "" },
+      { APP_ENV: "staging", TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEY },
+      { APP_ENV: "production", TURNSTILE_SECRET_KEY: "2x0000000000000000000000000000000AA" },
+      { VERCEL: "1" },
+    ]) {
+      expect(turnstileSecret(env), JSON.stringify(env)).toEqual({ secret: null, test: false });
+    }
+  });
+});
+
+describe("turnstileSiteKey", () => {
+  it("falls back to the test site key only locally and in CI", () => {
+    expect(turnstileSiteKey({}, undefined)).toBe(TURNSTILE_TEST_SITE_KEY);
+    expect(turnstileSiteKey({}, " 0x4AAAAreal ")).toBe("0x4AAAAreal");
+  });
+
+  it("gives no site key on staging/production without a real one", () => {
+    expect(turnstileSiteKey({ APP_ENV: "staging" }, undefined)).toBeNull();
+    expect(turnstileSiteKey({ APP_ENV: "production" }, TURNSTILE_TEST_SITE_KEY)).toBeNull();
     expect(
-      turnstileSecret({ NEXT_PUBLIC_APP_ENV: "production", TURNSTILE_SECRET_KEY: "" }).secret,
-    ).toBe(null);
+      turnstileSiteKey({ NEXT_PUBLIC_APP_ENV: "staging" }, "3x00000000000000000000FF"),
+    ).toBeNull();
+    expect(turnstileSiteKey({ APP_ENV: "production" }, "0x4AAAAreal")).toBe("0x4AAAAreal");
   });
 });
 

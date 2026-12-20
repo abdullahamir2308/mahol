@@ -55,9 +55,10 @@ const nextConfig: NextConfig = {
       },
       {
         // S15 family pages carry a secret token in the path (W2.5): never send it on as a Referer,
-        // never index. The page is force-dynamic, so Next already sends Cache-Control: no-store.
+        // never index, never store in a shared or browser cache (a revoked link must stop working).
         source: "/share/:token*",
         headers: [
+          { key: "Cache-Control", value: "private, no-store" },
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
         ],

@@ -49,6 +49,20 @@ Only the owner can run `release.yml`. It is `workflow_dispatch` only.
 
 Production needs every credential; unlike staging it fails instead of skipping. Environment `production` holds: vars `SUPABASE_PROJECT_REF`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`, `PRODUCTION_URL`, `PRODUCTION_DOMAIN`; secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, optionally `VERCEL_AUTOMATION_BYPASS_SECRET`.
 
+### Sign-in protection: Turnstile and the OTP limiter (W2.5)
+
+`POST /auth/otp` refuses to send codes (503) on any `APP_ENV` other than `development`/`test` unless it has a real Cloudflare Turnstile key pair AND the limiter's service-role key. Cloudflare's test keys count as unset there.
+
+| Variable | Where it lives | Staging | Production |
+|---|---|---|---|
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Vercel project env (build time) | `mahol-staging`, production target | `mahol`, production target |
+| `TURNSTILE_SECRET_KEY` | Vercel project env (runtime) | same | same |
+| `SUPABASE_SECRET_KEY` | GitHub Environment secret, passed at deploy with `vercel deploy --env` | secret in `staging` (a warning when missing; OTP then answers 503) | secret in `production`, or the Vercel project env; `release.yml` fails without either |
+| `RATE_LIMIT_PEPPER` | GitHub Environment secret, passed the same way | optional | optional (recommended) |
+| `APP_ENV` | set by the workflow at deploy (`--env`) | `staging` | `production` |
+
+`RATE_LIMIT_PEPPER` is the HMAC key for limiter keys. Without it, a pepper is derived from `SUPABASE_SECRET_KEY`, so rotating that key resets the counters (harmless). The workflows map the secrets to runtime-only names, so `next build` never sees the service-role key. `release.yml` checks the names with `vercel env ls` before building. Add the values with each CLI's own prompt (`gh secret set SUPABASE_SECRET_KEY --env staging`, `vercel env add TURNSTILE_SECRET_KEY production`), never in chat. Use a Turnstile widget whose hostnames list only that environment's domain. Limits and fail modes: `docs/DECISIONS.md` (2026-12-20).
+
 NEXT_PUBLIC values are inlined at build time and differ per environment, so production is built with production variables from the same commit. It does not promote the staging build (this deviates from the wording of §7.4 step 5 and is intentional).
 
 ## GitHub free plan: what is not enforced, and the manual steps for later

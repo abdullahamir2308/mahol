@@ -55,14 +55,35 @@ describe("handleOtpRequest", () => {
     expect(d.sendOtp).not.toHaveBeenCalled();
   });
 
-  it("refuses numbers outside the enabled countries before Turnstile", async () => {
+  it("refuses numbers outside the enabled countries (after Turnstile, before the limits)", async () => {
     const d = deps();
     expect(await handleOtpRequest({ ...BODY, phone: "+15551234567" }, d)).toMatchObject({
       status: 400,
       body: { error: "invalid_phone" },
     });
+    expect(d.verifyCaptcha).toHaveBeenCalledTimes(1);
+    expect(d.limits.check).not.toHaveBeenCalled();
+    expect(d.sendOtp).not.toHaveBeenCalled();
     expect(await handleOtpRequest("nonsense", d)).toMatchObject({ status: 400 });
-    expect(d.verifyCaptcha).not.toHaveBeenCalled();
+  });
+
+  it("never touches the database before Turnstile has passed", async () => {
+    const countries = vi.fn(async () => DEFAULT_PHONE_COUNTRIES);
+    const d = deps({
+      countries,
+      verifyCaptcha: vi.fn(async () => ({
+        ok: false as const,
+        reason: "rejected" as const,
+        codes: [],
+      })),
+    });
+    expect(await handleOtpRequest(BODY, d)).toMatchObject({ status: 403 });
+    expect(countries).not.toHaveBeenCalled();
+    expect(d.limits.check).not.toHaveBeenCalled();
+    expect(await handleOtpRequest(BODY, deps({ countries, verifyCaptcha: null }))).toMatchObject({
+      status: 503,
+    });
+    expect(countries).not.toHaveBeenCalled();
   });
 
   it("blocks the OTP when Turnstile fails, without touching the limits", async () => {
