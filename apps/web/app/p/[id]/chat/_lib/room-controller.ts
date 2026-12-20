@@ -465,33 +465,37 @@ export class ChatRoomController {
     }
     this.flushing = true;
     try {
+      let blocked = false;
       do {
         this.flushAgain = false;
-        await this.drain();
-      } while (this.flushAgain && this.started);
+        blocked = await this.drain();
+        // After a lost connection the backoff timer decides when to try again, not a new trigger.
+      } while (this.flushAgain && !blocked && this.started);
     } finally {
       this.flushing = false;
     }
   }
 
-  private async drain(): Promise<void> {
-    if (!this.online || nextChatToSend(this.queue) === null) return;
+  /** Sends what is queued. Returns true when the connection is the problem (try again later). */
+  private async drain(): Promise<boolean> {
+    if (!this.online) return true;
+    if (nextChatToSend(this.queue) === null) return false;
     let client: MaholClient;
     try {
       client = await this.deps.getClient();
     } catch {
       this.retryLater();
-      return;
+      return true;
     }
     for (;;) {
       const next = nextChatToSend(this.queue);
-      if (!next || !this.started) return;
+      if (!next || !this.started) return false;
       const result = await this.deps.send(client, {
         id: next.id,
         planId: this.options.planId,
         body: next.body,
       });
-      if (!this.started) return;
+      if (!this.started) return false;
       if (result.ok) {
         this.updateQueue((queue) => dequeueChat(queue, next.id));
         this.apply({ type: "sent", id: next.id });
@@ -501,7 +505,7 @@ export class ChatRoomController {
       this.updateQueue((queue) => markChatAttempt(queue, next.id, result.failure));
       if (result.failure === "network") {
         this.retryLater();
-        return;
+        return true;
       }
       this.apply({ type: "failed", id: next.id, failure: result.failure });
       if (
@@ -511,7 +515,7 @@ export class ChatRoomController {
       ) {
         // The next ones would fail the same way: park them with the same reason.
         this.parkWaiting(result.failure);
-        return;
+        return false;
       }
     }
   }
