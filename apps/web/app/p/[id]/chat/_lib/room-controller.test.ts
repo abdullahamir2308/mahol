@@ -600,6 +600,15 @@ describe("ChatRoomController", () => {
       expect(h.fetches.length).toBeGreaterThan(before);
     });
 
+    it("drops the newest message when a moderator hid it (the page no longer holds it)", async () => {
+      const h = harness({ messages: [msg(1), msg(2), msg(3)] });
+      h.controller.start();
+      await settle();
+      h.setPage({ messages: [msg(1), msg(2)], hasMore: false });
+      await h.controller.reconcile();
+      expect(h.controller.getSnapshot().items.map((i) => i.id)).toEqual([id(1), id(2)]);
+    });
+
     it("survives a failing read and tries again at the next trigger", async () => {
       const h = harness();
       h.controller.start();

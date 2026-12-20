@@ -39,8 +39,16 @@ export type ChatAction =
    * The newest page, fetched again after a reconnect or on a timer. Adds what was missed and drops
    * what the server no longer shows us in that range (hidden by a moderator, a blocked sender).
    * `complete`: the page held fewer rows than asked for, so it is the whole chat.
+   * `known`: ids of the server rows held when the fetch STARTED. One of those missing from the page
+   * is gone wherever it sorts, which is how the newest message disappears when it is hidden. A row
+   * not in `known` may have arrived while the fetch was in flight, so only its position can speak.
    */
-  | { type: "reconcile"; messages: readonly ChatMessage[]; complete: boolean }
+  | {
+      type: "reconcile";
+      messages: readonly ChatMessage[];
+      complete: boolean;
+      known?: ReadonlySet<string>;
+    }
   | { type: "queue"; message: ChatMessage }
   | { type: "sent"; id: string }
   | { type: "failed"; id: string; failure: ChatFailure }
@@ -111,7 +119,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const covered = (item: ChatItem): boolean =>
         oldest !== null &&
         newest !== null &&
-        compareChatMessages(item, newest) <= 0 &&
+        (compareChatMessages(item, newest) <= 0 || (action.known?.has(item.id) ?? false)) &&
         (action.complete || compareChatMessages(item, oldest) >= 0);
       const kept = base.filter(
         (item) => !fromServerRow(item) || freshIds.has(item.id) || !covered(item),

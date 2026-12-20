@@ -237,6 +237,42 @@ describe("reconcile after a reconnect", () => {
     expect(ids(state)).toEqual([id(1), id(2), id(3), id(4)]);
   });
 
+  it("drops the newest message when it was hidden, because the fetch started after we knew it", () => {
+    const local = initialChatState([msg(1), msg(2), msg(3)], false);
+    const known = new Set([id(1), id(2), id(3)]);
+    const state = run(local, {
+      type: "reconcile",
+      messages: [msg(1), msg(2)],
+      complete: true,
+      known,
+    });
+    expect(ids(state)).toEqual([id(1), id(2)]);
+  });
+
+  it("still keeps a newer message it did not know about when the fetch began", () => {
+    // msg 4 arrived over Realtime while the page was in flight: absent from the page, not in `known`.
+    const local = initialChatState([msg(1), msg(2), msg(3), msg(4)], false);
+    const state = run(local, {
+      type: "reconcile",
+      messages: [msg(1), msg(2), msg(3)],
+      complete: true,
+      known: new Set([id(1), id(2), id(3)]),
+    });
+    expect(ids(state)).toEqual([id(1), id(2), id(3), id(4)]);
+  });
+
+  it("a known row older than a full page is not dropped just for being absent", () => {
+    const local = initialChatState([msg(1), msg(2), msg(8)], true);
+    const state = run(local, {
+      type: "reconcile",
+      messages: [msg(2), msg(7), msg(9)],
+      complete: false,
+      known: new Set([id(1), id(2), id(8)]),
+    });
+    // msg 8 sits inside the page's range and is gone; msg 1 is older than the page and stays.
+    expect(ids(state)).toEqual([id(1), id(2), id(7), id(9)]);
+  });
+
   it("starts over from the newest page when it shares nothing with what we hold (a long outage)", () => {
     const local = initialChatState([msg(1), msg(2), msg(3)], false);
     const state = run(local, {

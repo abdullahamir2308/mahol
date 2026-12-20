@@ -329,13 +329,24 @@ export class ChatRoomController {
   async reconcile(): Promise<void> {
     if (!this.started || this.reconciling || !this.online) return;
     this.reconciling = true;
+    // What we already held when this fetch began: if it is missing from the page, it is gone.
+    const known = new Set(
+      this.state.items
+        .filter((item) => item.status === "sent" && !item.local)
+        .map((item) => item.id),
+    );
     try {
       const client = await this.deps.getClient();
       const page = await this.deps.fetchPage(client, this.options.planId, {
         limit: CHAT_PAGE_SIZE,
       });
       if (!this.started) return;
-      this.apply({ type: "reconcile", messages: page.messages, complete: !page.hasMore });
+      this.apply({
+        type: "reconcile",
+        messages: page.messages,
+        complete: !page.hasMore,
+        known,
+      });
       const delivered = new Set(page.messages.map((message) => message.id));
       this.updateQueue((queue) => dropDelivered(queue, delivered));
       this.learn(page.messages);
