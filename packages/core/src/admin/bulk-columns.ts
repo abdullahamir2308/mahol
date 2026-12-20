@@ -67,7 +67,7 @@ function columnFor(header: string): BulkColumn | null {
 
 /** One data row as the browser and the server exchange it. Every column is present; missing cells are "". */
 export const bulkRawValuesSchema = z.object(
-  Object.fromEntries(BULK_COLUMNS.map((column) => [column, z.string().max(CSV_MAX_FIELD_CHARS).default("")])) as Record<
+  Object.fromEntries(BULK_COLUMNS.map((column) => [column, z.string().trim().max(CSV_MAX_FIELD_CHARS).default("")])) as Record<
     BulkColumn,
     z.ZodDefault<z.ZodString>
   >,
