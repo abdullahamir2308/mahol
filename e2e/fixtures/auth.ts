@@ -19,7 +19,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomInt } from "node:crypto";
-import { adminClient, localSupabase } from "./supabase";
+import { adminClient, localSupabase, REMOTE_TARGET } from "./supabase";
 
 export const TEST_OTP = "123456";
 
@@ -47,6 +47,41 @@ function baseUrl(): string {
 
 export function signInUrl(next?: string): string {
   return next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Staging smoke: Turnstile bypass (apps/web/lib/auth-smoke.ts, DECISIONS 2026-12-21)
+// ---------------------------------------------------------------------------------------------
+
+/** Header the staging server accepts instead of a Turnstile token (APP_ENV=staging only). */
+export const SMOKE_HEADER = "x-mahol-smoke";
+const SMOKE_SECRET = process.env.SMOKE_BYPASS_SECRET ?? "";
+export const SMOKE_SKIP_REASON =
+  "signing in on a deployed URL needs SMOKE_BYPASS_SECRET (32+ characters; a real Turnstile widget can't be solved)";
+const SMOKE_PATHS = new Set(["/sign-in", "/auth/otp"]);
+
+/**
+ * Before opening /sign-in on a deployed URL: adds the smoke header to the sign-in page and the OTP
+ * request on that origin only (never to Supabase, Cloudflare or analytics), so the page renders no
+ * widget and the route skips Turnstile. Skips the test when the secret is not configured. A no-op
+ * locally (Cloudflare's test keys pass there).
+ */
+export async function allowSmokeSignIn(page: Page): Promise<void> {
+  if (!REMOTE_TARGET) return;
+  // The server ignores secrets under 32 characters, so skip rather than fail on a short one.
+  test.skip(SMOKE_SECRET.length < 32, SMOKE_SKIP_REASON);
+  const origin = new URL(baseUrl()).origin;
+  await page.route(
+    (url) => url.origin === origin && SMOKE_PATHS.has(url.pathname),
+    (route) =>
+      route.continue({ headers: { ...route.request().headers(), [SMOKE_HEADER]: SMOKE_SECRET } }),
+  );
+}
+
+/** Opens /sign-in (with the staging smoke header on a deployed URL). */
+export async function openSignIn(page: Page, next?: string): Promise<void> {
+  await allowSmokeSignIn(page);
+  await page.goto(signInUrl(next));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -85,7 +120,7 @@ export async function signInAs(
   index: TestUserIndex,
   options: { next?: string } = {},
 ): Promise<void> {
-  await page.goto(signInUrl(options.next));
+  await openSignIn(page, options.next);
   await requestCodeViaUi(page, TEST_USERS[index].national);
   await enterCodeViaUi(page);
   await page.waitForURL(

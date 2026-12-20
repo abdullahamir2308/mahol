@@ -38,6 +38,9 @@ export default defineConfig({
     extraHTTPHeaders: process.env.VERCEL_AUTOMATION_BYPASS_SECRET
       ? { "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET }
       : undefined,
+    // Staging smoke with the Turnstile bypass (fixtures/auth.ts allowSmokeSignIn): the header is added
+    // by page.route, which can't see requests a service worker handles, so the PWA worker is blocked.
+    serviceWorkers: externalUrl && process.env.SMOKE_BYPASS_SECRET ? "block" : "allow",
   },
   // Mobile first (docs/00-overview.md §3.2): every spec runs on a Pixel 5 profile.
   projects: [
