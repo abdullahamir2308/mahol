@@ -211,7 +211,7 @@ export interface AuditView {
 
 export async function loadAuditLog(
   client: MaholClient,
-  filter: { group?: AuditGroup; before?: string },
+  filter: { group?: AuditGroup; before?: { createdAt: string; id: string } },
 ): Promise<{ items: AuditView[]; hasMore: boolean }> {
   let query = client
     .from("audit_log")
@@ -220,7 +220,11 @@ export async function loadAuditLog(
     .order("id", { ascending: false })
     .limit(AUDIT_PAGE_SIZE + 1);
   if (filter.group) query = query.like("action", `${filter.group}.%`);
-  if (filter.before) query = query.lt("created_at", filter.before);
+  // Entries written in one transaction share a timestamp, so the cursor is (created_at, id).
+  if (filter.before) {
+    const { createdAt, id } = filter.before;
+    query = query.or(`created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id})`);
+  }
   const { data, error } = await query;
   if (error) fail(error);
   const page = pageOf(data, AUDIT_PAGE_SIZE);

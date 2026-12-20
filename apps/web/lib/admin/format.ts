@@ -35,3 +35,8 @@ export function distinct(values: readonly (string | null | undefined)[]): string
 export function pageOf<T>(rows: readonly T[], size: number): { items: T[]; hasMore: boolean } {
   return { items: rows.slice(0, size), hasMore: rows.length > size };
 }
+
+/** The current time in ms. A function of its own so pages read the clock in one place (and tests can fake it). */
+export function nowMs(): number {
+  return Date.now();
+}
