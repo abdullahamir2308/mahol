@@ -56,7 +56,10 @@ async function person(gender: "female" | "male", firstName: string): Promise<Per
   const client = createClient(url, publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const signedIn = await client.auth.signInWithPassword({ phone: user.phone, password: user.password });
+  const signedIn = await client.auth.signInWithPassword({
+    phone: user.phone,
+    password: user.password,
+  });
   if (signedIn.error) throw signedIn.error;
   const interests = await adminClient().from("interests").select("id").limit(3);
   if (interests.error) throw interests.error;
@@ -124,7 +127,11 @@ test("hide from men: after she switches it on, a man can't see her profile or na
   await toggle.click();
   await expect(woman.getByText("Saved")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  const row = await adminClient().from("profiles").select("hide_from_men").eq("id", her.userId).single();
+  const row = await adminClient()
+    .from("profiles")
+    .select("hide_from_men")
+    .eq("id", her.userId)
+    .single();
   expect(row.data?.hide_from_men).toBe(true);
 
   // He no longer sees her profile, nor her name as the host of the plan he's in.
@@ -169,7 +176,9 @@ test("block hides content both ways", async ({ browser }) => {
     [pageB, `/u/${a.userId}`],
   ] as const) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).not.toContainText(/E2E Plan of|Ayesha|Bushra/);
+    await expect(page.getByRole("heading", { level: 1 })).not.toContainText(
+      /E2E Plan of|Ayesha|Bushra/,
+    );
     await expect(page.locator("main")).not.toContainText(/E2E Plan of [AB]|Ayesha|Bushra/);
   }
   // B was removed from A's plan.
@@ -251,9 +260,11 @@ test("verification upload -> pending status", async ({ browser }) => {
       mimeType: "image/png",
       buffer: PNG,
     });
-    await expect(page.getByRole("img", { name: new RegExp(`^Preview: `) }).nth(
-      ["front", "back", "selfie"].indexOf(kind),
-    )).toBeVisible();
+    await expect(
+      page
+        .getByRole("img", { name: new RegExp(`^Preview: `) })
+        .nth(["front", "back", "selfie"].indexOf(kind)),
+    ).toBeVisible();
   }
   await page.getByRole("button", { name: "Send for review" }).click();
   await expect(page.getByTestId("verify-status-pending")).toBeVisible({ timeout: 20_000 });
@@ -266,7 +277,9 @@ test("verification upload -> pending status", async ({ browser }) => {
     .single();
   expect(row.data?.status).toBe("pending");
   for (const path of [row.data?.cnic_front_path, row.data?.cnic_back_path, row.data?.selfie_path]) {
-    expect(path).toMatch(new RegExp(`^${host.userId}/[A-Za-z0-9_-]{22}-(front|back|selfie)\\.jpg$`));
+    expect(path).toMatch(
+      new RegExp(`^${host.userId}/[A-Za-z0-9_-]{22}-(front|back|selfie)\\.jpg$`),
+    );
   }
   // The files are private: no public URL serves them.
   const { url } = localSupabase();
@@ -310,19 +323,28 @@ test("family link opens logged out, then stops when revoked or expired", async (
   expect(head).not.toContain("Jinnah Park");
 
   // The host turns it off; the page becomes the calm "isn't available" state.
-  await hostPage.getByTestId("family-links").getByRole("button", { name: /Turn off/ }).first().click();
+  await hostPage
+    .getByTestId("family-links")
+    .getByRole("button", { name: /Turn off/ })
+    .first()
+    .click();
   await expect(hostPage.getByText("No family links yet.")).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByTestId("family-unavailable")).toBeVisible();
   expect(await visitor.content()).not.toContain(title);
 
   // A second link that has expired is unavailable too.
-  const { data: created, error } = await host.client.rpc("create_family_link", { p_plan_id: planId });
+  const { data: created, error } = await host.client.rpc("create_family_link", {
+    p_plan_id: planId,
+  });
   expect(error).toBeNull();
   const link = (created as { id: string; token: string }[])[0]!;
   const expired = await adminClient()
     .from("family_share_links")
-    .update({ created_at: new Date(Date.now() - 7_200_000).toISOString(), expires_at: new Date(Date.now() - 60_000).toISOString() })
+    .update({
+      created_at: new Date(Date.now() - 7_200_000).toISOString(),
+      expires_at: new Date(Date.now() - 60_000).toISOString(),
+    })
     .eq("id", link.id);
   expect(expired.error).toBeNull();
   await visitor.goto(`/share/${link.token}`);

@@ -39,7 +39,8 @@ export type TurnstileFailure =
   | "wrong_hostname"
   | "unavailable"; // siteverify could not be reached or answered garbage
 
-export type TurnstileResult = { ok: true } | { ok: false; reason: TurnstileFailure; codes: string[] };
+export type TurnstileResult =
+  { ok: true } | { ok: false; reason: TurnstileFailure; codes: string[] };
 
 interface SiteverifyResponse {
   success?: unknown;
@@ -82,7 +83,8 @@ export async function verifyTurnstile(
       signal: AbortSignal.timeout(options.timeoutMs ?? 5_000),
       cache: "no-store",
     });
-    if (!response.ok) return { ok: false, reason: "unavailable", codes: [`http_${response.status}`] };
+    if (!response.ok)
+      return { ok: false, reason: "unavailable", codes: [`http_${response.status}`] };
     payload = (await response.json()) as SiteverifyResponse;
   } catch {
     return { ok: false, reason: "unavailable", codes: ["network"] };
@@ -93,7 +95,11 @@ export async function verifyTurnstile(
     : [];
   if (payload.success !== true) {
     // internal-error is Cloudflare's own problem, not the visitor's.
-    return { ok: false, reason: codes.includes("internal-error") ? "unavailable" : "rejected", codes };
+    return {
+      ok: false,
+      reason: codes.includes("internal-error") ? "unavailable" : "rejected",
+      codes,
+    };
   }
   if (!options.test) {
     const action = options.action ?? TURNSTILE_ACTION;

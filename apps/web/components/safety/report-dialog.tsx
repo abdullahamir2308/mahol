@@ -132,7 +132,10 @@ export default function ReportDialog({
           send();
         }}
       >
-        <fieldset className="flex flex-col gap-2" aria-describedby={error ? `${groupId}-err` : undefined}>
+        <fieldset
+          className="flex flex-col gap-2"
+          aria-describedby={error ? `${groupId}-err` : undefined}
+        >
           <legend className="mb-2 text-body font-semibold text-ink">{t("reasonLabel")}</legend>
           {reasons.map((code) => (
             <label

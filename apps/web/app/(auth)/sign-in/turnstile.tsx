@@ -71,7 +71,13 @@ export interface TurnstileHandle {
   failed: boolean;
 }
 
-export function useTurnstile({ siteKey, locale }: { siteKey: string; locale: string }): TurnstileHandle {
+export function useTurnstile({
+  siteKey,
+  locale,
+}: {
+  siteKey: string;
+  locale: string;
+}): TurnstileHandle {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetId = useRef<string | null>(null);
   const token = useRef<string | null>(null);

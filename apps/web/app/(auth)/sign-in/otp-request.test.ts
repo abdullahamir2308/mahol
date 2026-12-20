@@ -42,9 +42,11 @@ describe("postOtpRequest", () => {
       await postOtpRequest({ phone: "+92", turnstileToken: "t", locale: "en" }, forbidden),
     ).toEqual({ ok: false, error: "captcha_failed" });
     const html = vi.fn(async () => new Response("<html>", { status: 502 }));
-    expect(await postOtpRequest({ phone: "+92", turnstileToken: "t", locale: "en" }, html)).toEqual({
-      ok: false,
-      error: "network",
-    });
+    expect(await postOtpRequest({ phone: "+92", turnstileToken: "t", locale: "en" }, html)).toEqual(
+      {
+        ok: false,
+        error: "network",
+      },
+    );
   });
 });

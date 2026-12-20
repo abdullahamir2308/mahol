@@ -12,7 +12,9 @@ const blobOf = (size: number) => new Blob([new Uint8Array(size)], { type: "image
 
 function fakeEnv(width: number, height: number, sizeAt: (q: number) => number) {
   const close = vi.fn();
-  const render = vi.fn(async (_image: unknown, _size: unknown, quality: number) => blobOf(sizeAt(quality)));
+  const render = vi.fn(async (_image: unknown, _size: unknown, quality: number) =>
+    blobOf(sizeAt(quality)),
+  );
   const env: CompressEnv = {
     decode: vi.fn(async () => ({ width, height, close })),
     render,

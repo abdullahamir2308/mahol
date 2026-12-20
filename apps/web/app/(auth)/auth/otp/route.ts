@@ -18,6 +18,7 @@ import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" };
+let warnedNoLimiter = false;
 
 /** No session needed to ask for a code: a bare publishable-key client, nothing persisted. */
 function authClient() {
@@ -47,11 +48,19 @@ function allowedHostnames(request: Request): string[] {
  */
 export const POST = withRequestContext("/auth/otp", async (request: Request) => {
   const body = await readJsonBody(request);
-  if (!body.ok) return Response.json({ ok: false, error: body.error }, { status: body.status, headers: NO_STORE });
+  if (!body.ok)
+    return Response.json(
+      { ok: false, error: body.error },
+      { status: body.status, headers: NO_STORE },
+    );
 
   const ip = clientIp(request.headers);
   const secret = turnstileSecret();
   const store = defaultLimiterStore();
+  if (!store && !warnedNoLimiter) {
+    warnedNoLimiter = true;
+    logger.warn("auth.otp.limiter_skipped", { reason: "no service-role key configured" });
+  }
   const client = authClient();
 
   const outcome = await handleOtpRequest(body.body, {
@@ -66,7 +75,9 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
           })
       : null,
     limits: {
-      check: store ? ({ ip: from, phone }) => checkLimits(store, otpLimitChecks(from, phone)) : null,
+      check: store
+        ? ({ ip: from, phone }) => checkLimits(store, otpLimitChecks(from, phone))
+        : null,
       required: isProductionEnv(),
     },
     ip,

@@ -16,7 +16,8 @@ export function pickSafetyMessages(
     ui: (messages as { ui: unknown }).ui,
     safety: Object.fromEntries(sections.map((s) => [s, safety[s]])),
   };
-  if (extra?.share) out.share = { family: (messages as { share: { family: unknown } }).share.family };
+  if (extra?.share)
+    out.share = { family: (messages as { share: { family: unknown } }).share.family };
   if (extra?.verify) out.verify = (messages as { verify: unknown }).verify;
   return out;
 }

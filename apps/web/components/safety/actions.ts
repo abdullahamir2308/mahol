@@ -23,8 +23,7 @@ import {
 
 export type SafetyFailure = { status: "error"; code: string; message: string };
 export type ReportResult =
-  | { status: "ok"; existing: boolean; blocked: boolean; blockFailed: boolean }
-  | SafetyFailure;
+  { status: "ok"; existing: boolean; blocked: boolean; blockFailed: boolean } | SafetyFailure;
 export type BlockResult = { status: "ok" } | SafetyFailure;
 
 async function failure(
@@ -50,7 +49,12 @@ export const reportContentAction = withActionContext(
 
     let existing: boolean;
     try {
-      const row = await reportContent(actor.client, { type: targetType, id: targetId }, reason, details);
+      const row = await reportContent(
+        actor.client,
+        { type: targetType, id: targetId },
+        reason,
+        details,
+      );
       existing = isExistingReport(row.created_at, Date.now());
     } catch (error) {
       const code = dbErrorCode(error);

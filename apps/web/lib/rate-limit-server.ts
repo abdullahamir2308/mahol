@@ -111,8 +111,7 @@ export function hashKeyPart(value: string): string {
 }
 
 export type LimitCheck =
-  | { allowed: true }
-  | { allowed: false; rule: string; retryAfterSeconds: number };
+  { allowed: true } | { allowed: false; rule: string; retryAfterSeconds: number };
 
 /**
  * Counts one hit per `[rule, subject]` in order and stops at the first that is over its limit.
@@ -145,10 +144,9 @@ export async function checkLimits(
  * null when there is no usable address (local dev without a proxy).
  */
 export function clientIp(headers: Pick<Headers, "get">): string | null {
-  const candidates = [
-    headers.get("x-real-ip"),
-    headers.get("x-forwarded-for")?.split(",")[0],
-  ].map((v) => v?.trim());
+  const candidates = [headers.get("x-real-ip"), headers.get("x-forwarded-for")?.split(",")[0]].map(
+    (v) => v?.trim(),
+  );
   for (const raw of candidates) {
     if (!raw) continue;
     const ip = raw.replace(/^\[|\](:\d+)?$/g, "");

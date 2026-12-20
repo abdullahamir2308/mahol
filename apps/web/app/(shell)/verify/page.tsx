@@ -38,7 +38,12 @@ export default async function VerifyPage() {
   if (latestRes.error) throw toMaholDbError(latestRes.error);
   const state = verificationState(Boolean(profile.is_verified_host), latestRes.data ?? null);
   const date = (iso: string) =>
-    format.dateTime(new Date(iso), { day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE });
+    format.dateTime(new Date(iso), {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: TIME_ZONE,
+    });
 
   const form = (
     <NextIntlClientProvider messages={pickMessages(messages, ["ui", "verify"])}>

@@ -65,7 +65,11 @@ describe("reportContentAction", () => {
 
   it("recognises an earlier open report for the same target", async () => {
     mocks.report.mockResolvedValue({ created_at: "2026-12-01T00:00:00Z" });
-    const result = await reportContentAction({ targetType: "user", targetId: OTHER, reason: "spam" });
+    const result = await reportContentAction({
+      targetType: "user",
+      targetId: OTHER,
+      reason: "spam",
+    });
     expect(result).toMatchObject({ status: "ok", existing: true });
   });
 
@@ -93,7 +97,11 @@ describe("reportContentAction", () => {
 
   it("surfaces the 10-per-day limit with its own message", async () => {
     mocks.report.mockRejectedValue(dbError("rate_limited"));
-    const result = await reportContentAction({ targetType: "plan", targetId: PLAN, reason: "spam" });
+    const result = await reportContentAction({
+      targetType: "plan",
+      targetId: PLAN,
+      reason: "spam",
+    });
     expect(result).toEqual({
       status: "error",
       code: "rate_limited",

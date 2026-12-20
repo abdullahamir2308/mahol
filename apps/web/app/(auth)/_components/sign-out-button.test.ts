@@ -24,7 +24,9 @@ describe("cleanUpPushBeforeSignOut", () => {
 
   it("swallows failures (offline, no service worker)", async () => {
     await expect(
-      cleanUpPushBeforeSignOut(1000, async () => ({ run: () => Promise.reject(new Error("offline")) })),
+      cleanUpPushBeforeSignOut(1000, async () => ({
+        run: () => Promise.reject(new Error("offline")),
+      })),
     ).resolves.toBeUndefined();
     await expect(
       cleanUpPushBeforeSignOut(1000, () => Promise.reject(new Error("chunk load failed"))),

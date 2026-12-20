@@ -36,7 +36,10 @@ export default function SafetyMenuSheet({
                 <Flag aria-hidden="true" className="size-5 shrink-0" />
               )}
               <span className="flex-1">{item.label}</span>
-              <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted rtl:rotate-180" />
+              <ChevronRight
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted rtl:rotate-180"
+              />
             </button>
           </li>
         ))}

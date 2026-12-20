@@ -44,7 +44,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t("metaTitle"),
     description: null,
-    robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
+    robots: {
+      index: false,
+      follow: false,
+      nocache: true,
+      googleBot: { index: false, follow: false },
+    },
     referrer: "no-referrer",
     openGraph: null,
     twitter: null,
@@ -99,7 +104,11 @@ export default async function FamilySharePage({ params }: Params) {
     );
   }
 
-  const [format, when, locale] = await Promise.all([getFormatter(), getWhenFormatter(), getLocale()]);
+  const [format, when, locale] = await Promise.all([
+    getFormatter(),
+    getWhenFormatter(),
+    getLocale(),
+  ]);
   const startsAt = new Date(link.starts_at);
   const endsAt = link.ends_at ? new Date(link.ends_at) : null;
   const city = locale === "ur" ? link.city_name_ur : link.city_name_en;
@@ -148,7 +157,9 @@ export default async function FamilySharePage({ params }: Params) {
               leading={<DateTile date={link.starts_at} size="lg" />}
               label={t("when")}
               primary={day}
-              secondary={<time dateTime={startsAt.toISOString()}>{when.timeRange(startsAt, endsAt)}</time>}
+              secondary={
+                <time dateTime={startsAt.toISOString()}>{when.timeRange(startsAt, endsAt)}</time>
+              }
             />
           </li>
           {where ? (
@@ -170,7 +181,9 @@ export default async function FamilySharePage({ params }: Params) {
               icon={<User className="size-5" />}
               label={t("host")}
               primary={
-                hostName ? withBdiName((name) => t("hostedBy", { name }), hostName) : t("hostHidden")
+                hostName
+                  ? withBdiName((name) => t("hostedBy", { name }), hostName)
+                  : t("hostHidden")
               }
             />
           </li>
@@ -183,17 +196,27 @@ export default async function FamilySharePage({ params }: Params) {
           </li>
         </ul>
 
-        <p className="flex items-start gap-2 rounded-tile bg-sand p-3 text-meta text-ink" data-testid="family-expiry">
+        <p
+          className="flex items-start gap-2 rounded-tile bg-sand p-3 text-meta text-ink"
+          data-testid="family-expiry"
+        >
           <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {t("expires", { date: expires })}
         </p>
 
-        <section aria-labelledby="about-brand" className="flex flex-col gap-2 border-t border-line pt-6">
+        <section
+          aria-labelledby="about-brand"
+          className="flex flex-col gap-2 border-t border-line pt-6"
+        >
           <h2 id="about-brand" className="text-heading">
             {t("aboutTitle", { brand: brand("name") })}
           </h2>
           <p className="text-body text-muted">{t("aboutBody", { brand: brand("name") })}</p>
-          <Link href="/" rel="noreferrer" className={buttonClassName({ variant: "secondary", className: "self-start" })}>
+          <Link
+            href="/"
+            rel="noreferrer"
+            className={buttonClassName({ variant: "secondary", className: "self-start" })}
+          >
             {t("cta", { brand: brand("name") })}
           </Link>
         </section>

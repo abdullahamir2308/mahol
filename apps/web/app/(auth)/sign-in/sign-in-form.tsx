@@ -286,55 +286,55 @@ export function SignInForm({
         <p className="text-sm text-muted">{t("signIn.terms", { brand })}</p>
       </form>
     ) : (
-    <form
-      key="otp"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void verify(code);
-      }}
-      className="flex flex-col gap-6"
-    >
-      <div className="flex flex-col gap-2">
-        <h1 className="text-title">{t("signIn.otpHeading")}</h1>
-        <p className="text-body text-muted">
-          {t.rich("signIn.sentTo", { phone: formatPhone(phone, countries), ltr })}
-        </p>
-      </div>
-      <OtpInput
-        name="code"
-        value={code}
-        onValueChange={(value) => {
-          setCode(value);
-          if (error) setError(null);
+      <form
+        key="otp"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void verify(code);
         }}
-        onComplete={(value) => void verify(value)}
-        error={errorText}
-        disabled={redirecting}
-        autoFocus
-      />
-      <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>
-        {redirecting ? t("signIn.redirecting") : t("signIn.verify")}
-      </Button>
-      <div className="flex flex-col items-stretch gap-2">
-        <Button
-          variant="secondary"
-          fullWidth
-          disabled={secondsLeft > 0 || redirecting}
-          onClick={() => void resend()}
-        >
-          {secondsLeft > 0
-            ? t.rich("signIn.resendIn", { time: formatCountdown(secondsLeft), ltr })
-            : t("signIn.resend")}
+        className="flex flex-col gap-6"
+      >
+        <div className="flex flex-col gap-2">
+          <h1 className="text-title">{t("signIn.otpHeading")}</h1>
+          <p className="text-body text-muted">
+            {t.rich("signIn.sentTo", { phone: formatPhone(phone, countries), ltr })}
+          </p>
+        </div>
+        <OtpInput
+          name="code"
+          value={code}
+          onValueChange={(value) => {
+            setCode(value);
+            if (error) setError(null);
+          }}
+          onComplete={(value) => void verify(value)}
+          error={errorText}
+          disabled={redirecting}
+          autoFocus
+        />
+        <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>
+          {redirecting ? t("signIn.redirecting") : t("signIn.verify")}
         </Button>
-        <Button variant="ghost" fullWidth disabled={redirecting} onClick={changeNumber}>
-          {t("signIn.changeNumber")}
-        </Button>
-      </div>
-      <p role="status" aria-live="polite" className="text-sm text-muted">
-        {status}
-      </p>
-    </form>
+        <div className="flex flex-col items-stretch gap-2">
+          <Button
+            variant="secondary"
+            fullWidth
+            disabled={secondsLeft > 0 || redirecting}
+            onClick={() => void resend()}
+          >
+            {secondsLeft > 0
+              ? t.rich("signIn.resendIn", { time: formatCountdown(secondsLeft), ltr })
+              : t("signIn.resend")}
+          </Button>
+          <Button variant="ghost" fullWidth disabled={redirecting} onClick={changeNumber}>
+            {t("signIn.changeNumber")}
+          </Button>
+        </div>
+        <p role="status" aria-live="polite" className="text-sm text-muted">
+          {status}
+        </p>
+      </form>
     );
 
   return (

@@ -29,7 +29,9 @@ const files = sources(ROOT).map((path) => ({
 describe("service-role key containment", () => {
   it("no client component imports the server-only auth/limiter modules", () => {
     const offenders = files
-      .filter((f) => /^\s*["']use client["']/m.test(f.text.slice(0, 200)) && SERVER_ONLY.test(f.text))
+      .filter(
+        (f) => /^\s*["']use client["']/m.test(f.text.slice(0, 200)) && SERVER_ONLY.test(f.text),
+      )
       .map((f) => f.path);
     expect(offenders).toEqual([]);
   });
@@ -48,9 +50,9 @@ describe("service-role key containment", () => {
       .filter(
         (f) =>
           f.path !== "lib/rate-limit-server.ts" &&
-          [...f.text.matchAll(/^import\s+(type\s)?[^;]*?from\s+["'][^"']*rate-limit-server["']/gm)].some(
-            (m) => !m[1],
-          ),
+          [
+            ...f.text.matchAll(/^import\s+(type\s)?[^;]*?from\s+["'][^"']*rate-limit-server["']/gm),
+          ].some((m) => !m[1]),
       )
       .map((f) => f.path);
     expect(users).toEqual(["app/(auth)/auth/otp/route.ts"]);

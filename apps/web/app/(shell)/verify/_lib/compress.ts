@@ -118,7 +118,9 @@ export function browserCompressEnv(): CompressEnv {
 }
 
 /** 16 random bytes, base64url (22 characters): the unguessable part of an object name. */
-export function randomObjectId(bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(16))): string {
+export function randomObjectId(
+  bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(16)),
+): string {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

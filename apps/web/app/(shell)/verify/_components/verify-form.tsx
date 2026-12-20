@@ -8,7 +8,12 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { submitVerificationAction } from "../actions";
-import { browserCompressEnv, compressImage, CompressFailure, randomObjectId } from "../_lib/compress";
+import {
+  browserCompressEnv,
+  compressImage,
+  CompressFailure,
+  randomObjectId,
+} from "../_lib/compress";
 
 const BUCKET = "host-verifications";
 
@@ -145,8 +150,15 @@ export function VerifyForm({ userId }: { userId: string }) {
                     className="size-full object-cover"
                   />
                 ) : (
-                  <span className="flex size-full items-center justify-center text-muted" aria-hidden="true">
-                    {kind === "selfie" ? <Camera className="size-7" /> : <IdCard className="size-7" />}
+                  <span
+                    className="flex size-full items-center justify-center text-muted"
+                    aria-hidden="true"
+                  >
+                    {kind === "selfie" ? (
+                      <Camera className="size-7" />
+                    ) : (
+                      <IdCard className="size-7" />
+                    )}
                   </span>
                 )}
               </div>

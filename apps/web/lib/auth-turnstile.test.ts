@@ -27,9 +27,9 @@ describe("turnstileSecret", () => {
 
   it("fails closed in production without a secret", () => {
     expect(turnstileSecret({ APP_ENV: "production" })).toEqual({ secret: null, test: false });
-    expect(turnstileSecret({ NEXT_PUBLIC_APP_ENV: "production", TURNSTILE_SECRET_KEY: "" }).secret).toBe(
-      null,
-    );
+    expect(
+      turnstileSecret({ NEXT_PUBLIC_APP_ENV: "production", TURNSTILE_SECRET_KEY: "" }).secret,
+    ).toBe(null);
   });
 });
 

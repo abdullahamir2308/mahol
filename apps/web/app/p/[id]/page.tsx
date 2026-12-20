@@ -35,7 +35,11 @@ import type { Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FamilyShareEntry, HostSafetyMenu, ReportPlanButton } from "@/components/safety/entry-points";
+import {
+  FamilyShareEntry,
+  HostSafetyMenu,
+  ReportPlanButton,
+} from "@/components/safety/entry-points";
 import { HeroActions } from "./_components/hero-actions";
 import { JoinPanel, type JoinLabels } from "./_components/join-panel";
 import { ShareActions } from "./_components/share-actions";

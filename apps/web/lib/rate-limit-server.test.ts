@@ -33,9 +33,9 @@ const headers = (h: Record<string, string>) => new Headers(h);
 
 describe("config", () => {
   it("prefers the new secret key and never invents one", () => {
-    expect(serverSecretKey({ SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_SERVICE_ROLE_KEY: "old" })).toBe(
-      "sb_secret_x",
-    );
+    expect(
+      serverSecretKey({ SUPABASE_SECRET_KEY: "sb_secret_x", SUPABASE_SERVICE_ROLE_KEY: "old" }),
+    ).toBe("sb_secret_x");
     expect(serverSecretKey({ SUPABASE_SERVICE_ROLE_KEY: " old " })).toBe("old");
     expect(serverSecretKey({})).toBeUndefined();
     expect(defaultLimiterStore({})).toBeNull();
@@ -104,7 +104,9 @@ describe("checkLimits", () => {
       hit: store.hit,
       overrides: () => Promise.reject(new Error("down")),
     };
-    expect(await checkLimits(broken, [{ rule: OTP_RATE_LIMITS.phoneDay, subject: "b" }], NOW)).toEqual({
+    expect(
+      await checkLimits(broken, [{ rule: OTP_RATE_LIMITS.phoneDay, subject: "b" }], NOW),
+    ).toEqual({
       allowed: true,
     });
   });
@@ -114,9 +116,9 @@ describe("checkLimits", () => {
       hit: async () => ({ allowed: false, resetAt: null }),
       overrides: async () => ({}),
     };
-    expect(await checkLimits(store, [{ rule: OTP_RATE_LIMITS.phoneDay, subject: "x" }], NOW)).toEqual(
-      { allowed: false, rule: "otp_phone_day", retryAfterSeconds: 86_400 },
-    );
+    expect(
+      await checkLimits(store, [{ rule: OTP_RATE_LIMITS.phoneDay, subject: "x" }], NOW),
+    ).toEqual({ allowed: false, rule: "otp_phone_day", retryAfterSeconds: 86_400 });
   });
 });
 
@@ -153,9 +155,9 @@ describe("supabaseLimiterStore", () => {
 
 describe("clientIp", () => {
   it("prefers x-real-ip, then the first x-forwarded-for entry", () => {
-    expect(clientIp(headers({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.1" }))).toBe(
-      "203.0.113.9",
-    );
+    expect(
+      clientIp(headers({ "x-real-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.1" })),
+    ).toBe("203.0.113.9");
     expect(clientIp(headers({ "x-forwarded-for": "198.51.100.1, 10.0.0.1" }))).toBe("198.51.100.1");
   });
 
@@ -169,7 +171,9 @@ describe("clientIp", () => {
       "2001:db8:1:2::/64",
     );
     expect(clientIp(headers({ "x-real-ip": "2001:db8::1" }))).toBe("2001:db8:0:0::/64");
-    expect(clientIp(headers({ "x-forwarded-for": "[2001:db8:1:2::5]:443" }))).toBe("2001:db8:1:2::/64");
+    expect(clientIp(headers({ "x-forwarded-for": "[2001:db8:1:2::5]:443" }))).toBe(
+      "2001:db8:1:2::/64",
+    );
     expect(ipv6Network("::ffff:203.0.113.9")).toBe("203.0.113.9");
     expect(ipv6Network("2001:0db8:0001:0002::")).toBe("2001:db8:1:2::/64");
   });
