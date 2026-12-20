@@ -1700,6 +1700,16 @@ export type Database = {
                     "status": Database["public"]['Enums']["account_status"];
                 }[];
             };
+            "admin_view_verification": {
+                Args: {
+                    "p_verification_id": string;
+                };
+                Returns: {
+                    "back_path": string;
+                    "front_path": string;
+                    "selfie_path": string;
+                }[];
+            };
             "admin_weekend_plan_counts": {
                 Args: {
                     "p_from": string;
@@ -1724,6 +1734,7 @@ export type Database = {
                     "gender": Database["public"]['Enums']["gender"];
                     "id": string;
                     "last_initial": string;
+                    "name_hidden": boolean;
                     "phone_last4": string;
                 }[];
             };
@@ -2193,6 +2204,12 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "patch_rate_limit_overrides": {
+                Args: {
+                    "p_patch": Json;
+                };
+                Returns: Json;
+            };
             "promote_waitlist": {
                 Args: {
                     "p_plan_id": string;
@@ -2287,12 +2304,6 @@ export type Database = {
                     "p_link_id": string;
                 };
                 Returns: boolean;
-            };
-            "set_rate_limit_overrides": {
-                Args: {
-                    "p_overrides": Json;
-                };
-                Returns: Json;
             };
             "set_user_role": {
                 Args: {

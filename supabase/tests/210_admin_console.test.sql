@@ -1,8 +1,10 @@
 -- Admin console and ambassador tools (20261220100000_p2_admin_console): create_plan_for_host,
--- ambassador_find_hosts, admin_search_users, admin_search_plans, admin_weekend_plan_counts and
--- set_rate_limit_overrides. Each function: who may call it (allow) and who may not (deny).
+-- ambassador_find_hosts, admin_search_users, admin_search_plans, admin_weekend_plan_counts,
+-- patch_rate_limit_overrides and admin_view_verification. Each function: who may call it (allow), who
+-- may not (deny, including staff whose account is suspended, banned or deleted), plus hide_from_men,
+-- the phone-lookup limit, the host notification, patch semantics and the verification audit trail.
 begin;
-select plan(105);
+select plan(164);
 -- The seed raises the abuse limits for e2e; tests use the production defaults.
 update public.app_settings set rate_limits = '{}'::jsonb;
 
@@ -32,12 +34,14 @@ select ok((select bool_and(p.prosecdef and 'search_path=""' = any (p.proconfig))
              from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public'
               and p.proname in ('create_plan_for_host', 'ambassador_find_hosts', 'admin_search_users',
-                                'admin_search_plans', 'admin_weekend_plan_counts', 'set_rate_limit_overrides')),
-  'all six admin functions are SECURITY DEFINER with an empty search_path');
+                                'admin_search_plans', 'admin_weekend_plan_counts', 'patch_rate_limit_overrides',
+                                'admin_view_verification')),
+  'all seven admin functions are SECURITY DEFINER with an empty search_path');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public'
               and p.proname in ('create_plan_for_host', 'ambassador_find_hosts', 'admin_search_users',
-                                'admin_search_plans', 'admin_weekend_plan_counts', 'set_rate_limit_overrides')
+                                'admin_search_plans', 'admin_weekend_plan_counts', 'patch_rate_limit_overrides',
+                                'admin_view_verification')
               and has_function_privilege('anon', p.oid, 'execute')), 0, 'anon cannot execute any of them');
 
 -- ======================================== create_plan_for_host =================================
@@ -325,38 +329,276 @@ select tests.authenticate_as_anon();
 select throws_ok($$ select * from public.admin_weekend_plan_counts(now(), now() + interval '2 days') $$, '42501', null,
   'weekend counts: anon cannot');
 
--- ======================================== set_rate_limit_overrides =============================
+-- ======================================== patch_rate_limit_overrides ============================
 select tests.authenticate_as('ac_admin');
 select throws_ok($$ update public.app_settings set rate_limits = '{"msg": 99}'::jsonb $$, '42501', null,
   'control: the column is not writable through the Data API, even for an admin');
-select is(public.set_rate_limit_overrides('{"msg": 30, "plan_create": 500}'::jsonb), '{"msg": 30, "plan_create": 500}'::jsonb,
+select is(public.patch_rate_limit_overrides('{"msg": 30, "plan_create": 150}'::jsonb), '{"msg": 30, "plan_create": 150}'::jsonb,
   'rate limits: an admin sets overrides');
 select tests.clear_authentication();
-select is((select rate_limits from public.app_settings), '{"msg": 30, "plan_create": 500}'::jsonb, 'rate limits: stored');
+select is((select rate_limits from public.app_settings), '{"msg": 30, "plan_create": 150}'::jsonb, 'rate limits: stored');
 select is(private.rate_limit_for('msg', 10), 30, 'rate limits: the override applies');
 select is((select metadata from public.audit_log where action = 'settings.rate_limits' and actor_id = tests.user_id('ac_admin')
             order by created_at desc limit 1),
-  '{"from": {}, "to": {"msg": 30, "plan_create": 500}}'::jsonb, 'rate limits: audited with old and new values');
+  '{"from": {}, "patch": {"msg": 30, "plan_create": 150}, "to": {"msg": 30, "plan_create": 150}}'::jsonb,
+  'rate limits: audited with the old value, the patch and the new value');
 select tests.authenticate_as('ac_admin');
-select throws_ok($$ select public.set_rate_limit_overrides('[]'::jsonb) $$, '22023', 'invalid_input', 'rate limits: not an array');
-select throws_ok($$ select public.set_rate_limit_overrides('{"msg": 0}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: 0 is refused');
-select throws_ok($$ select public.set_rate_limit_overrides('{"msg": 1.5}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: not a fraction');
-select throws_ok($$ select public.set_rate_limit_overrides('{"msg": "9"}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: not a string');
-select throws_ok($$ select public.set_rate_limit_overrides('{"msg": 1000001}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: above 1,000,000');
-select throws_ok($$ select public.set_rate_limit_overrides('{"msg": 99999999999}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: huge numbers');
-select throws_ok($$ select public.set_rate_limit_overrides('{"Bad Name": 5}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: odd names');
-select throws_ok($$ select public.set_rate_limit_overrides(null) $$, '22023', 'invalid_input', 'rate limits: null');
-select is((select rate_limits from public.app_settings), '{"msg": 30, "plan_create": 500}'::jsonb, 'rate limits: refused calls changed nothing');
+select is(public.patch_rate_limit_overrides('{"report": 20}'::jsonb), '{"msg": 30, "plan_create": 150, "report": 20}'::jsonb,
+  'rate limits: a patch is merged inside the function (names not in it keep their value)');
+select is(public.patch_rate_limit_overrides('{"msg": null}'::jsonb), '{"plan_create": 150, "report": 20}'::jsonb,
+  'rate limits: null removes an override');
+select is(public.patch_rate_limit_overrides('{"plan_create": 200, "host_lookup": 10000}'::jsonb),
+  '{"plan_create": 200, "report": 20, "host_lookup": 10000}'::jsonb, 'rate limits: the maximum itself is allowed');
+select tests.clear_authentication();
+-- Values stored outside the function (the local and CI seeds raise every limit) are kept, not re-checked.
+update public.app_settings set rate_limits = '{"msg": 100000}'::jsonb;
+select tests.authenticate_as('ac_admin');
+select is(public.patch_rate_limit_overrides('{"report": 10}'::jsonb), '{"msg": 100000, "report": 10}'::jsonb,
+  'rate limits: a stored value above the maximum survives an unrelated patch');
+select tests.clear_authentication();
+update public.app_settings set rate_limits = '{"plan_create": 200, "report": 20}'::jsonb;
+select tests.authenticate_as('ac_admin');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"plan_create": 201}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: plan_create above its maximum (200)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"join": 101}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: join above its maximum (100)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 61}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: msg above its maximum (60)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"report": 51}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: report above its maximum (50)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"family_link": 101}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: family_link above its maximum (100)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"verification": 21}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: verification above its maximum (20)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"host_lookup": 10001}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: host_lookup above its maximum (10,000)');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 1000000}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: 1,000,000 is no longer accepted');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"nope": 5}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: unknown names are refused');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"Bad Name": 5}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: odd names');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 0}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: 0 is refused');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 1.5}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: not a fraction');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": "9"}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: not a string');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 99999999999}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: huge numbers');
+select throws_ok($$ select public.patch_rate_limit_overrides('{}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: an empty patch');
+select throws_ok($$ select public.patch_rate_limit_overrides('[]'::jsonb) $$, '22023', 'invalid_input', 'rate limits: not an array');
+select throws_ok($$ select public.patch_rate_limit_overrides(null) $$, '22023', 'invalid_input', 'rate limits: null');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"report": 5, "msg": 61}'::jsonb) $$, '22023', 'invalid_input', 'rate limits: one bad name refuses the whole patch');
+select is((select rate_limits from public.app_settings), '{"plan_create": 200, "report": 20}'::jsonb, 'rate limits: refused calls changed nothing');
 select tests.authenticate_as('ac_mod');
-select throws_ok($$ select public.set_rate_limit_overrides('{}'::jsonb) $$, '42501', 'forbidden', 'rate limits: a moderator cannot');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 5}'::jsonb) $$, '42501', 'forbidden', 'rate limits: a moderator cannot');
 select tests.authenticate_as('ac_amb');
-select throws_ok($$ select public.set_rate_limit_overrides('{}'::jsonb) $$, '42501', 'forbidden', 'rate limits: an ambassador cannot');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 5}'::jsonb) $$, '42501', 'forbidden', 'rate limits: an ambassador cannot');
 select tests.authenticate_as('ac_user');
-select throws_ok($$ select public.set_rate_limit_overrides('{}'::jsonb) $$, '42501', 'forbidden', 'rate limits: a regular user cannot');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 5}'::jsonb) $$, '42501', 'forbidden', 'rate limits: a regular user cannot');
 select tests.authenticate_as_anon();
-select throws_ok($$ select public.set_rate_limit_overrides('{}'::jsonb) $$, '42501', null, 'rate limits: anon cannot');
+select throws_ok($$ select public.patch_rate_limit_overrides('{"msg": 5}'::jsonb) $$, '42501', null, 'rate limits: anon cannot');
 select tests.authenticate_as('ac_admin');
-select is(public.set_rate_limit_overrides('{}'::jsonb), '{}'::jsonb, 'rate limits: back to the defaults');
+select is(public.patch_rate_limit_overrides('{"plan_create": null, "report": null}'::jsonb), '{}'::jsonb, 'rate limits: back to the defaults');
+select tests.clear_authentication();
+
+-- ======================================== hide_from_men in the host picker ======================
+select tests.create_user('ac_host_h', 'female');
+select tests.create_user('ac_amb_f', 'female', 'ambassador');
+update public.profiles set is_verified_host = true, hide_from_men = true where id = tests.user_id('ac_host_h');
+update auth.users set phone = '923000000771' where id = tests.user_id('ac_host_h');
+
+select tests.authenticate_as('ac_amb'); -- a man
+select is((select name_hidden from public.ambassador_find_hosts(p_phones => array['+923000000771'])), true,
+  'hide_from_men: a man gets the host marked as hidden');
+select is((select first_name is null and last_initial is null and gender is null
+             from public.ambassador_find_hosts(p_phones => array['+923000000771'])), true,
+  'hide_from_men: no name and no gender for a man');
+select is((select phone_last4 from public.ambassador_find_hosts(p_phones => array['+923000000771'])), '0771',
+  'hide_from_men: the last 4 digits still identify her');
+select is((select id from public.ambassador_find_hosts(p_phones => array['+923000000771'])), tests.user_id('ac_host_h'),
+  'hide_from_men: she is still found by her phone number (so a file with her number works)');
+select is((select name_hidden from public.ambassador_find_hosts(p_ids => array[tests.user_id('ac_host_h')])), true,
+  'hide_from_men: also masked when looked up by id');
+select is((select count(*)::int from public.ambassador_find_hosts('Ac Host H')), 0,
+  'hide_from_men: not found by her name (a typed name cannot be confirmed)');
+select is((select array_agg(first_name order by first_name) from public.ambassador_find_hosts('Ac Host')),
+  array['Ac Host F', 'Ac Host M'], 'hide_from_men: a name search lists only hosts who show their names');
+select is((select bool_or(name_hidden) from public.ambassador_find_hosts('Ac Host')), false,
+  'control: hosts without hide_from_men are not marked hidden');
+select lives_ok(format($$ insert into ac_plans select 'hidden', (public.create_plan_for_host(
+    %L, (select id from public.categories where slug = 'sports'), (select id from public.cities where slug = 'lahore'),
+    'AC Hidden host run', now() + interval '6 days', 'women_only', 6, p_area_name => 'DHA', p_meeting_point_text => 'Cafe')).id $$,
+  tests.user_id('ac_host_h')), 'hide_from_men: a plan can still be created for her (the database applies her audience)');
+select tests.authenticate_as('ac_admin'); -- an admin who is a man
+select is((select name_hidden from public.ambassador_find_hosts(p_phones => array['+923000000771'])), true,
+  'hide_from_men: an admin who is a man gets no name either');
+select tests.authenticate_as('ac_amb_f'); -- a woman
+select is((select first_name from public.ambassador_find_hosts(p_phones => array['+923000000771'])), 'Ac Host H',
+  'hide_from_men: a woman ambassador sees the name');
+select is((select gender::text from public.ambassador_find_hosts(p_phones => array['+923000000771'])), 'female',
+  'hide_from_men: and the gender');
+select is((select name_hidden from public.ambassador_find_hosts(p_phones => array['+923000000771'])), false,
+  'hide_from_men: not marked hidden for a woman');
+select is((select count(*)::int from public.ambassador_find_hosts('Ac Host H')), 1, 'hide_from_men: a woman finds her by name');
+select tests.clear_authentication();
+update public.profiles set hide_from_men = false where id = tests.user_id('ac_host_h');
+select tests.authenticate_as('ac_amb');
+select is((select first_name from public.ambassador_find_hosts(p_phones => array['+923000000771'])), 'Ac Host H',
+  'control: without hide_from_men a man sees the name (the flag is what hides it)');
+select tests.clear_authentication();
+
+-- ======================================== phone lookups are rate limited ========================
+update public.app_settings set rate_limits = '{"host_lookup": 3}'::jsonb;
+select tests.authenticate_as('ac_amb2');
+select lives_ok($$ select * from public.ambassador_find_hosts(p_phones => array['923000000777', '+92 300-0000770']) $$,
+  'lookup limit: two numbers use two of three');
+select lives_ok($$ select * from public.ambassador_find_hosts('Ac Host') $$, 'lookup limit: a name search is not a phone lookup');
+select lives_ok(format($$ select * from public.ambassador_find_hosts(p_ids => array[%L::uuid]) $$, tests.user_id('ac_host_f')),
+  'lookup limit: neither is a lookup by id');
+select throws_ok($$ select * from public.ambassador_find_hosts(p_phones => array['923000000777', '923000000770']) $$, 'PT429', 'rate_limited',
+  'lookup limit: two more numbers would go over, so the whole call is refused');
+select lives_ok($$ select * from public.ambassador_find_hosts(p_phones => array['923000000777', '+923000000777']) $$,
+  'lookup limit: the same number twice in one call counts once (the refused call used nothing)');
+select throws_ok($$ select * from public.ambassador_find_hosts(p_phones => array['923000000777']) $$, 'PT429', 'rate_limited',
+  'lookup limit: the next number is over the limit');
+select tests.clear_authentication();
+select is((select hits from private.rate_limits where key = 'host_lookup:' || tests.user_id('ac_amb2')::text), 3,
+  'lookup limit: one hit per number looked up');
+update public.app_settings set rate_limits = '{}'::jsonb;
+
+-- ======================================== the host is told ======================================
+select is((select count(*)::int from public.notifications n
+            where n.user_id = tests.user_id('ac_host_f') and n.type = 'plan_created_on_behalf'
+              and n.payload ->> 'plan_id' = (select id from ac_plans where label = 'fam')::text), 1,
+  'notification: the host is told once about a plan created for them');
+select is((select n.payload ->> 'plan_title' from public.notifications n
+            where n.type = 'plan_created_on_behalf' and n.payload ->> 'plan_id' = (select id from ac_plans where label = 'fam')::text),
+  'AC Family run', 'notification: carries the plan title');
+select ok((select n.payload ->> 'actor_name' like 'Ac Amb%' from public.notifications n
+            where n.type = 'plan_created_on_behalf' and n.payload ->> 'plan_id' = (select id from ac_plans where label = 'fam')::text),
+  'notification: names the ambassador');
+select is((select count(*)::int from public.notifications n
+            where n.type = 'plan_created_on_behalf' and n.user_id = tests.user_id('ac_amb')), 0,
+  'notification: the ambassador is not notified');
+select is((select count(*)::int from public.notifications n
+            where n.user_id = tests.user_id('ac_host_f') and n.type = 'plan_created_on_behalf'
+              and n.payload ->> 'plan_id' = (select id from ac_plans where label = 'dup')::text), 1,
+  'notification: the refused repeat of a plan does not notify again');
+select ok(pg_get_functiondef('public.create_plan_for_host(uuid,uuid,uuid,text,timestamptz,public.plan_audience,integer,text,timestamptz,text,text,text,integer,text,public.join_mode,public.skill_level,boolean)'::regprocedure)
+          like '%pg_advisory_xact_lock%',
+  'duplicates: identical calls queue on an advisory lock before the check (concurrency is exercised in the web integration test)');
+
+-- ======================================== admin_view_verification ===============================
+select tests.create_user('ac_vrf1', 'female');
+select tests.create_user('ac_vrf2', 'male');
+select tests.create_user('ac_vrf3', 'male');
+create temp table ac_ver (label text primary key, id uuid, applicant uuid);
+grant all on ac_ver to authenticated;
+with ins as (
+  insert into public.host_verifications (user_id, cnic_front_path, cnic_back_path, selfie_path)
+  values (tests.user_id('ac_vrf1'), tests.user_id('ac_vrf1')::text || '/abcdefgh01-front.jpg',
+          tests.user_id('ac_vrf1')::text || '/abcdefgh01-back.jpg', tests.user_id('ac_vrf1')::text || '/abcdefgh01-selfie.jpg')
+  returning id, user_id)
+insert into ac_ver select 'pending', id, user_id from ins;
+with ins as (
+  insert into public.host_verifications (user_id, cnic_front_path, cnic_back_path, selfie_path, status, reviewed_at, reviewed_by)
+  values (tests.user_id('ac_vrf2'), tests.user_id('ac_vrf2')::text || '/abcdefgh01-front.jpg',
+          tests.user_id('ac_vrf2')::text || '/abcdefgh01-back.jpg', tests.user_id('ac_vrf2')::text || '/abcdefgh01-selfie.jpg',
+          'approved', now(), tests.user_id('ac_mod'))
+  returning id, user_id)
+insert into ac_ver select 'approved', id, user_id from ins;
+with ins as (
+  insert into public.host_verifications (user_id, files_purged_at) values (tests.user_id('ac_vrf3'), now())
+  returning id, user_id)
+insert into ac_ver select 'purged', id, user_id from ins;
+
+select tests.authenticate_as('ac_mod_m');
+select is((select front_path from public.admin_view_verification((select id from ac_ver where label = 'pending'))),
+  tests.user_id('ac_vrf1')::text || '/abcdefgh01-front.jpg', 'verification view: a moderator gets the paths of a pending request');
+select is((select count(*)::int from public.admin_view_verification((select id from ac_ver where label = 'pending'))
+            where back_path is not null and selfie_path is not null), 1, 'verification view: all three files');
+select tests.clear_authentication();
+select is((select count(*)::int from public.audit_log
+            where action = 'verification.view' and target_type = 'host_verification'
+              and target_id = (select id from ac_ver where label = 'pending')
+              and actor_id = tests.user_id('ac_mod_m')
+              and metadata ->> 'applicant_id' = tests.user_id('ac_vrf1')::text), 2,
+  'verification view: every view is audited (who, which request, whose documents)');
+select tests.authenticate_as('ac_admin');
+select lives_ok($$ select * from public.admin_view_verification((select id from ac_ver where label = 'pending')) $$,
+  'verification view: an admin can too');
+select throws_ok($$ select * from public.admin_view_verification((select id from ac_ver where label = 'approved')) $$, 'P0001', 'invalid_state',
+  'verification view: a decided request is not opened again');
+select throws_ok($$ select * from public.admin_view_verification((select id from ac_ver where label = 'purged')) $$, 'P0001', 'invalid_state',
+  'verification view: a request whose files are gone');
+select throws_ok($$ select * from public.admin_view_verification(gen_random_uuid()) $$, 'P0002', 'verification_not_found', 'verification view: unknown id');
+select throws_ok($$ select * from public.admin_view_verification(null) $$, '22023', 'invalid_input', 'verification view: null id');
+select tests.authenticate_as('ac_amb');
+select throws_ok($$ select * from public.admin_view_verification((select id from ac_ver where label = 'pending')) $$, '42501', 'forbidden',
+  'verification view: an ambassador cannot');
+select tests.authenticate_as('ac_user');
+select throws_ok($$ select * from public.admin_view_verification((select id from ac_ver where label = 'pending')) $$, '42501', 'forbidden',
+  'verification view: a regular user cannot');
+select tests.authenticate_as_anon();
+select throws_ok($$ select * from public.admin_view_verification(gen_random_uuid()) $$, '42501', null, 'verification view: anon cannot');
+select tests.clear_authentication();
+select is((select count(*)::int from public.audit_log where action = 'verification.view'), 3,
+  'verification view: refused calls left no audit row (2 moderator views and 1 admin view)');
+
+-- ======================================== inactive staff are refused everywhere =================
+-- Suspended, banned and deleted staff keep their role but lose every one of these functions.
+select tests.create_user('ac_amb_susp', 'male', 'ambassador');
+select tests.create_user('ac_amb_ban', 'male', 'ambassador');
+select tests.create_user('ac_amb_del', 'male', 'ambassador');
+select tests.create_user('ac_mod_susp', 'male', 'moderator');
+select tests.create_user('ac_mod_ban', 'male', 'moderator');
+select tests.create_user('ac_mod_del', 'male', 'moderator');
+select tests.create_user('ac_admin_susp', 'male', 'admin');
+select tests.create_user('ac_admin_ban', 'male', 'admin');
+select tests.create_user('ac_admin_del', 'male', 'admin');
+update public.profiles set status = 'suspended' where id in (tests.user_id('ac_amb_susp'), tests.user_id('ac_mod_susp'), tests.user_id('ac_admin_susp'));
+update public.profiles set status = 'banned' where id in (tests.user_id('ac_amb_ban'), tests.user_id('ac_mod_ban'), tests.user_id('ac_admin_ban'));
+update public.profiles set deleted_at = now() where id in (tests.user_id('ac_amb_del'), tests.user_id('ac_mod_del'), tests.user_id('ac_admin_del'));
+
+-- Runs one statement as one test user and answers with its error message ('ok' if it worked).
+create function pg_temp.ac_try(p_key text, p_sql text) returns text language plpgsql as $fn$
+declare
+  v_msg text := 'ok';
+begin
+  begin
+    perform tests.authenticate_as(p_key);
+    execute p_sql;
+  exception when others then
+    v_msg := sqlerrm;
+  end;
+  perform tests.clear_authentication();
+  return v_msg;
+end;
+$fn$;
+
+create temp table ac_calls (fn text primary key, sql text);
+insert into ac_calls values
+  ('create_plan_for_host', format($q$ select public.create_plan_for_host(%L,
+      (select id from public.categories where slug = 'sports'), (select id from public.cities where slug = 'lahore'),
+      'AC Inactive staff', now() + interval '7 days', 'family', 6, p_area_name => 'DHA', p_meeting_point_text => 'Cafe') $q$,
+      tests.user_id('ac_host_f'))),
+  ('ambassador_find_hosts', $q$ select * from public.ambassador_find_hosts('Ac') $q$),
+  ('admin_search_users', $q$ select * from public.admin_search_users('Ac') $q$),
+  ('admin_search_plans', $q$ select * from public.admin_search_plans('AC') $q$),
+  ('admin_weekend_plan_counts', $q$ select * from public.admin_weekend_plan_counts(now(), now() + interval '2 days') $q$),
+  ('patch_rate_limit_overrides', $q$ select public.patch_rate_limit_overrides('{"msg": 20}'::jsonb) $q$),
+  ('admin_view_verification', format($q$ select * from public.admin_view_verification(%L) $q$, (select id from ac_ver where label = 'pending')));
+
+select is((select string_agg(u.k || ' ' || c.fn || ': ' || r.msg, '; ')
+             from (values ('ac_amb_susp'), ('ac_amb_ban'), ('ac_amb_del')) u(k)
+             join ac_calls c on c.fn in ('create_plan_for_host', 'ambassador_find_hosts', 'admin_weekend_plan_counts')
+             cross join lateral (select pg_temp.ac_try(u.k, c.sql) as msg) r
+            where r.msg <> 'account_inactive'), null,
+  'inactive ambassadors (suspended, banned, deleted) are refused by every ambassador function');
+select is((select string_agg(u.k || ' ' || c.fn || ': ' || r.msg, '; ')
+             from (values ('ac_mod_susp'), ('ac_mod_ban'), ('ac_mod_del')) u(k)
+             join ac_calls c on c.fn in ('admin_search_users', 'admin_search_plans', 'admin_weekend_plan_counts', 'admin_view_verification')
+             cross join lateral (select pg_temp.ac_try(u.k, c.sql) as msg) r
+            where r.msg <> 'account_inactive'), null,
+  'inactive moderators (suspended, banned, deleted) are refused by every moderator function');
+select is((select string_agg(u.k || ' ' || c.fn || ': ' || r.msg, '; ')
+             from (values ('ac_admin_susp'), ('ac_admin_ban'), ('ac_admin_del')) u(k)
+             cross join ac_calls c
+             cross join lateral (select pg_temp.ac_try(u.k, c.sql) as msg) r
+            where r.msg <> 'account_inactive'), null,
+  'inactive admins (suspended, banned, deleted) are refused by all seven functions');
+select is((select count(*)::int from public.audit_log where action in ('verification.view', 'settings.rate_limits', 'plan.create_on_behalf')
+            and actor_id in (tests.user_id('ac_amb_susp'), tests.user_id('ac_mod_ban'), tests.user_id('ac_admin_del'))), 0,
+  'inactive staff left no audit rows');
+select is((select count(*)::int from public.plans where title = 'AC Inactive staff'), 0, 'inactive staff created no plan');
 
 select * from finish();
 rollback;
