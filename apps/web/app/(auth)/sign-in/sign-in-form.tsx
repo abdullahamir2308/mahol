@@ -108,13 +108,9 @@ export function SignInForm({
       setError("network");
       return false;
     }
-    // Turnstile first (W2.5): the server refuses to text a code without a valid token.
+    // Turnstile first (W2.5): the server refuses to text a code without a valid token. No token is
+    // sent as null and the server decides (captcha_failed, except a staging smoke run).
     const token = await captcha.getToken(captcha.failed ? 4_000 : 15_000);
-    if (!token) {
-      captcha.consume();
-      setError("captcha_failed");
-      return false;
-    }
     let result: OtpRequestResult;
     try {
       result = await postOtpRequest({ phone: e164, turnstileToken: token, locale });

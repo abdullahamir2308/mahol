@@ -21,10 +21,12 @@ export function toSignInError(code: unknown, status: number): SignInErrorCode {
 
 /**
  * POST /auth/otp (Turnstile + limits on the server, then Supabase Auth). Throws only when the
- * request itself fails (offline); every answer from the server becomes a result.
+ * request itself fails (offline); every answer from the server becomes a result. A null token (no
+ * widget, or it failed) is left out of the body: the server answers captcha_failed unless it
+ * accepted the staging smoke bypass.
  */
 export async function postOtpRequest(
-  body: { phone: string; turnstileToken: string; locale: string },
+  body: { phone: string; turnstileToken: string | null; locale: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<OtpRequestResult> {
   const response = await fetchImpl(OTP_REQUEST_PATH, {
@@ -32,7 +34,7 @@ export async function postOtpRequest(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       phone: body.phone,
-      turnstileToken: body.turnstileToken,
+      ...(body.turnstileToken ? { turnstileToken: body.turnstileToken } : {}),
       locale: body.locale === "ur" ? "ur" : "en",
     }),
     credentials: "same-origin",

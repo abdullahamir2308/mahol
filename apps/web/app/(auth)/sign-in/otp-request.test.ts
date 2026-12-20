@@ -34,6 +34,19 @@ describe("postOtpRequest", () => {
     });
   });
 
+  it("leaves a missing token out of the body (the server decides)", async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response('{"ok":false,"error":"captcha_failed"}', { status: 400 }),
+    );
+    const result = await postOtpRequest(
+      { phone: "+923001234567", turnstileToken: null, locale: "ur" },
+      fetchImpl,
+    );
+    expect(result).toEqual({ ok: false, error: "captcha_failed" });
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ phone: "+923001234567", locale: "ur" });
+  });
+
   it("turns error answers (even non-JSON) into results", async () => {
     const forbidden = vi.fn(
       async () => new Response('{"ok":false,"error":"captcha_failed"}', { status: 403 }),
