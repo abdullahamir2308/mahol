@@ -987,7 +987,6 @@
       "save": "Save attendance",
       "saving": "Saving",
       "saved": "Attendance saved.",
-      "unmarked": "Not marked yet",
       "summary": "{came} came, {missed} didn't, {open} not marked",
       "empty": "Nobody joined this plan.",
       "nothingToSave": "Mark at least one person first.",
@@ -1045,12 +1044,7 @@
       "openTitle": "Your group has a crew",
       "openDescription": "Open it to see who's in and plan the next one.",
       "open": "Open the crew",
-      "joinTitle": "This group already made a crew",
-      "joinDescription": "Join it to plan the next one together.",
-      "join": "Join the crew",
-      "notEligible": "Crews are for people who came to the plan.",
-      "notYetTitle": "Crews open once the plan has started",
-      "created": "Your crew is ready."
+      "notEligible": "Crews are for people who came to the plan."
     },
     "reliability": {
       "band": {

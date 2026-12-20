@@ -120,6 +120,37 @@ describe("persistPlan: a new plan", () => {
     expect(calls[2]?.payload).toEqual({ status: "published" });
   });
 
+  it("puts a crew on the new plan, so the crew is invited when it goes live", async () => {
+    const { client, calls } = happyDb();
+    const CREW = "88888888-8888-4888-8888-888888888888";
+    await persistPlan(client, {
+      hostId: HOST,
+      existing: null,
+      data,
+      intent: "publish",
+      crewId: CREW,
+    });
+    expect(calls[0]?.payload).toMatchObject({ status: "draft", crew_id: CREW });
+  });
+
+  it("writes no crew column at all for an ordinary plan", async () => {
+    const { client, calls } = happyDb();
+    await persistPlan(client, { hostId: HOST, existing: null, data, intent: "draft" });
+    expect(calls[0]?.payload).not.toHaveProperty("crew_id");
+  });
+
+  it("never changes the crew of a plan that already exists", async () => {
+    const { client, calls } = happyDb();
+    await persistPlan(client, {
+      hostId: HOST,
+      existing: existing(),
+      data,
+      intent: "draft",
+      crewId: "88888888-8888-4888-8888-888888888888",
+    });
+    expect(JSON.stringify(calls.map((c) => c.payload))).not.toContain("crew_id");
+  });
+
   it("skips the private row when there is nothing private to store", async () => {
     const { client, calls } = happyDb();
     await persistPlan(client, {
