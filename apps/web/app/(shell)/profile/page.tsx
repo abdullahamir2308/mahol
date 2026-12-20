@@ -3,7 +3,8 @@ import { loadCities } from "@/app/(shell)/discover/_lib/data";
 import { displayName } from "@/app/p/[id]/_lib/display";
 import { requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { toMaholDbError } from "@mahol/db";
+import { ownReliabilityScore, parseReliabilityBand } from "@mahol/core";
+import { getPublicProfiles, toMaholDbError } from "@mahol/db";
 import { pickMessages } from "@mahol/i18n";
 import { ProfileHeader } from "@/app/u/_components/profile-header";
 import { buttonClassName, CategoryIcon, categoryTintClass, ToastProvider } from "@mahol/ui";
@@ -22,9 +23,14 @@ export default async function ProfilePage() {
   const { user, profile } = await requireOnboardedUser("/profile");
   const supabase = await createSupabaseServerClient();
   const locale = await getLocale();
-  const [t, tAuth, messages, cities, interestsRes] = await Promise.all([
+  const [tCrews, tNotifications] = await Promise.all([
+    getTranslations("crews"),
+    getTranslations("notifications"),
+  ]);
+  const [t, tAuth, tReliability, messages, cities, interestsRes, own] = await Promise.all([
     getTranslations("profile"),
     getTranslations("auth"),
+    getTranslations("after.reliability"),
     getMessages(),
     loadCities(supabase, locale),
     // RLS returns only the person's own rows, and only interests of live categories.
@@ -32,6 +38,8 @@ export default async function ProfilePage() {
       .from("user_interests")
       .select("interest:interests!inner(id, name_en, name_ur, category:categories(slug))")
       .eq("user_id", user.id),
+    // Your own row through the same function everyone else is read with: it also holds the band others see.
+    getPublicProfiles(supabase, [user.id]),
   ]);
   if (interestsRes.error) throw toMaholDbError(interestsRes.error);
 
@@ -44,6 +52,9 @@ export default async function ProfilePage() {
     .sort((a, b) => a.name.localeCompare(b.name, locale));
   const name = displayName(profile) ?? "";
   const city = cities.find((c) => c.id === profile.city_id)?.name;
+  // You see your own number; everyone else only ever sees the band (docs/DECISIONS.md 2026-12-19).
+  const score = ownReliabilityScore(profile.reliability_score);
+  const band = parseReliabilityBand(own.get(user.id)?.reliability_band);
 
   return (
     <div className="flex flex-col gap-8 py-2 lg:grid lg:grid-cols-12 lg:gap-x-12 lg:gap-y-6 lg:py-0">
@@ -56,12 +67,19 @@ export default async function ProfilePage() {
           nameTestId="profile-name"
           city={city ? t("city", { city }) : null}
           reliability={
-            profile.reliability_score !== null
-              ? t("reliability", { score: Math.round(Number(profile.reliability_score)) })
-              : null
+            score !== null ? tReliability("own", { score }) : tReliability("ownNew")
           }
           verified={Boolean(profile.is_verified_host)}
-        />
+        >
+          <div className="flex flex-col gap-1 text-meta text-muted" data-testid="own-reliability">
+            <p>
+              {band
+                ? tReliability("othersSee", { band: tReliability(`band.${band}`) })
+                : tReliability("othersSeeNone")}
+            </p>
+            <p>{tReliability("ownHint")}</p>
+          </div>
+        </ProfileHeader>
 
         <section aria-labelledby="interests-heading" className="flex flex-col gap-3">
           <h2 id="interests-heading" className="text-heading">
@@ -107,6 +125,15 @@ export default async function ProfilePage() {
         <div className="flex flex-wrap gap-3 border-t border-line pt-6">
           <Link href="/plans" className={buttonClassName({ variant: "secondary" })}>
             {t("myPlans")}
+          </Link>
+          <Link href="/crews" className={buttonClassName({ variant: "secondary" })}>
+            {tCrews("title")}
+          </Link>
+          <Link
+            href="/settings/notifications"
+            className={buttonClassName({ variant: "secondary" })}
+          >
+            {tNotifications("settingsLink")}
           </Link>
           <SignOutButton label={tAuth("signOut")} />
         </div>

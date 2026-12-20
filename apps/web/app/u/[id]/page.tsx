@@ -3,15 +3,19 @@ import { displayName, toCardAudience } from "@/app/p/[id]/_lib/display";
 import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { uuidSchema } from "@mahol/core";
+import { parseReliabilityBand, uuidSchema } from "@mahol/core";
 import { getPublicProfiles, toMaholDbError } from "@mahol/db";
 import { COVER_SIZES, planCover } from "@/lib/covers/image";
-import { PlanCard } from "@mahol/ui";
+import { pickMessages } from "@mahol/i18n";
+import { PlanCard, ToastProvider } from "@mahol/ui";
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { FollowButton } from "@/app/(shell)/plans/[id]/after/_components/follow-button";
 import { ProfileHeader } from "../_components/profile-header";
+import { loadFollowState } from "../_lib/follow-state";
 
 export async function generateMetadata(): Promise<Metadata> {
   // A fixed title: the page must not reveal a person's name to somebody who cannot open it.
@@ -40,8 +44,11 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
   const profile = (await getPublicProfiles(supabase, [id])).get(id);
   if (!profile?.first_name) notFound();
 
-  const [t, categories, cityRes, plansRes] = await Promise.all([
+  const [t, tReliability, messages, followState, categories, cityRes, plansRes] = await Promise.all([
     getTranslations("profile"),
+    getTranslations("after.reliability"),
+    getMessages(),
+    loadFollowState(supabase, user.id, id),
     loadCategories(supabase, locale),
     profile.city_id
       ? supabase.from("cities").select("name_en, name_ur").eq("id", profile.city_id).maybeSingle()
@@ -69,6 +76,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
     : null;
   const categoryById = new Map(categories.map((c) => [c.id, c] as const));
   const plans = plansRes.data ?? [];
+  const band = parseReliabilityBand(profile.reliability_band);
 
   return (
     <div className="flex flex-col gap-8 py-2 lg:grid lg:grid-cols-12 lg:gap-12 lg:py-0">
@@ -76,14 +84,21 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
         <ProfileHeader
           name={name}
           city={city ? t("city", { city }) : null}
+          // Other people see a band, never the number (docs/DECISIONS.md 2026-12-19). No band, no badge.
           reliability={
-            profile.reliability_score !== null
-              ? t("reliability", { score: Math.round(Number(profile.reliability_score)) })
-              : null
+            band ? tReliability("bandLabel", { band: tReliability(`band.${band}`) }) : null
           }
           verified={Boolean(profile.is_verified_host)}
           nameTestId="public-profile-name"
-        />
+        >
+          {followState.canFollow ? (
+            <NextIntlClientProvider messages={pickMessages(messages, ["ui", "after"])}>
+              <ToastProvider>
+                <FollowButton userId={id} name={name} initialFollowing={followState.following} />
+              </ToastProvider>
+            </NextIntlClientProvider>
+          ) : null}
+        </ProfileHeader>
         {profile.bio ? (
           <section aria-labelledby="about-heading" className="flex flex-col gap-2">
             <h2 id="about-heading" className="text-heading">
