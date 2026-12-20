@@ -171,7 +171,7 @@ Add them as tokens (`color.cat.*`) in `packages/ui/tokens.ts`. They also back th
 - Use `next/image` with explicit `sizes`. Supabase image transformations need the Pro plan, so we don't depend on them: uploads are served from their pre-sized variants via `srcSet` (800w and 1600w), and static library covers go through Next's optimiser.
 - Card photo ≤ 70 KB at 800w; hero ≤ 180 KB at 1600w. Every image has `width`/`height` (no layout shift) and a `cover_color` placeholder that fades to the photo in 200ms.
 - The plan hero is `priority` (LCP). Everything below the fold is lazy. Plan page LCP stays < 2.5s on slow 4G (W1.5's test must still pass).
-- **Initial JS (gzip)**, the same numbers as `docs/ops.md` §8.6 and enforced by `e2e/specs/bundle-budget.spec.ts`: the landing shell `/` ≤ **150 KB**; `/sign-in`, `/discover` and `/p/[id]` ≤ **170 KB** (hard budgets). The signed-in routes `/plans`, `/profile` and `/create` (and `/onboarding`, once measured) may not grow past their measured size (a ratchet), with a target of ≤ 200 KB by Phase 2.
+- **Initial JS (gzip)**, the same numbers as `docs/ops.md` §8.6 and enforced by `e2e/specs/bundle-budget.spec.ts`: the landing shell `/` ≤ **150 KB**; `/sign-in`, `/discover` and `/p/[id]` ≤ **170 KB** (hard budgets). The signed-in routes `/plans`, `/profile`, `/create` and `/p/[id]/chat` (and `/onboarding`, once measured) may not grow past their measured size (a ratchet), with a target of ≤ 200 KB by Phase 2.
 
 #### 2.7.5 Components (new or changed, in `packages/ui`)
 - `CoverImage`: source resolution (upload → preset → fallback), placeholder colour, fade-in, `sizes`, error → fallback; RTL-safe overlays slot.

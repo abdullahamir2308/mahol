@@ -40,6 +40,7 @@ import {
   HostSafetyMenu,
   ReportPlanButton,
 } from "@/components/safety/entry-points";
+import { ChatLink } from "./_components/chat-link";
 import { HeroActions } from "./_components/hero-actions";
 import { JoinPanel, type JoinLabels } from "./_components/join-panel";
 import { ShareActions } from "./_components/share-actions";
@@ -417,6 +418,8 @@ async function PlanDetails({
             )}
           </Section>
         ) : null}
+
+        {inside ? <ChatLink planId={planId} /> : null}
 
         {view.description ? (
           <Section id="plan-about" title={t("labels.about")}>
