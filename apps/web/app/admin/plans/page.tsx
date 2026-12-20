@@ -5,7 +5,6 @@ import { searchPlans } from "@/lib/admin/rpc";
 import { PLAN_STATUS_FILTERS, planSearchSchema } from "@mahol/core";
 import { Badge, EmptyState } from "@mahol/ui";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { Card } from "../_components/card";
 import { SearchForm } from "../_components/search-form";
 
