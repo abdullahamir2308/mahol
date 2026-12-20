@@ -65,7 +65,6 @@ export const reportContentAction = withActionContext(
       try {
         await blockUser(actor.client, targetId);
         blocked = true;
-        revalidatePath("/settings/safety");
       } catch (error) {
         // The report went through; say so, and let the person block from the profile instead.
         logger.warn("safety.report.block_failed", { code: dbErrorCode(error) });
@@ -93,9 +92,9 @@ export const blockUserAction = withActionContext(
       if (code === "generic") throw error;
       return failure("safety.block.errors", errorKey(BLOCK_ERROR_KEYS, code), code);
     }
-    revalidatePath("/settings/safety");
-    revalidatePath("/discover");
-    revalidatePath("/plans");
+    // No revalidatePath here: it would re-render the current page at once, and the blocked person's
+    // profile or plan vanishes under the open confirmation. Every page is dynamic; the dialog moves
+    // the person on with router.replace + refresh when they close it.
     return { status: "ok" };
   },
 );

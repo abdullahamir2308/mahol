@@ -129,10 +129,10 @@ describe("reportContentAction", () => {
 });
 
 describe("block and unblock", () => {
-  it("blocks through block_user and refreshes affected pages", async () => {
+  it("blocks through block_user without re-rendering the page under the dialog", async () => {
     expect(await blockUserAction({ userId: OTHER })).toEqual({ status: "ok" });
     expect(mocks.block).toHaveBeenCalledWith({ fake: true }, OTHER);
-    expect(mocks.revalidate).toHaveBeenCalledWith("/settings/safety");
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 
   it("refuses blocking yourself and bad ids", async () => {
