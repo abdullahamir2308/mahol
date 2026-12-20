@@ -7,7 +7,8 @@ import { revalidatePath } from "next/cache";
 import { getActor } from "../../plans/_lib/actor";
 
 export type SavePrefsResult =
-  { status: "saved" } | { status: "error"; code: "invalid_input" | "not_authenticated" | "save_failed" };
+  | { status: "saved" }
+  | { status: "error"; code: "invalid_input" | "not_authenticated" | "save_failed" };
 
 /**
  * Saves the four notification switches to `profiles.notification_prefs`. The database only accepts

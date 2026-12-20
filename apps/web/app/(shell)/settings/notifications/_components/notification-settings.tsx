@@ -1,6 +1,12 @@
 "use client";
 
-import { browserPushEnv, disablePush, enablePush, getPushState, type PushState } from "@/lib/push/client";
+import {
+  browserPushEnv,
+  disablePush,
+  enablePush,
+  getPushState,
+  type PushState,
+} from "@/lib/push/client";
 import { PREF_CATEGORIES, type NotificationPrefs, type PrefCategory } from "@mahol/core";
 import { useToast } from "@mahol/ui";
 import { BellRing } from "lucide-react";
@@ -9,7 +15,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { saveNotificationPrefsAction } from "../actions";
 import { Switch } from "./switch";
 
-type PushView = { kind: "checking" } | { kind: "busy"; was: "on" | "off" } | PushState;
+type PushView = { state: "checking" } | { state: "busy"; was: "on" | "off" } | PushState;
 
 function Row({
   title,
@@ -48,7 +54,7 @@ export function NotificationSettings({ initialPrefs }: { initialPrefs: Notificat
   const t = useTranslations("notifications.settings");
   const { toast } = useToast();
   const ids = useId();
-  const [push, setPush] = useState<PushView>({ kind: "checking" });
+  const [push, setPush] = useState<PushView>({ state: "checking" });
   const [prefs, setPrefs] = useState(initialPrefs);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +73,7 @@ export function NotificationSettings({ initialPrefs }: { initialPrefs: Notificat
   async function togglePush(next: boolean) {
     const env = browserPushEnv();
     setError(null);
-    setPush({ kind: "busy", was: next ? "off" : "on" });
+    setPush({ state: "busy", was: next ? "off" : "on" });
     if (!next) {
       await disablePush(env);
       setPush(await getPushState(env));
@@ -115,14 +121,18 @@ export function NotificationSettings({ initialPrefs }: { initialPrefs: Notificat
     }
   }
 
-  const pushOn = push.kind === "on" || (push.kind === "busy" && push.was === "on");
-  const pushDisabled = push.kind === "checking" || push.kind === "busy" || push.kind === "denied" || push.kind === "unsupported";
+  const pushOn = push.state === "on" || (push.state === "busy" && push.was === "on");
+  const pushDisabled =
+    push.state === "checking" ||
+    push.state === "busy" ||
+    push.state === "denied" ||
+    push.state === "unsupported";
   const pushText =
-    push.kind === "checking"
+    push.state === "checking"
       ? t("push.checking")
-      : push.kind === "denied"
+      : push.state === "denied"
         ? t("push.denied")
-        : push.kind === "unsupported"
+        : push.state === "unsupported"
           ? t("push.unsupported")
           : pushOn
             ? t("push.stateOn")
@@ -156,7 +166,7 @@ export function NotificationSettings({ initialPrefs }: { initialPrefs: Notificat
                 labelledBy={`${ids}-push-title`}
                 describedBy={`${ids}-push-state`}
                 disabled={pushDisabled}
-                busy={push.kind === "busy"}
+                busy={push.state === "busy"}
                 testId="push-switch"
               />
             }

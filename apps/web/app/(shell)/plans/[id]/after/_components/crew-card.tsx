@@ -52,9 +52,7 @@ export function CrewCard({
           <UsersRound className="size-5" />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-body font-semibold text-ink">
-            {crew ? t("openTitle") : t("title")}
-          </p>
+          <p className="text-body font-semibold text-ink">{crew ? t("openTitle") : t("title")}</p>
           <p className="text-meta text-muted">{crew ? t("openDescription") : t("description")}</p>
         </div>
       </div>

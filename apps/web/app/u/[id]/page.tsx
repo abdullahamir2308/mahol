@@ -44,27 +44,29 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
   const profile = (await getPublicProfiles(supabase, [id])).get(id);
   if (!profile?.first_name) notFound();
 
-  const [t, tReliability, messages, followState, categories, cityRes, plansRes] = await Promise.all([
-    getTranslations("profile"),
-    getTranslations("after.reliability"),
-    getMessages(),
-    loadFollowState(supabase, user.id, id),
-    loadCategories(supabase, locale),
-    profile.city_id
-      ? supabase.from("cities").select("name_en, name_ur").eq("id", profile.city_id).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    // Plans the viewer may see (RLS applies the audience rules): a men-only plan never shows to a woman.
-    supabase
-      .from("plans")
-      .select(
-        "id, title, starts_at, status, audience, area_name, capacity, spots_taken, cost_per_person_pkr, category_id, cover_path, cover_preset, cover_color",
-      )
-      .eq("host_id", id)
-      .in("status", ["published", "full"])
-      .gt("starts_at", new Date().toISOString())
-      .order("starts_at", { ascending: true })
-      .limit(PLAN_LIMIT),
-  ]);
+  const [t, tReliability, messages, followState, categories, cityRes, plansRes] = await Promise.all(
+    [
+      getTranslations("profile"),
+      getTranslations("after.reliability"),
+      getMessages(),
+      loadFollowState(supabase, user.id, id),
+      loadCategories(supabase, locale),
+      profile.city_id
+        ? supabase.from("cities").select("name_en, name_ur").eq("id", profile.city_id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      // Plans the viewer may see (RLS applies the audience rules): a men-only plan never shows to a woman.
+      supabase
+        .from("plans")
+        .select(
+          "id, title, starts_at, status, audience, area_name, capacity, spots_taken, cost_per_person_pkr, category_id, cover_path, cover_preset, cover_color",
+        )
+        .eq("host_id", id)
+        .in("status", ["published", "full"])
+        .gt("starts_at", new Date().toISOString())
+        .order("starts_at", { ascending: true })
+        .limit(PLAN_LIMIT),
+    ],
+  );
   if (cityRes.error) throw toMaholDbError(cityRes.error);
   if (plansRes.error) throw toMaholDbError(plansRes.error);
 

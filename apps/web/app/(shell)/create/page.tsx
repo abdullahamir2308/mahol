@@ -29,7 +29,10 @@ export default async function CreatePage({
     searchParams,
   ]);
   // "Create next plan for this crew": the same form, started like the crew's last plan.
-  const crew = await loadCrewForCreate(supabase, Array.isArray(crewParam) ? crewParam[0] : crewParam);
+  const crew = await loadCrewForCreate(
+    supabase,
+    Array.isArray(crewParam) ? crewParam[0] : crewParam,
+  );
   const base = emptyPlanValues(profile.city_id ?? options.cities[0]?.value ?? "");
 
   const crewT = await getTranslations("crews");

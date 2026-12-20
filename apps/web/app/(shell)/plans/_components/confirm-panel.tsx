@@ -146,7 +146,9 @@ export function ConfirmPanel({
           }}
           trigger={cantButton}
           title={labels.cantTitle}
-          description={late ? `${labels.cantDescription} ${labels.lateWarning}` : labels.cantDescription}
+          description={
+            late ? `${labels.cantDescription} ${labels.lateWarning}` : labels.cantDescription
+          }
           dismissible={!leaving}
           footer={
             <>

@@ -24,8 +24,12 @@ export default async function ShellLayout({ children }: { children: ReactNode })
   const brand = (await getTranslations("brand"))("name");
   // The badge on the Notifications item. A failed count never breaks a page (it reads as 0).
   const user = await getSessionUser();
-  const unread = user ? unreadBadgeCount(await countUnread(await createSupabaseServerClient(), user.id)) : 0;
-  const unreadLabel = (await getTranslations("notifications.list"))("navBadge", { count: "{count}" });
+  const unread = user
+    ? unreadBadgeCount(await countUnread(await createSupabaseServerClient(), user.id))
+    : 0;
+  const unreadLabel = (await getTranslations("notifications.list"))("navBadge", {
+    count: "{count}",
+  });
 
   const items: ShellNavItem[] = [
     {

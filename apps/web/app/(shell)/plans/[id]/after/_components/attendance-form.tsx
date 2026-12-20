@@ -124,7 +124,10 @@ export function AttendanceForm({
               data-testid="attendee"
               className="flex flex-wrap items-center justify-between gap-3 p-4"
             >
-              <span id={`${ids}-${attendee.userId}`} className="min-w-0 text-body font-semibold text-ink break-words">
+              <span
+                id={`${ids}-${attendee.userId}`}
+                className="min-w-0 text-body font-semibold text-ink break-words"
+              >
                 {name}
               </span>
               <span

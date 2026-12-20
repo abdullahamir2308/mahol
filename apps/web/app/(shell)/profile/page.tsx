@@ -66,9 +66,7 @@ export default async function ProfilePage() {
           nameAs="p"
           nameTestId="profile-name"
           city={city ? t("city", { city }) : null}
-          reliability={
-            score !== null ? tReliability("own", { score }) : tReliability("ownNew")
-          }
+          reliability={score !== null ? tReliability("own", { score }) : tReliability("ownNew")}
           verified={Boolean(profile.is_verified_host)}
         >
           <div className="flex flex-col gap-1 text-meta text-muted" data-testid="own-reliability">

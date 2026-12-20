@@ -11,13 +11,7 @@ import { ConfirmPanel, type ConfirmLabels } from "./confirm-panel";
  * the start, "Mark who came" for the host once it has started, and "How was it?" once it is over.
  * Renders nothing when none of them applies, so the page costs a single database read at most.
  */
-export async function DayOfPanel({
-  planId,
-  plan,
-}: {
-  planId: string;
-  plan: DayOfInput;
-}) {
+export async function DayOfPanel({ planId, plan }: { planId: string; plan: DayOfInput }) {
   const user = await getSessionUser();
   if (!user) return null;
   const view = await loadDayOf(await createSupabaseServerClient(), user.id, planId, plan);

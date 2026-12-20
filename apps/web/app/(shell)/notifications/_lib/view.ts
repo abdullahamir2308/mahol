@@ -50,7 +50,6 @@ const MAX_VALUE_CHARS = 60;
 export function isolateUserText(value: unknown, max = MAX_VALUE_CHARS): string {
   if (typeof value !== "string") return "";
   const cleaned = value
-    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
     .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -77,8 +76,7 @@ export function toNotificationView(
   const known = isNotificationType(row.type) && text.notify.has(`${row.type}.title`);
   const values = {
     plan: isolateUserText(payloadText(row.payload, "plan_title")) || text.notify("fallback.plan"),
-    actor:
-      isolateUserText(payloadText(row.payload, "actor_name")) || text.notify("fallback.actor"),
+    actor: isolateUserText(payloadText(row.payload, "actor_name")) || text.notify("fallback.actor"),
     crew: isolateUserText(payloadText(row.payload, "crew_name")) || text.notify("fallback.crew"),
   };
   return {

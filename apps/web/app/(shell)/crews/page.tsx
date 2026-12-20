@@ -42,10 +42,7 @@ export default async function CrewsPage() {
             title={t("emptyTitle")}
             description={t("emptyDescription")}
             action={
-              <Link
-                href="/plans?tab=past"
-                className={buttonClassName({ variant: "secondary" })}
-              >
+              <Link href="/plans?tab=past" className={buttonClassName({ variant: "secondary" })}>
                 {t("emptyAction")}
               </Link>
             }

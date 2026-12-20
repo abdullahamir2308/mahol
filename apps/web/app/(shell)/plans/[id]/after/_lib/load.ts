@@ -116,11 +116,7 @@ export async function loadAfterPlan(
           .in("followee_id", otherIds)
       : Promise.resolve({ data: [] as { followee_id: string }[], error: null }),
     // Only crew members can read a crew: no row means "not in one" (or none exists yet).
-    client
-      .from("crews")
-      .select("id, name")
-      .eq("created_from_plan_id", planId)
-      .maybeSingle(),
+    client.from("crews").select("id, name").eq("created_from_plan_id", planId).maybeSingle(),
   ]);
   for (const result of [category, attendance, rating, summary, follows, crew]) {
     if (result.error) throw toMaholDbError(result.error);

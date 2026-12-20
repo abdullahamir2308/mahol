@@ -42,7 +42,9 @@ export function NotificationList({
   const [loadingMore, startLoadMore] = useTransition();
 
   function markLocally(ids: readonly string[]) {
-    const open = new Set(items.filter((item) => item.unread && ids.includes(item.id)).map((i) => i.id));
+    const open = new Set(
+      items.filter((item) => item.unread && ids.includes(item.id)).map((i) => i.id),
+    );
     if (open.size === 0) return;
     setItems((all) => all.map((item) => (open.has(item.id) ? { ...item, unread: false } : item)));
     setUnread((count) => Math.max(0, count - open.size));

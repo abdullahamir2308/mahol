@@ -15,16 +15,13 @@ import { getActor } from "../../_lib/actor";
 import { afterErrorCode, afterErrorKey } from "./_lib/errors";
 
 export type AfterActionResult =
-  | { status: "ok" }
-  | { status: "error"; code: string; message: string };
+  { status: "ok" } | { status: "error"; code: string; message: string };
 
 export type CrewActionResult =
-  | { status: "ok"; crewId: string }
-  | { status: "error"; code: string; message: string };
+  { status: "ok"; crewId: string } | { status: "error"; code: string; message: string };
 
 export type FollowActionResult =
-  | { status: "ok"; following: boolean }
-  | { status: "error"; code: string; message: string };
+  { status: "ok"; following: boolean } | { status: "error"; code: string; message: string };
 
 async function failure(code: string): Promise<{ status: "error"; code: string; message: string }> {
   const t = await getTranslations("after.errors");

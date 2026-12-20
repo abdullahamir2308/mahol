@@ -99,7 +99,10 @@ export default async function AfterPlanPage({ params }: { params: Promise<{ id: 
   return (
     <div className="flex flex-col gap-8 py-2 lg:grid lg:grid-cols-12 lg:gap-12 lg:py-0">
       <header className="flex flex-col gap-4 lg:sticky lg:top-24 lg:col-span-5 lg:self-start lg:rounded-card lg:border lg:border-line lg:bg-surface lg:p-6">
-        <Link href={`/p/${plan.id}`} className="self-start text-meta font-medium text-ink underline">
+        <Link
+          href={`/p/${plan.id}`}
+          className="self-start text-meta font-medium text-ink underline"
+        >
           {t("page.back")}
         </Link>
         <div className="flex items-center gap-4">
@@ -152,7 +155,11 @@ export default async function AfterPlanPage({ params }: { params: Promise<{ id: 
             ) : null}
 
             {role === "member" && !cancelled && started ? (
-              <Section id="rate-heading" title={t("rate.title")} description={t("rate.description")}>
+              <Section
+                id="rate-heading"
+                title={t("rate.title")}
+                description={t("rate.description")}
+              >
                 {data.myAttended === false ? (
                   <LockedCard
                     title={t("rate.notEligibleTitle")}
@@ -256,4 +263,3 @@ export default async function AfterPlanPage({ params }: { params: Promise<{ id: 
     </div>
   );
 }
-

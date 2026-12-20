@@ -117,9 +117,9 @@ describe("ratingInputSchema", () => {
       score: 5,
       comment: null,
     });
-    expect(ratingInputSchema.parse({ planId: PLAN, score: 3, comment: "  Great  group \n" })).toEqual(
-      { planId: PLAN, score: 3, comment: "Great  group" },
-    );
+    expect(
+      ratingInputSchema.parse({ planId: PLAN, score: 3, comment: "  Great  group \n" }),
+    ).toEqual({ planId: PLAN, score: 3, comment: "Great  group" });
   });
   it("turns an empty comment into null", () => {
     expect(ratingInputSchema.parse({ planId: PLAN, score: 4, comment: "   " }).comment).toBeNull();
@@ -132,12 +132,18 @@ describe("ratingInputSchema", () => {
   });
   it("refuses a comment over the limit and a bad plan id", () => {
     expect(
-      ratingInputSchema.safeParse({ planId: PLAN, score: 4, comment: "x".repeat(RATING_COMMENT_MAX + 1) })
-        .success,
+      ratingInputSchema.safeParse({
+        planId: PLAN,
+        score: 4,
+        comment: "x".repeat(RATING_COMMENT_MAX + 1),
+      }).success,
     ).toBe(false);
     expect(
-      ratingInputSchema.safeParse({ planId: PLAN, score: 4, comment: "x".repeat(RATING_COMMENT_MAX) })
-        .success,
+      ratingInputSchema.safeParse({
+        planId: PLAN,
+        score: 4,
+        comment: "x".repeat(RATING_COMMENT_MAX),
+      }).success,
     ).toBe(true);
     expect(ratingInputSchema.safeParse({ planId: "nope", score: 4 }).success).toBe(false);
   });
@@ -166,14 +172,18 @@ describe("attendanceInputSchema", () => {
     expect(
       attendanceInputSchema.safeParse({ planId: PLAN, attendedIds: [A], noShowIds: [A] }).success,
     ).toBe(false);
-    expect(attendanceInputSchema.safeParse({ planId: PLAN, attendedIds: ["x"] }).success).toBe(false);
+    expect(attendanceInputSchema.safeParse({ planId: PLAN, attendedIds: ["x"] }).success).toBe(
+      false,
+    );
   });
   it("refuses more than 200 people", () => {
     const many = Array.from(
       { length: 201 },
       (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
     );
-    expect(attendanceInputSchema.safeParse({ planId: PLAN, attendedIds: many }).success).toBe(false);
+    expect(attendanceInputSchema.safeParse({ planId: PLAN, attendedIds: many }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -183,7 +193,10 @@ describe("small inputs", () => {
     expect(confirmInputSchema.safeParse({ planId: "x" }).success).toBe(false);
   });
   it("follow takes a person and a direction", () => {
-    expect(followInputSchema.parse({ userId: A, follow: false })).toEqual({ userId: A, follow: false });
+    expect(followInputSchema.parse({ userId: A, follow: false })).toEqual({
+      userId: A,
+      follow: false,
+    });
     expect(followInputSchema.safeParse({ userId: A }).success).toBe(false);
     expect(followInputSchema.safeParse({ userId: "x", follow: true }).success).toBe(false);
   });

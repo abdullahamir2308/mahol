@@ -75,7 +75,9 @@ describe("cursor", () => {
   it("round-trips", () => {
     expect(decodeNotificationCursor(encodeNotificationCursor(cursor))).toEqual(cursor);
     expect(
-      decodeNotificationCursor(encodeNotificationCursor({ createdAt: "2026-12-20T10:15:30Z", id: PLAN })),
+      decodeNotificationCursor(
+        encodeNotificationCursor({ createdAt: "2026-12-20T10:15:30Z", id: PLAN }),
+      ),
     ).toEqual({ createdAt: "2026-12-20T10:15:30Z", id: PLAN });
   });
   it("rejects anything that is not one of ours", () => {

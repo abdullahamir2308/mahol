@@ -34,7 +34,11 @@ export function applyCrewPrefill(base: PlanFormValues, prefill: CrewPlanPrefill)
     audience:
       prefill.audience === null
         ? null
-        : (oneOf<PlanAudienceChoice>(PLAN_AUDIENCES, prefill.audience, "family") as PlanAudienceChoice),
+        : (oneOf<PlanAudienceChoice>(
+            PLAN_AUDIENCES,
+            prefill.audience,
+            "family",
+          ) as PlanAudienceChoice),
   };
 }
 

@@ -68,7 +68,9 @@ export default async function CrewPage({ params }: { params: Promise<{ id: strin
           </div>
         </div>
         {crew.startedFrom ? (
-          <p className="text-meta text-muted">{t("page.startedFrom", { plan: crew.startedFrom })}</p>
+          <p className="text-meta text-muted">
+            {t("page.startedFrom", { plan: crew.startedFrom })}
+          </p>
         ) : null}
         <div className="flex flex-col gap-2">
           <Link
@@ -153,7 +155,10 @@ export default async function CrewPage({ params }: { params: Promise<{ id: strin
                   className="flex items-center gap-3 p-4"
                 >
                   {member.name && !member.isSelf ? (
-                    <Link href={`/u/${member.userId}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <Link
+                      href={`/u/${member.userId}`}
+                      className="flex min-w-0 flex-1 items-center gap-3"
+                    >
                       {row}
                     </Link>
                   ) : (

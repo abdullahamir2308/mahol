@@ -39,7 +39,8 @@ describe("createCrewInputSchema", () => {
       createCrewInputSchema.safeParse({ planId: PLAN, name: "a".repeat(CREW_NAME_MAX) }).success,
     ).toBe(true);
     expect(
-      createCrewInputSchema.safeParse({ planId: PLAN, name: "a".repeat(CREW_NAME_MAX + 1) }).success,
+      createCrewInputSchema.safeParse({ planId: PLAN, name: "a".repeat(CREW_NAME_MAX + 1) })
+        .success,
     ).toBe(false);
   });
   it("needs a plan id", () => {
