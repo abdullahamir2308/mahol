@@ -402,6 +402,58 @@
       "full": "This plan is full",
       "genericTitle": "Plans with open spots",
       "genericSubtitle": "Find your people, find your plan."
+    },
+    "family": {
+      "button": "Share with family",
+      "title": "Share with family",
+      "intro": "Send your family a link with the plan, the place and the time. It opens without an account and stops working after the plan.",
+      "create": "Create link",
+      "ready": "Your link is ready",
+      "expires": "Works until {date}",
+      "whatsapp": "Send on WhatsApp",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "Couldn't copy. Press and hold the link to copy it.",
+      "message": "I'm going to \"{title}\", {when}. Plan details: {url}",
+      "onlyOnce": "This link is shown once. You can create a new one at any time.",
+      "links": {
+        "heading": "Links that work now",
+        "hostHint": "As the host, you can turn off any family link to this plan.",
+        "empty": "No family links yet.",
+        "byYou": "Created by you",
+        "byMember": "Created by a member",
+        "expires": "Until {date}",
+        "revoke": "Turn off",
+        "revokeLabel": "Turn off link created {date}",
+        "revoked": "Link turned off"
+      },
+      "errors": {
+        "rate_limited": "You've created a lot of links today. Try again tomorrow.",
+        "plan_not_joinable": "This plan has ended or isn't open, so it can't be shared.",
+        "plan_not_found": "Only the host and confirmed members can share this plan.",
+        "not_authenticated": "Please sign in again to share.",
+        "link_not_found": "That link was already turned off.",
+        "generic": "Something went wrong. Please try again."
+      },
+      "page": {
+        "metaTitle": "A shared plan",
+        "eyebrow": "Shared with family",
+        "when": "When",
+        "where": "Where",
+        "venue": "Meeting point",
+        "host": "Host",
+        "hostedBy": "Hosted by {name}",
+        "hostHidden": "The host's name is private",
+        "going": "{count, plural, =0 {No one else has joined yet} one {# person going} other {# people going}}",
+        "expires": "This link works until {date}.",
+        "full": "This plan is full.",
+        "completed": "This plan has ended.",
+        "unavailableTitle": "This link isn't available",
+        "unavailableBody": "It may have expired, or the person who shared it turned it off. Ask them for a new link.",
+        "aboutTitle": "About {brand}",
+        "aboutBody": "{brand} helps people make friends through small plans. First names only, and women-only plans are only for women.",
+        "cta": "Visit {brand}"
+      }
     }
   },
   "shell": {
@@ -1212,5 +1264,181 @@
       "invalid_input": "That didn't work. Please reload the page and try again.",
       "generic": "Something went wrong. Please try again."
     }
+  },
+  "safety": {
+    "title": "Safety and privacy",
+    "intro": "Choose who sees you. These rules are enforced on our servers, not only in the app.",
+    "entry": "Safety and privacy",
+    "visibility": {
+      "heading": "Who can see you",
+      "hideFromMen": "Hide my profile from men",
+      "hideFromMenHint": "Men won't see your name, photo or profile anywhere, including on plans you join.",
+      "photo": "Who can see your photo",
+      "photoHint": "People who can't see your photo see your initial instead.",
+      "photoOptions": {
+        "everyone": "Everyone",
+        "members": "People in my plans",
+        "women": "Women only",
+        "nobody": "Nobody"
+      },
+      "saved": "Saved",
+      "errors": {
+        "not_authenticated": "Please sign in again to change this.",
+        "invalid_input": "That setting isn't available.",
+        "generic": "Couldn't save. Check your connection and try again."
+      }
+    },
+    "blocked": {
+      "heading": "Blocked people",
+      "description": "You and the people you block can't see each other's plans, profiles or messages.",
+      "empty": "You haven't blocked anyone.",
+      "person": "Blocked person",
+      "since": "Blocked on {date}",
+      "unblock": "Unblock",
+      "unblockTitle": "Unblock this person?",
+      "unblockDescription": "You'll be able to see each other's plans and profiles again. They won't be told.",
+      "unblockConfirm": "Unblock",
+      "cancel": "Cancel",
+      "unblocked": "Unblocked",
+      "errors": {
+        "not_authenticated": "Please sign in again to unblock.",
+        "generic": "Couldn't unblock. Try again."
+      }
+    },
+    "verification": {
+      "heading": "Host verification",
+      "description": "Verified hosts get a badge on their plans and can host multi-day trips.",
+      "open": "Host verification",
+      "status": {
+        "none": "Not verified",
+        "pending": "Under review",
+        "approved": "Verified",
+        "rejected": "Not approved"
+      }
+    },
+    "account": {
+      "heading": "This device",
+      "signOutHint": "Signing out also turns off notifications on this device."
+    },
+    "report": {
+      "button": "Report",
+      "buttonNamed": "Report {name}",
+      "title": {
+        "user": "Report this person",
+        "plan": "Report this plan",
+        "message": "Report this message"
+      },
+      "intro": "Reports are private. Nobody is told who sent one.",
+      "reasonLabel": "What's wrong?",
+      "reasons": {
+        "harassment": "Harassment or bullying",
+        "spam": "Spam or a scam",
+        "inappropriate": "Offensive or inappropriate",
+        "dating_or_solicitation": "Flirting, dating or selling",
+        "safety": "I feel unsafe",
+        "fake_profile": "Fake profile",
+        "other": "Something else"
+      },
+      "detailsLabel": "Tell us more",
+      "detailsHint": "What happened, and when? This helps our team act quickly.",
+      "alsoBlock": "Also block this person",
+      "submit": "Send report",
+      "cancel": "Cancel",
+      "doneTitle": "Thanks for telling us",
+      "doneBody": "Our team reviews reports within 24 hours and will let you know what we did.",
+      "alreadyTitle": "You've already reported this",
+      "alreadyBody": "Our team has your earlier report and will review it.",
+      "blockedToo": "You've also blocked this person.",
+      "emergency": "If you are in danger right now, call 15 (police) or 1122 (Rescue).",
+      "close": "Done",
+      "errors": {
+        "rate_limited": "You've sent a lot of reports today. Our team is working through them; you can report again tomorrow.",
+        "target_not_found": "This is no longer available to report.",
+        "not_authenticated": "Please sign in again to send a report.",
+        "invalid_reason": "Choose a reason.",
+        "details_too_long": "Use 1000 characters or fewer.",
+        "generic": "Couldn't send the report. Check your connection and try again."
+      }
+    },
+    "block": {
+      "button": "Block",
+      "buttonNamed": "Block {name}",
+      "title": "Block this person?",
+      "body": "You won't see each other's plans, profiles or messages, and you'll both leave each other's upcoming plans. They won't be told.",
+      "confirm": "Block",
+      "cancel": "Cancel",
+      "doneTitle": "Blocked",
+      "doneBody": "You won't see each other anymore. You can unblock them in Safety and privacy.",
+      "done": "Done",
+      "errors": {
+        "user_not_found": "This person isn't available.",
+        "not_authenticated": "Please sign in again to block.",
+        "generic": "Couldn't block. Try again."
+      }
+    },
+    "menu": {
+      "label": "Safety options"
+    },
+    "turnstile": {
+      "label": "Security check",
+      "failed": "We couldn't confirm you're a person. Check your connection, wait a moment and try again."
+    }
+  },
+  "verify": {
+    "title": "Host verification",
+    "intro": "Verified hosts get a badge on their plans and profile, and can host multi-day trips. We check your CNIC and a selfie once.",
+    "privacy": "Only our review team sees these photos. They are deleted 30 days after we decide.",
+    "steps": {
+      "front": {
+        "label": "CNIC front",
+        "hint": "The side with your photo. All four corners in view, no glare."
+      },
+      "back": {
+        "label": "CNIC back",
+        "hint": "The side with your address."
+      },
+      "selfie": {
+        "label": "Selfie",
+        "hint": "Your face in good light, no sunglasses or mask."
+      }
+    },
+    "choose": "Take or choose a photo",
+    "replace": "Change photo",
+    "preview": "Preview: {label}",
+    "ready": "Ready",
+    "processing": "Preparing photo",
+    "uploading": "Uploading {done} of {total}",
+    "submit": "Send for review",
+    "status": {
+      "approved": {
+        "title": "You're a verified host",
+        "body": "The badge shows on your plans and your profile."
+      },
+      "pending": {
+        "title": "We're checking your documents",
+        "body": "Sent on {date}. This usually takes up to 2 days, and we'll notify you."
+      },
+      "rejected": {
+        "title": "We couldn't verify you",
+        "reason": "Reason: {reason}",
+        "body": "You can send new photos.",
+        "retry": "Send new photos"
+      }
+    },
+    "errors": {
+      "file_type": "Choose a photo (JPEG, PNG, WebP or HEIC).",
+      "file_large": "This photo is too large. Choose one under 25 MB.",
+      "decode": "We couldn't read this photo. Try another one, or take a new photo.",
+      "upload": "Upload failed. Check your connection and try again.",
+      "missing": "Add all three photos.",
+      "rate_limited": "You've sent this several times today. Try again tomorrow.",
+      "verification_pending": "Your documents are already being reviewed.",
+      "already_verified": "You're already verified.",
+      "file_not_found": "Some photos didn't upload. Please try again.",
+      "profile_incomplete": "Finish your profile first.",
+      "not_authenticated": "Please sign in again to continue.",
+      "generic": "Something went wrong. Please try again."
+    },
+    "back": "Safety and privacy"
   }
 }

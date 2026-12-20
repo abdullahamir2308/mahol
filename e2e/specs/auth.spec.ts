@@ -21,7 +21,6 @@ import {
 import {
   adminClient,
   findPublicFamilyPlan,
-  localSupabase,
   REMOTE_SKIP_REASON,
   REMOTE_TARGET,
 } from "../fixtures/supabase";
@@ -211,17 +210,19 @@ test.describe("auth and onboarding", () => {
   test("OTP errors read naturally in Urdu (RTL)", async ({ page, context }) => {
     test.skip(REMOTE_TARGET, REMOTE_SKIP_REASON);
     await context.addCookies([{ name: "NEXT_LOCALE", value: "ur", url: localBase(page) }]);
-    const { url } = localSupabase();
-    // Network failure and rate limit are simulated; the messages come from the ur catalog.
+    // Network failure and rate limit are simulated; the messages come from the ur catalog. Codes are
+    // requested through the app's own route (W2.5: Turnstile and limits run there before Supabase).
     let mode: "network" | "rate" = "network";
-    await page.route(`${url}/auth/v1/otp*`, (route) =>
-      mode === "network"
-        ? route.abort("internetdisconnected")
-        : route.fulfill({
-            status: 429,
-            headers: { "access-control-allow-origin": "*", "content-type": "application/json" },
-            body: JSON.stringify({ code: 429, error_code: "over_sms_send_rate_limit", msg: "x" }),
-          }),
+    await page.route(
+      (target) => target.pathname === "/auth/otp",
+      (route) =>
+        mode === "network"
+          ? route.abort("internetdisconnected")
+          : route.fulfill({
+              status: 429,
+              headers: { "content-type": "application/json", "retry-after": "60" },
+              body: JSON.stringify({ ok: false, error: "rate_limited", retryAfter: 60 }),
+            }),
     );
     await page.goto(signInUrl());
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

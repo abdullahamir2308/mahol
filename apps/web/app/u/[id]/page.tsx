@@ -13,6 +13,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ProfileSafetyActions } from "@/components/safety/entry-points";
 import { FollowButton } from "@/app/(shell)/plans/[id]/after/_components/follow-button";
 import { ProfileHeader } from "../_components/profile-header";
 import { loadFollowState } from "../_lib/follow-state";
@@ -100,6 +101,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
               </ToastProvider>
             </NextIntlClientProvider>
           ) : null}
+          <ProfileSafetyActions userId={id} />
         </ProfileHeader>
         {profile.bio ? (
           <section aria-labelledby="about-heading" className="flex flex-col gap-2">

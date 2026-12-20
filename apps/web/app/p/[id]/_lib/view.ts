@@ -29,7 +29,8 @@ export interface PlanView {
   skillLevel: SkillLevel | null;
   /** Never part of the public read; only signed-in viewers get it. */
   description: string | null;
-  host: { name: string | null; verified: boolean };
+  /** `id` is known only on the signed-in path (report/block entry points, W2.5). */
+  host: { id: string | null; name: string | null; verified: boolean };
   /** Cover fields as stored (resolved to a picture by lib/covers). */
   cover: { path: string | null; preset: string | null; color: string | null };
 }
@@ -57,6 +58,7 @@ export function fromPublicPlan(plan: PublicPlanFull, locale: Locale): PlanView {
     skillLevel: null,
     description: null,
     host: {
+      id: null,
       name: displayName({
         first_name: plan.host_first_name,
         last_initial: plan.host_last_initial,
@@ -90,7 +92,11 @@ export function fromPlanDetail(
     joinMode: plan.join_mode,
     skillLevel: plan.skill_level,
     description: plan.description?.trim() ? plan.description : null,
-    host: { name: displayName(detail.host), verified: detail.host?.is_verified_host ?? false },
+    host: {
+      id: plan.host_id,
+      name: displayName(detail.host),
+      verified: detail.host?.is_verified_host ?? false,
+    },
     cover: { path: plan.cover_path, preset: plan.cover_preset, color: plan.cover_color },
   };
 }

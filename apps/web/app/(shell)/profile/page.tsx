@@ -23,9 +23,10 @@ export default async function ProfilePage() {
   const { user, profile } = await requireOnboardedUser("/profile");
   const supabase = await createSupabaseServerClient();
   const locale = await getLocale();
-  const [tCrews, tNotifications] = await Promise.all([
+  const [tCrews, tNotifications, tSafety] = await Promise.all([
     getTranslations("crews"),
     getTranslations("notifications"),
+    getTranslations("safety"),
   ]);
   const [t, tAuth, tReliability, messages, cities, interestsRes, own] = await Promise.all([
     getTranslations("profile"),
@@ -132,6 +133,9 @@ export default async function ProfilePage() {
             className={buttonClassName({ variant: "secondary" })}
           >
             {tNotifications("settingsLink")}
+          </Link>
+          <Link href="/settings/safety" className={buttonClassName({ variant: "secondary" })}>
+            {tSafety("entry")}
           </Link>
           <SignOutButton label={tAuth("signOut")} />
         </div>

@@ -35,6 +35,11 @@ import type { Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  FamilyShareEntry,
+  HostSafetyMenu,
+  ReportPlanButton,
+} from "@/components/safety/entry-points";
 import { ChatLink } from "./_components/chat-link";
 import { DayOfPanel } from "@/app/(shell)/plans/_components/day-of-panel";
 import { HeroActions } from "./_components/hero-actions";
@@ -408,6 +413,9 @@ async function PlanDetails({
               <p className="text-meta text-muted">{t("hostRole")}</p>
             </div>
             {view.host.verified ? <VerifiedBadge /> : null}
+            {viewer.signedIn && !viewer.isHost && view.host.id ? (
+              <HostSafetyMenu hostId={view.host.id} hostName={view.host.name} />
+            ) : null}
           </section>
         ) : null}
 
@@ -508,6 +516,8 @@ async function PlanDetails({
             )}
           </Section>
         ) : null}
+
+        {viewer.signedIn && !viewer.isHost ? <ReportPlanButton planId={planId} /> : null}
       </div>
 
       {/* One element for the CTA on every screen size: the bottom bar on phones, the sticky card
@@ -548,6 +558,7 @@ async function PlanDetails({
             labels={shareLabels}
           />
         </section>
+        {inside && !closed ? <FamilyShareEntry planId={planId} /> : null}
       </aside>
     </article>
   );

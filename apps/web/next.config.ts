@@ -54,6 +54,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // S15 family pages carry a secret token in the path (W2.5): never send it on as a Referer,
+        // never index, never store in a shared or browser cache (a revoked link must stop working).
+        source: "/share/:token*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+        ],
+      },
+      {
         // Icons and brand images are content-addressed by file name when they change; a day is safe.
         source: "/(icons|brand|covers)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],

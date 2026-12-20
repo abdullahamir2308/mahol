@@ -175,6 +175,13 @@ describe("scrubSentryEvent (no phone numbers or emails reach Sentry)", () => {
     expect(
       JSON.stringify(options.beforeSendTransaction({ transaction: "/u/a@b.co" } as never)),
     ).not.toContain("a@b.co");
+    const token = "AbC-123_xyzAbC-123_xyzAbC-123_xyzAbC-123_x";
+    const shared = options.beforeSendTransaction({
+      transaction: `/share/${token}`,
+      request: { url: `https://mahol.app/share/${token}` },
+    } as never);
+    expect(JSON.stringify(shared)).not.toContain(token);
+    expect((shared as { transaction?: string }).transaction).toBe("/share/[token]");
     expect(JSON.stringify(options.beforeBreadcrumb({ message: "a@b.co" } as never))).not.toContain(
       "a@b.co",
     );
