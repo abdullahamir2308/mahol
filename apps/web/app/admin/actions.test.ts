@@ -55,8 +55,7 @@ function signInAs(role: "moderator" | "ambassador" | "admin", handler: Handler =
 
 beforeEach(() => {
   mocks.actor = { ok: false, code: "not_authenticated" };
-  for (const fn of Object.values(mocks))
-    if (typeof fn === "function" && "mockReset" in fn) fn.mockReset();
+  for (const fn of Object.values(mocks)) if (vi.isMockFunction(fn)) fn.mockReset();
   mocks.moderateReport.mockResolvedValue({});
   mocks.decideHostVerification.mockResolvedValue({});
   mocks.setUserStatus.mockResolvedValue(undefined);

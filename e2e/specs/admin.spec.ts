@@ -534,6 +534,16 @@ test.describe("settings", () => {
       .single();
     if (error) throw error;
     const adminId = await findUserIdByPhone("+923000000003");
+    // seed.sql raises every limit for local and CI, because the other specs reuse a few seeded users.
+    // The save below replaces the whole object, so put back exactly what was there, and change the
+    // limit only slightly: other specs run in parallel and must not be throttled meanwhile.
+    const { data: before } = await admin
+      .from("app_settings")
+      .select("rate_limits")
+      .eq("id", true)
+      .single();
+    const originalLimits = (before?.rate_limits ?? {}) as Record<string, number>;
+    const newLimit = (originalLimits.plan_create ?? 1000) - 1;
     try {
       await signInWithApi(page.context(), 3);
       await page.goto("/admin/settings");
@@ -554,7 +564,7 @@ test.describe("settings", () => {
       await expect(
         page.getByText("Enter a whole number from 1 to 1,000,000, or leave it empty."),
       ).toBeVisible();
-      await input.fill("77");
+      await input.fill(String(newLimit));
       await page.getByRole("button", { name: "Save limits" }).click();
       await expect(page.getByText("Limits saved.")).toBeVisible();
       const { data: settings } = await admin
@@ -562,7 +572,7 @@ test.describe("settings", () => {
         .select("rate_limits")
         .eq("id", true)
         .single();
-      expect((settings?.rate_limits as Record<string, number>).plan_create).toBe(77);
+      expect((settings?.rate_limits as Record<string, number>).plan_create).toBe(newLimit);
       const { data: logged } = await admin
         .from("audit_log")
         .select("metadata")
@@ -570,9 +580,9 @@ test.describe("settings", () => {
         .eq("actor_id", adminId!)
         .order("created_at", { ascending: false })
         .limit(1);
-      expect(JSON.stringify(logged?.[0]?.metadata)).toContain("77");
+      expect(JSON.stringify(logged?.[0]?.metadata)).toContain(String(newLimit));
     } finally {
-      await admin.from("app_settings").update({ rate_limits: {} }).eq("id", true);
+      await admin.from("app_settings").update({ rate_limits: originalLimits }).eq("id", true);
       await admin.from("cities").delete().eq("id", city.id);
     }
   });

@@ -1,3 +1,4 @@
+import type * as ReactModule from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -9,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react")>()),
+  ...(await importOriginal<typeof ReactModule>()),
   // One request, one answer: the tests below reset state between cases instead.
   cache: <T>(fn: T) => fn,
 }));

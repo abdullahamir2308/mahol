@@ -5,7 +5,12 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { createFreshUser, deleteFreshUser, type FreshUser } from "../fixtures/auth";
+import {
+  createFreshUser,
+  deleteFreshUser,
+  findUserIdByPhone,
+  type FreshUser,
+} from "../fixtures/auth";
 import { adminClient } from "../fixtures/supabase";
 
 export type StaffRole = "moderator" | "ambassador" | "admin";
@@ -181,16 +186,11 @@ export async function seededHost(
 ): Promise<{ id: string; firstName: string; phone: string }> {
   const phone = `92300000000${index}`;
   const admin = adminClient();
-  const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
-  if (error) throw error;
-  const user = data.users.find((u) => u.phone === phone);
-  if (!user) throw new Error(`Seeded user ${index} not found`);
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("first_name")
-    .eq("id", user.id)
-    .single();
-  return { id: user.id, firstName: profile?.first_name ?? "", phone: `+${phone}` };
+  // Pages through every user: a long-lived stack holds more than one page of accounts.
+  const id = await findUserIdByPhone(phone);
+  if (!id) throw new Error(`Seeded user ${index} not found`);
+  const { data: profile } = await admin.from("profiles").select("first_name").eq("id", id).single();
+  return { id, firstName: profile?.first_name ?? "", phone: `+${phone}` };
 }
 
 /** 404 pages answer with this status; the Next.js default page says so in the body too. */
