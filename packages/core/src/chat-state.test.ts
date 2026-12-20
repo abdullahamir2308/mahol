@@ -47,7 +47,11 @@ describe("initialChatState", () => {
 describe("realtime and dedupe", () => {
   it("appends new messages in order and ignores a repeat of the same id", () => {
     let state = initialChatState([msg(1), msg(2)], false);
-    state = run(state, { type: "received", messages: [msg(4)] }, { type: "received", messages: [msg(3)] });
+    state = run(
+      state,
+      { type: "received", messages: [msg(4)] },
+      { type: "received", messages: [msg(3)] },
+    );
     expect(ids(state)).toEqual([id(1), id(2), id(3), id(4)]);
     state = run(state, { type: "received", messages: [msg(3), msg(3)] });
     expect(state.items).toHaveLength(4);
@@ -55,12 +59,18 @@ describe("realtime and dedupe", () => {
 
   it("merges the realtime echo into the optimistic message by client id", () => {
     let state = initialChatState([msg(1)], false);
-    state = run(state, { type: "queue", message: msg(9, { senderId: ME, createdAt: "2026-12-20T09:59:00.000Z" }) });
+    state = run(state, {
+      type: "queue",
+      message: msg(9, { senderId: ME, createdAt: "2026-12-20T09:59:00.000Z" }),
+    });
     // Pending messages stay at the bottom, whatever their local timestamp says.
     expect(ids(state)).toEqual([id(1), id(9)]);
     expect(state.items[1]).toMatchObject({ status: "pending", local: true });
 
-    state = run(state, { type: "received", messages: [msg(9, { senderId: ME, createdAt: "2026-12-20T10:05:00.5+00:00" })] });
+    state = run(state, {
+      type: "received",
+      messages: [msg(9, { senderId: ME, createdAt: "2026-12-20T10:05:00.5+00:00" })],
+    });
     expect(state.items).toHaveLength(2);
     expect(state.items[1]).toMatchObject({
       id: id(9),
@@ -94,11 +104,19 @@ describe("optimistic sending", () => {
     let state = run(initialChatState([], false), { type: "queue", message: mine });
     expect(state.items[0]).toMatchObject({ status: "pending", failure: null, local: true });
     state = run(state, { type: "sent", id: mine.id });
-    expect(state.items[0]).toMatchObject({ status: "sent", local: true, createdAt: mine.createdAt });
+    expect(state.items[0]).toMatchObject({
+      status: "sent",
+      local: true,
+      createdAt: mine.createdAt,
+    });
   });
 
   it("does not queue the same id twice", () => {
-    const state = run(initialChatState([], false), { type: "queue", message: mine }, { type: "queue", message: mine });
+    const state = run(
+      initialChatState([], false),
+      { type: "queue", message: mine },
+      { type: "queue", message: mine },
+    );
     expect(state.items).toHaveLength(1);
   });
 
@@ -110,12 +128,20 @@ describe("optimistic sending", () => {
     expect(state.items[0]).toMatchObject({ status: "pending", failure: null });
     // "retry" only applies to failed messages.
     expect(run(state, { type: "retry", id: mine.id })).toBe(state);
-    state = run(state, { type: "failed", id: mine.id, failure: "forbidden" }, { type: "remove", id: mine.id });
+    state = run(
+      state,
+      { type: "failed", id: mine.id, failure: "forbidden" },
+      { type: "remove", id: mine.id },
+    );
     expect(state.items).toHaveLength(0);
   });
 
   it("never marks a delivered message as failed, and ignores unknown ids", () => {
-    let state = run(initialChatState([], false), { type: "queue", message: mine }, { type: "sent", id: mine.id });
+    let state = run(
+      initialChatState([], false),
+      { type: "queue", message: mine },
+      { type: "sent", id: mine.id },
+    );
     state = run(state, { type: "failed", id: mine.id, failure: "network" });
     expect(state.items[0]!.status).toBe("sent");
     const before = state;
@@ -126,7 +152,11 @@ describe("optimistic sending", () => {
 describe("pagination upward", () => {
   it("prepends an older page without duplicating, and tracks hasMore", () => {
     let state = initialChatState([msg(6), msg(7), msg(8)], true);
-    state = run(state, { type: "older", messages: [msg(3), msg(4), msg(5), msg(6)], hasMore: true });
+    state = run(state, {
+      type: "older",
+      messages: [msg(3), msg(4), msg(5), msg(6)],
+      hasMore: true,
+    });
     expect(ids(state)).toEqual([id(3), id(4), id(5), id(6), id(7), id(8)]);
     expect(state.hasMore).toBe(true);
     state = run(state, { type: "older", messages: [msg(1), msg(2)], hasMore: false });
@@ -153,10 +183,14 @@ describe("pagination upward", () => {
   });
 
   it("skips messages the device sent but the server hasn't shown yet", () => {
-    const state = run(initialChatState([msg(4)], true), {
-      type: "queue",
-      message: msg(1, { senderId: ME }),
-    }, { type: "sent", id: id(1) });
+    const state = run(
+      initialChatState([msg(4)], true),
+      {
+        type: "queue",
+        message: msg(1, { senderId: ME }),
+      },
+      { type: "sent", id: id(1) },
+    );
     expect(chatCursor(state)).toEqual({ createdAt: msg(4).createdAt, id: id(4) });
   });
 });
@@ -174,7 +208,11 @@ describe("reconcile after a reconnect", () => {
   it("drops a message the server no longer shows (hidden by a moderator) inside the fetched range", () => {
     const local = initialChatState([msg(1), msg(2), msg(3), msg(4), msg(5)], true);
     // A full page of 3 (not complete): covers msg 3..5; msg 4 vanished; msg 1-2 are older and untouched.
-    const state = run(local, { type: "reconcile", messages: [msg(3), msg(5), msg(6)], complete: false });
+    const state = run(local, {
+      type: "reconcile",
+      messages: [msg(3), msg(5), msg(6)],
+      complete: false,
+    });
     expect(ids(state)).toEqual([id(1), id(2), id(3), id(5), id(6)]);
     expect(state.hasMore).toBe(true);
   });
@@ -212,7 +250,11 @@ describe("reconcile after a reconnect", () => {
 
   it("does not start over when the page overlaps; a whole-chat page replaces what it spans", () => {
     const local = initialChatState([msg(1), msg(2), msg(3)], false);
-    const overlapping = run(local, { type: "reconcile", messages: [msg(3), msg(4)], complete: false });
+    const overlapping = run(local, {
+      type: "reconcile",
+      messages: [msg(3), msg(4)],
+      complete: false,
+    });
     expect(ids(overlapping)).toEqual([id(1), id(2), id(3), id(4)]);
     expect(overlapping.hasMore).toBe(false);
     const whole = run(local, { type: "reconcile", messages: [msg(5)], complete: true });
@@ -231,14 +273,21 @@ describe("reconcile after a reconnect", () => {
 
   it("keeps a message the device just sent even if the page was fetched before it landed", () => {
     let state = initialChatState([msg(1)], false);
-    state = run(state, { type: "queue", message: msg(9, { senderId: ME }) }, { type: "sent", id: id(9) });
+    state = run(
+      state,
+      { type: "queue", message: msg(9, { senderId: ME }) },
+      { type: "sent", id: id(9) },
+    );
     state = run(state, { type: "reconcile", messages: [msg(1)], complete: true });
     expect(ids(state)).toEqual([id(1), id(9)]);
   });
 
   it("an incomplete page with no rows changes nothing", () => {
     const local = initialChatState([msg(1), msg(2)], true);
-    expect(ids(run(local, { type: "reconcile", messages: [], complete: false }))).toEqual([id(1), id(2)]);
+    expect(ids(run(local, { type: "reconcile", messages: [], complete: false }))).toEqual([
+      id(1),
+      id(2),
+    ]);
   });
 
   it("confirms a pending message the server already has (the answer was lost)", () => {
@@ -287,7 +336,13 @@ describe("buildChatRows", () => {
     const state = initialChatState(
       [
         msg(1, { createdAt: "2026-12-20T10:00:00Z" }),
-        msg(2, { createdAt: "2026-12-20T10:01:00Z", kind: "system", senderId: null, body: "member_joined", event: "member_joined" }),
+        msg(2, {
+          createdAt: "2026-12-20T10:01:00Z",
+          kind: "system",
+          senderId: null,
+          body: "member_joined",
+          event: "member_joined",
+        }),
         msg(3, { createdAt: "2026-12-20T10:02:00Z" }),
       ],
       false,

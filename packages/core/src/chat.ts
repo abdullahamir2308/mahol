@@ -120,8 +120,7 @@ export function toChatMessage(row: unknown): ChatMessage | null {
 
 // --- Timestamps ---------------------------------------------------------------------------------
 
-const TS_RE =
-  /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/;
+const TS_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/;
 
 interface Stamp {
   /** Whole seconds since the epoch. */
@@ -169,7 +168,9 @@ export function compareChatMessages(
   a: Pick<ChatMessage, "createdAt" | "id">,
   b: Pick<ChatMessage, "createdAt" | "id">,
 ): number {
-  return compareChatTimestamps(a.createdAt, b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return (
+    compareChatTimestamps(a.createdAt, b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
 }
 
 // --- Access -------------------------------------------------------------------------------------
@@ -228,7 +229,8 @@ export function chatAccess(input: ChatAccessInput): ChatAccess {
 
 // --- Send failures ------------------------------------------------------------------------------
 
-export type ChatFailure = "rate_limited" | "forbidden" | "session" | "invalid" | "network" | "unknown";
+export type ChatFailure =
+  "rate_limited" | "forbidden" | "session" | "invalid" | "network" | "unknown";
 
 /** The pieces of a supabase-js / PostgREST error the classifier looks at. */
 export interface RawChatError {
@@ -238,13 +240,16 @@ export interface RawChatError {
   status?: number | null;
 }
 
-const NETWORK_RE = /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|aborted|offline/i;
+const NETWORK_RE =
+  /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|aborted|offline/i;
 
 /**
  * Buckets a failed insert. `duplicate` means the message is already stored (a resend after a lost
  * answer): treat it as sent. `network` is worth retrying on its own; the rest need the person.
  */
-export function classifyChatError(error: RawChatError | null | undefined): "duplicate" | ChatFailure {
+export function classifyChatError(
+  error: RawChatError | null | undefined,
+): "duplicate" | ChatFailure {
   if (!error) return "unknown";
   const code = (error.code ?? "").toUpperCase();
   const message = error.message ?? "";
@@ -257,7 +262,13 @@ export function classifyChatError(error: RawChatError | null | undefined): "dupl
   if (code === "42501" || status === 403 || /row-level security|permission denied/i.test(message)) {
     return "forbidden";
   }
-  if (code === "23514" || code === "22023" || code === "22001" || status === 400 || status === 422) {
+  if (
+    code === "23514" ||
+    code === "22023" ||
+    code === "22001" ||
+    status === 400 ||
+    status === 422
+  ) {
     return "invalid";
   }
   if (status >= 500 || status === 0 || NETWORK_RE.test(message)) return "network";

@@ -28,7 +28,14 @@ export interface QueuedChatMessage {
   failure: ChatFailure | null;
 }
 
-const failureSchema = z.enum(["rate_limited", "forbidden", "session", "invalid", "network", "unknown"]);
+const failureSchema = z.enum([
+  "rate_limited",
+  "forbidden",
+  "session",
+  "invalid",
+  "network",
+  "unknown",
+]);
 
 const entrySchema = z.object({
   id: uuidSchema,

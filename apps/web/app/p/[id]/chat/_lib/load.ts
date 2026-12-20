@@ -56,7 +56,8 @@ export async function loadChatPage(
     .select("id, title, status, starts_at, ends_at, host_id")
     .eq("id", planId)
     .maybeSingle();
-  if (error) throw new MaholDbError("unknown", error.message, error.code ?? null, error.details ?? null);
+  if (error)
+    throw new MaholDbError("unknown", error.message, error.code ?? null, error.details ?? null);
   if (!plan) return { kind: "unavailable" };
 
   const isHost = plan.host_id === viewer.id;
@@ -69,7 +70,12 @@ export async function loadChatPage(
       .eq("user_id", viewer.id)
       .maybeSingle();
     if (memberError) {
-      throw new MaholDbError("unknown", memberError.message, memberError.code ?? null, memberError.details ?? null);
+      throw new MaholDbError(
+        "unknown",
+        memberError.message,
+        memberError.code ?? null,
+        memberError.details ?? null,
+      );
     }
     membership = (row?.status as MembershipStatus | undefined) ?? null;
   }

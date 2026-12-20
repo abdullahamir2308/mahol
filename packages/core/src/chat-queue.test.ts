@@ -21,7 +21,9 @@ const USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const NOW = Date.parse("2026-12-20T10:00:00Z");
 
-function memoryStore(initial: Record<string, string> = {}): ChatQueueStore & { data: Map<string, string> } {
+function memoryStore(
+  initial: Record<string, string> = {},
+): ChatQueueStore & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial));
   return {
     data,
@@ -54,7 +56,10 @@ describe("persistence", () => {
   it("round-trips a queue through the store", () => {
     const store = memoryStore();
     writeChatQueue(store, key, [entry(1), entry(2, { attempts: 3, failure: "rate_limited" })]);
-    expect(readChatQueue(store, key, NOW)).toEqual([entry(1), entry(2, { attempts: 3, failure: "rate_limited" })]);
+    expect(readChatQueue(store, key, NOW)).toEqual([
+      entry(1),
+      entry(2, { attempts: 3, failure: "rate_limited" }),
+    ]);
   });
 
   it("removes the key when the queue empties", () => {
@@ -76,7 +81,13 @@ describe("persistence", () => {
     const stale = entry(5, { createdAt: new Date(NOW - CHAT_QUEUE_MAX_AGE_MS - 1).toISOString() });
     const raw = JSON.stringify([
       entry(1),
-      { id: "not-a-uuid", body: "x", createdAt: "2026-12-20T09:59:00Z", attempts: 0, failure: null },
+      {
+        id: "not-a-uuid",
+        body: "x",
+        createdAt: "2026-12-20T09:59:00Z",
+        attempts: 0,
+        failure: null,
+      },
       entry(2, { body: "   " }),
       entry(1, { body: "same id again" }),
       stale,
@@ -84,7 +95,10 @@ describe("persistence", () => {
       "junk",
       entry(4),
     ]);
-    expect(readChatQueue(memoryStore({ [key]: raw }), key, NOW).map((e) => e.id)).toEqual([id(1), id(4)]);
+    expect(readChatQueue(memoryStore({ [key]: raw }), key, NOW).map((e) => e.id)).toEqual([
+      id(1),
+      id(4),
+    ]);
   });
 
   it("keeps only the newest entries when the stored queue is too long", () => {

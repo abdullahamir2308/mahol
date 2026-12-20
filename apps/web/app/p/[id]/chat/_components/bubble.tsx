@@ -1,7 +1,6 @@
 "use client";
 
-import { chatDate, type ChatFailure, type ChatRow } from "@mahol/core";
-import { CHAT_RATE_LIMIT_PER_MINUTE } from "@mahol/core";
+import { CHAT_RATE_LIMIT_PER_MINUTE, chatDate, type ChatFailure, type ChatRow } from "@mahol/core";
 import { TIME_ZONE } from "@mahol/i18n";
 import { cn, isolateLtr } from "@mahol/ui";
 import { BellRing, CircleAlert, Clock, Ellipsis, UserMinus, UserPlus } from "lucide-react";
@@ -161,7 +160,11 @@ export const Bubble = memo(function Bubble({
         ) : null}
       </div>
       {failed ? (
-        <div role="group" className="flex max-w-[88%] flex-col gap-1 px-1" data-failure={item.failure}>
+        <div
+          role="group"
+          className="flex max-w-[88%] flex-col gap-1 px-1"
+          data-failure={item.failure}
+        >
           <span className="flex items-start gap-1.5">
             <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-text" />
             <span className="flex flex-col">

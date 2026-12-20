@@ -51,7 +51,9 @@ describe("chatReportSchema", () => {
   });
 
   it("rejects unknown reasons, bad ids and long details", () => {
-    expect(chatReportSchema.safeParse({ messageId: MSG, reason: "fake_profile" }).success).toBe(false);
+    expect(chatReportSchema.safeParse({ messageId: MSG, reason: "fake_profile" }).success).toBe(
+      false,
+    );
     expect(chatReportSchema.safeParse({ messageId: "nope", reason: "spam" }).success).toBe(false);
     expect(
       chatReportSchema.safeParse({ messageId: MSG, reason: "spam", details: "x".repeat(1001) })
@@ -95,7 +97,12 @@ describe("toChatMessage", () => {
       body: "member_joined",
       metadata: { event: "member_joined", user_id: USER },
     });
-    expect(m).toMatchObject({ kind: "system", event: "member_joined", subjectId: USER, senderId: null });
+    expect(m).toMatchObject({
+      kind: "system",
+      event: "member_joined",
+      subjectId: USER,
+      senderId: null,
+    });
   });
 
   it("falls back to the body as the event and ignores a malformed subject", () => {
@@ -135,7 +142,9 @@ describe("timestamps", () => {
   });
 
   it("turns a timestamp into a Date, keeping the milliseconds", () => {
-    expect(chatDate("2026-12-20T10:00:00.123456+00:00")?.toISOString()).toBe("2026-12-20T10:00:00.123Z");
+    expect(chatDate("2026-12-20T10:00:00.123456+00:00")?.toISOString()).toBe(
+      "2026-12-20T10:00:00.123Z",
+    );
     expect(chatDate("2026-12-20T15:00:00+05:00")?.toISOString()).toBe("2026-12-20T10:00:00.000Z");
     expect(chatDate("nonsense")).toBeNull();
   });
@@ -152,7 +161,9 @@ describe("timestamps", () => {
     expect(
       compareChatTimestamps("2026-12-20T10:00:00.5+00:00", "2026-12-20T15:00:00.500000+05:00"),
     ).toBe(0);
-    expect(compareChatTimestamps("2026-12-20T10:00:00+00:00", "2026-12-20T10:00:00.1+00:00")).toBeLessThan(0);
+    expect(
+      compareChatTimestamps("2026-12-20T10:00:00+00:00", "2026-12-20T10:00:00.1+00:00"),
+    ).toBeLessThan(0);
   });
 
   it("sorts unparseable values first and breaks ties by id", () => {
@@ -160,8 +171,12 @@ describe("timestamps", () => {
     expect(compareChatTimestamps("2026-12-20T10:00:00Z", "x")).toBeGreaterThan(0);
     expect(compareChatTimestamps("x", "y")).toBe(0);
     const t = "2026-12-20T10:00:00Z";
-    expect(compareChatMessages({ createdAt: t, id: "a" }, { createdAt: t, id: "b" })).toBeLessThan(0);
-    expect(compareChatMessages({ createdAt: t, id: "b" }, { createdAt: t, id: "a" })).toBeGreaterThan(0);
+    expect(compareChatMessages({ createdAt: t, id: "a" }, { createdAt: t, id: "b" })).toBeLessThan(
+      0,
+    );
+    expect(
+      compareChatMessages({ createdAt: t, id: "b" }, { createdAt: t, id: "a" }),
+    ).toBeGreaterThan(0);
     expect(compareChatMessages({ createdAt: t, id: "a" }, { createdAt: t, id: "a" })).toBe(0);
   });
 });
@@ -185,11 +200,26 @@ describe("chatAccess", () => {
   });
 
   it("explains why everyone else is outside", () => {
-    expect(chatAccess({ ...base, membership: null })).toEqual({ kind: "blocked", reason: "not_joined" });
-    expect(chatAccess({ ...base, membership: "requested" })).toEqual({ kind: "blocked", reason: "pending" });
-    expect(chatAccess({ ...base, membership: "waitlisted" })).toEqual({ kind: "blocked", reason: "waitlisted" });
-    expect(chatAccess({ ...base, membership: "declined" })).toEqual({ kind: "blocked", reason: "not_joined" });
-    expect(chatAccess({ ...base, membership: "cancelled" })).toEqual({ kind: "blocked", reason: "not_joined" });
+    expect(chatAccess({ ...base, membership: null })).toEqual({
+      kind: "blocked",
+      reason: "not_joined",
+    });
+    expect(chatAccess({ ...base, membership: "requested" })).toEqual({
+      kind: "blocked",
+      reason: "pending",
+    });
+    expect(chatAccess({ ...base, membership: "waitlisted" })).toEqual({
+      kind: "blocked",
+      reason: "waitlisted",
+    });
+    expect(chatAccess({ ...base, membership: "declined" })).toEqual({
+      kind: "blocked",
+      reason: "not_joined",
+    });
+    expect(chatAccess({ ...base, membership: "cancelled" })).toEqual({
+      kind: "blocked",
+      reason: "not_joined",
+    });
   });
 
   it("has no chat for drafts, even for the host", () => {
@@ -197,7 +227,10 @@ describe("chatAccess", () => {
   });
 
   it("is read-only when the plan is cancelled", () => {
-    expect(chatAccess({ ...base, status: "cancelled" })).toEqual({ kind: "read_only", reason: "cancelled" });
+    expect(chatAccess({ ...base, status: "cancelled" })).toEqual({
+      kind: "read_only",
+      reason: "cancelled",
+    });
   });
 
   it("closes 14 days after the end (the start when there is no end), to the second", () => {
@@ -216,7 +249,9 @@ describe("chatAccess", () => {
   });
 
   it("checks membership before the window: outsiders are never told a chat existed", () => {
-    expect(chatAccess({ ...base, membership: null, now: Date.parse("2028-01-01T00:00:00Z") })).toEqual({
+    expect(
+      chatAccess({ ...base, membership: null, now: Date.parse("2028-01-01T00:00:00Z") }),
+    ).toEqual({
       kind: "blocked",
       reason: "not_joined",
     });
@@ -235,20 +270,34 @@ describe("classifyChatError", () => {
   });
 
   it("separates row-level security and session errors", () => {
-    expect(classifyChatError({ code: "42501", status: 403, message: "new row violates row-level security policy" })).toBe("forbidden");
-    expect(classifyChatError({ message: "permission denied for table messages" })).toBe("forbidden");
-    expect(classifyChatError({ status: 401, code: "PGRST303", message: "JWT expired" })).toBe("session");
+    expect(
+      classifyChatError({
+        code: "42501",
+        status: 403,
+        message: "new row violates row-level security policy",
+      }),
+    ).toBe("forbidden");
+    expect(classifyChatError({ message: "permission denied for table messages" })).toBe(
+      "forbidden",
+    );
+    expect(classifyChatError({ status: 401, code: "PGRST303", message: "JWT expired" })).toBe(
+      "session",
+    );
     expect(classifyChatError({ message: "not_authenticated" })).toBe("session");
   });
 
   it("flags bad input", () => {
-    expect(classifyChatError({ code: "23514", status: 400, message: "violates check constraint" })).toBe("invalid");
+    expect(
+      classifyChatError({ code: "23514", status: 400, message: "violates check constraint" }),
+    ).toBe("invalid");
     expect(classifyChatError({ code: "22023" })).toBe("invalid");
   });
 
   it("calls a lost connection a network failure, and retries only those on its own", () => {
     expect(classifyChatError({ status: 0, message: "TypeError: Failed to fetch" })).toBe("network");
-    expect(classifyChatError({ message: "NetworkError when attempting to fetch resource." })).toBe("network");
+    expect(classifyChatError({ message: "NetworkError when attempting to fetch resource." })).toBe(
+      "network",
+    );
     expect(classifyChatError({ status: 503, message: "Service Unavailable" })).toBe("network");
     expect(retriesAutomatically("network")).toBe(true);
     for (const f of ["rate_limited", "forbidden", "session", "invalid", "unknown"] as const) {

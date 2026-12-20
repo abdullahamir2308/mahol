@@ -117,7 +117,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         (item) => !fromServerRow(item) || freshIds.has(item.id) || !covered(item),
       );
       const olderKept =
-        oldest !== null && kept.some((item) => fromServerRow(item) && compareChatMessages(item, oldest) < 0);
+        oldest !== null &&
+        kept.some((item) => fromServerRow(item) && compareChatMessages(item, oldest) < 0);
       return {
         items: upsert(kept, fresh),
         hasMore: action.complete ? false : gap || state.hasMore || !olderKept,

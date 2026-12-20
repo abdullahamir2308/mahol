@@ -69,7 +69,8 @@ export async function fetchChatPage(
   if (options.before) query = query.or(olderThan(options.before));
 
   const { data, error } = await query;
-  if (error) throw new MaholDbError("unknown", error.message, error.code ?? null, error.details ?? null);
+  if (error)
+    throw new MaholDbError("unknown", error.message, error.code ?? null, error.details ?? null);
 
   const rows = (data ?? []).flatMap((row) => {
     const message = toChatMessage(row);
@@ -164,7 +165,10 @@ export async function reportChatMessage(
     }
     return {
       ok: false,
-      failure: classifyChatError({ message: String(error), status: 0 }) === "network" ? "network" : "unknown",
+      failure:
+        classifyChatError({ message: String(error), status: 0 }) === "network"
+          ? "network"
+          : "unknown",
     };
   }
 }

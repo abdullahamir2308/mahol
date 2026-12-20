@@ -293,7 +293,10 @@ export class ChatRoomController {
 
   private scheduleReconnect(): void {
     if (!this.started || this.connectTimer || !this.online) return;
-    const delay = backoffDelay(this.connectAttempt++, this.deps.random ? { random: this.deps.random } : {});
+    const delay = backoffDelay(
+      this.connectAttempt++,
+      this.deps.random ? { random: this.deps.random } : {},
+    );
     this.connectTimer = setTimeout(() => {
       this.connectTimer = null;
       void this.connect();
@@ -328,7 +331,9 @@ export class ChatRoomController {
     this.reconciling = true;
     try {
       const client = await this.deps.getClient();
-      const page = await this.deps.fetchPage(client, this.options.planId, { limit: CHAT_PAGE_SIZE });
+      const page = await this.deps.fetchPage(client, this.options.planId, {
+        limit: CHAT_PAGE_SIZE,
+      });
       if (!this.started) return;
       this.apply({ type: "reconcile", messages: page.messages, complete: !page.hasMore });
       const delivered = new Set(page.messages.map((message) => message.id));
@@ -521,7 +526,10 @@ export class ChatRoomController {
 
   private retryLater(): void {
     if (!this.started || this.flushTimer || !this.online) return;
-    const delay = backoffDelay(this.flushAttempt++, this.deps.random ? { random: this.deps.random } : {});
+    const delay = backoffDelay(
+      this.flushAttempt++,
+      this.deps.random ? { random: this.deps.random } : {},
+    );
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
       void this.flush();

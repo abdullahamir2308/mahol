@@ -2,8 +2,14 @@
 
 import type { ChatQueueStore } from "@mahol/core";
 import type { MaholClient } from "@mahol/db";
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { fetchChatNames, fetchChatPage, hideChatMessage, reportChatMessage, sendChatMessage } from "./api";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  fetchChatNames,
+  fetchChatPage,
+  hideChatMessage,
+  reportChatMessage,
+  sendChatMessage,
+} from "./api";
 import { newMessageId } from "./message-id";
 import { subscribeToChat } from "./realtime";
 import {
@@ -60,9 +66,7 @@ export function useChatRoom(options: ChatRoomOptions): {
   controller: ChatRoomController;
   snapshot: ChatSnapshot;
 } {
-  const ref = useRef<ChatRoomController | null>(null);
-  ref.current ??= new ChatRoomController(options, browserDeps());
-  const controller = ref.current;
+  const [controller] = useState(() => new ChatRoomController(options, browserDeps()));
   const snapshot = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
