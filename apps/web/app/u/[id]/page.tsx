@@ -11,6 +11,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ProfileSafetyActions } from "@/components/safety/entry-points";
 import { ProfileHeader } from "../_components/profile-header";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -83,7 +84,9 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
           }
           verified={Boolean(profile.is_verified_host)}
           nameTestId="public-profile-name"
-        />
+        >
+          <ProfileSafetyActions userId={id} />
+        </ProfileHeader>
         {profile.bio ? (
           <section aria-labelledby="about-heading" className="flex flex-col gap-2">
             <h2 id="about-heading" className="text-heading">
