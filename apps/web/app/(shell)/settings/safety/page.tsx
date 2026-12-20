@@ -152,7 +152,7 @@ export default async function SafetySettingsPage() {
           data-testid="verify-link"
         >
           <span className="flex-1">{t("verification.open")}</span>
-          <Badge tone={verification.state === "approved" ? "verified" : "outline"}>
+          <Badge tone={verification.state === "approved" ? "accent" : "outline"}>
             {t(`verification.status.${verification.state}`)}
           </Badge>
           <ChevronRight aria-hidden="true" className="size-5 text-muted rtl:rotate-180" />

@@ -82,7 +82,10 @@ export function SignInForm({
   const [status, setStatus] = useState("");
   const busy = useRef(false);
 
-  const captcha = useTurnstile({ siteKey: turnstile.siteKey, locale });
+  const { containerRef: captchaRef, ...captcha } = useTurnstile({
+    siteKey: turnstile.siteKey,
+    locale,
+  });
   const secondsLeft = resendSecondsLeft(sentAt, now);
   const country = countries.find((c) => c.isoCode === iso) ?? countries[0];
 
@@ -230,7 +233,7 @@ export function SignInForm({
   // The widget lives outside both steps so its token survives the step change (resend needs it).
   const widget = (
     <div
-      ref={captcha.containerRef}
+      ref={captchaRef}
       aria-label={turnstile.label}
       role="group"
       className="min-h-0 empty:hidden"

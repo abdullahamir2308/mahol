@@ -22,9 +22,10 @@ export default async function ProfilePage() {
   const { user, profile } = await requireOnboardedUser("/profile");
   const supabase = await createSupabaseServerClient();
   const locale = await getLocale();
-  const [t, tAuth, messages, cities, interestsRes] = await Promise.all([
+  const [t, tAuth, tSafety, messages, cities, interestsRes] = await Promise.all([
     getTranslations("profile"),
     getTranslations("auth"),
+    getTranslations("safety"),
     getMessages(),
     loadCities(supabase, locale),
     // RLS returns only the person's own rows, and only interests of live categories.
@@ -107,6 +108,9 @@ export default async function ProfilePage() {
         <div className="flex flex-wrap gap-3 border-t border-line pt-6">
           <Link href="/plans" className={buttonClassName({ variant: "secondary" })}>
             {t("myPlans")}
+          </Link>
+          <Link href="/settings/safety" className={buttonClassName({ variant: "secondary" })}>
+            {tSafety("entry")}
           </Link>
           <SignOutButton label={tAuth("signOut")} />
         </div>

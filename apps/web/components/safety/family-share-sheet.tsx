@@ -48,8 +48,19 @@ export default function FamilyShareSheet({
   }, [planId]);
 
   useEffect(() => {
-    if (open) void refresh();
-  }, [open, refresh]);
+    if (!open) return;
+    let cancelled = false;
+    listFamilyLinksAction({ planId })
+      .then((result) => {
+        if (cancelled || result.status !== "ok") return;
+        setLinks(result.links);
+        setIsHost(result.isHost);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, planId]);
 
   function create() {
     setError(null);
