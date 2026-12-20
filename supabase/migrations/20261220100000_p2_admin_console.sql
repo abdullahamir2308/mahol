@@ -1,20 +1,41 @@
 -- Phase 2 admin console and ambassador tools (W2.6). Forward-only, additive (expand). Every
 -- function here is SECURITY DEFINER, checks the caller's role itself (never trusts the client),
 -- and the ones that change data write audit_log.
+-- contract: widens the notifications.type check (drops and re-adds it with one more allowed value, plan_created_on_behalf); every existing row still passes and nothing is removed.
 --
 --  * create_plan_for_host: the ambassador/admin "create a plan on behalf of a verified host" tool.
 --    One call writes the plan and its private meeting point, applies the audience rules to the
---    HOST (not to the ambassador), refuses duplicates (so a CSV re-upload is harmless), counts
---    against the caller's plan_create limit and is audited as `plan.create_on_behalf`.
+--    HOST (not to the ambassador), refuses duplicates (so a CSV re-upload is harmless; concurrent
+--    identical calls are serialised by an advisory lock), counts against the caller's plan_create
+--    limit, tells the host (notification plan_created_on_behalf) and is audited as
+--    `plan.create_on_behalf`.
 --  * ambassador_find_hosts: the host picker; verified, active hosts only, by name or by phone.
+--    A host with hide_from_men has no name or gender in the result unless the caller is a woman
+--    (name_hidden = true; the last 4 digits of the phone still identify them). Phone lookups are
+--    rate limited (host_lookup, one hit per number).
+--  * admin_view_verification: moderators open the ID documents of ONE pending request; writes the
+--    audit row `verification.view` and returns the storage paths (the web layer signs them).
 --  * admin_search_users / admin_search_plans: moderator/admin search. The raw profiles table is
 --    admin-only and phones live in auth.users, so a moderator can only reach them through these
 --    (phone shown as its last 4 digits).
 --  * admin_weekend_plan_counts: live plan counts per city x category for a time window, across
 --    every audience (an ambassador's own RLS view hides women_only/men_only plans, which would
 --    under-count the "seed weekend" checklist). Counts only, no plan content.
---  * set_rate_limit_overrides: admins edit app_settings.rate_limits; the column is not writable
---    through the Data API, and this validates the shape and audits old and new values.
+--  * patch_rate_limit_overrides: admins edit app_settings.rate_limits; the column is not writable
+--    through the Data API. The change is a patch merged inside the function under a row lock (no
+--    read-merge-write race), each name has its own sane maximum, and old and new values are audited.
+
+-- =============================================================================================
+-- Notification type
+-- =============================================================================================
+-- The host is told when an ambassador creates a plan in their name. The type list lives in a check
+-- constraint, so it is replaced with the same list plus the new value.
+alter table public.notifications drop constraint notifications_type_check;
+alter table public.notifications add constraint notifications_type_check check (type in (
+  'request_received', 'request_approved', 'request_declined', 'waitlist_promoted',
+  'plan_cancelled', 'plan_updated', 'chat_message', 'reminder_24h', 'reminder_2h',
+  'confirm_request', 'rate_plan', 'crew_invite', 'new_follower', 'verification_decided',
+  'report_actioned', 'plan_created_on_behalf'));
 
 -- =============================================================================================
 -- Role gates
@@ -180,7 +201,11 @@ begin
     raise exception 'host_not_allowed' using errcode = '42501', detail = 'audience';
   end if;
 
-  -- The same plan twice (same host, title and start) is a repeat of the same request.
+  -- The same plan twice (same host, title and start) is a repeat of the same request. Two identical
+  -- calls at the same moment (a double click, two uploads of one file) would both pass the check
+  -- below, so they queue on a lock for that exact plan; the second then sees the first one's row.
+  perform pg_advisory_xact_lock(hashtextextended(
+    'create_plan_for_host|' || p_host_id::text || '|' || lower(v_title) || '|' || p_starts_at::text, 0));
   if exists (
     select 1 from public.plans p
     where p.host_id = p_host_id
@@ -215,6 +240,11 @@ begin
     jsonb_build_object('host_id', p_host_id, 'audience', p_audience, 'published', p_publish,
                        'via', 'create_plan_for_host'));
 
+  -- The host learns about it: plan title and the ambassador's name are filled in by
+  -- enqueue_notification itself, per recipient (it leaves the name out when hide_from_men hides it).
+  perform private.enqueue_notification(p_host_id, 'plan_created_on_behalf',
+    jsonb_build_object('plan_id', v_plan.id, 'actor_id', v_caller.id));
+
   select * into v_plan from public.plans p where p.id = v_plan.id;
   return v_plan;
 end;
@@ -229,6 +259,14 @@ grant execute on function public.create_plan_for_host(uuid, uuid, uuid, text, ti
 -- Verified, active hosts an ambassador may create plans for, by first-name prefix, by phone (a list
 -- of +923XXXXXXXXX values, at most 200) and/or by id (so the server can re-check the host an
 -- ambassador picked). Only the last 4 digits of the phone come back.
+--
+-- hide_from_men: a host who hides from men has no first_name, last_initial or gender in the result
+-- (name_hidden = true) unless the caller is a woman, the same rule the rest of the app applies. Such
+-- a host is also left out of name searches, so a typed name cannot be confirmed by watching who
+-- appears; she can still be found by her phone number or id.
+--
+-- Phone lookups are rate limited (host_lookup, one hit per number, 2000 a day) so the function cannot
+-- be used to check long lists of numbers. It writes the counter, so it is not STABLE.
 create function public.ambassador_find_hosts(
   p_query text default null,
   p_phones text[] default null,
@@ -241,18 +279,19 @@ returns table (
   last_initial text,
   gender public.gender,
   city_id uuid,
-  phone_last4 text
+  phone_last4 text,
+  name_hidden boolean
 )
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
 declare
+  v_caller public.profiles;
   v_query text := nullif(btrim(p_query), '');
   v_phones text[];
 begin
-  perform private.require_ambassador();
+  v_caller := private.require_ambassador();
   if p_limit is null or p_limit not between 1 and 200 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'p_limit must be 1..200';
   end if;
@@ -271,21 +310,40 @@ begin
     raise exception 'invalid_input' using errcode = '22023', detail = 'p_query';
   end if;
 
+  -- One hit per distinct number: a dry run of a 200-row file costs at most 200, whatever the batching.
+  for i in 1 .. coalesce(cardinality(v_phones), 0) loop
+    perform private.enforce_rate_limit('host_lookup:' || v_caller.id::text, 2000, interval '1 day');
+  end loop;
+
   return query
-  select p.id, p.first_name, p.last_initial, p.gender, p.city_id, right(u.phone, 4)
-  from public.profiles p
-  join auth.users u on u.id = p.id
-  where p.is_verified_host
-    and p.status = 'active'
-    and p.deleted_at is null
-    and p.is_18_confirmed
-    and p.gender is not null
-    and (v_phones is null or u.phone = any (v_phones))
-    and (p_ids is null or p.id = any (p_ids))
-    and (v_query is null
-         or p.first_name ilike private.like_escape(v_query) || '%' escape '\'
-         or (p.first_name || ' ' || coalesce(p.last_initial, '')) ilike private.like_escape(v_query) || '%' escape '\')
-  order by p.first_name, p.last_initial, p.id
+  select s.id,
+         case when s.hidden then null else s.first_name end,
+         case when s.hidden then null else s.last_initial end,
+         case when s.hidden then null else s.gender end,
+         s.city_id,
+         s.last4,
+         s.hidden
+  from (
+    select p.id, p.first_name, p.last_initial, p.gender, p.city_id, right(u.phone, 4) as last4,
+           (p.hide_from_men and v_caller.gender is distinct from 'female') as hidden
+    from public.profiles p
+    join auth.users u on u.id = p.id
+    where p.is_verified_host
+      and p.status = 'active'
+      and p.deleted_at is null
+      and p.is_18_confirmed
+      and p.gender is not null
+      and (v_phones is null or u.phone = any (v_phones))
+      and (p_ids is null or p.id = any (p_ids))
+  ) s
+  where v_query is null
+     or (not s.hidden
+         and (s.first_name ilike private.like_escape(v_query) || '%' escape '\'
+              or (s.first_name || ' ' || coalesce(s.last_initial, '')) ilike private.like_escape(v_query) || '%' escape '\'))
+  order by s.hidden,
+           case when s.hidden then null else s.first_name end,
+           case when s.hidden then null else s.last_initial end,
+           s.id
   limit p_limit;
 end;
 $$;
@@ -454,10 +512,15 @@ grant execute on function public.admin_weekend_plan_counts(timestamptz, timestam
 -- =============================================================================================
 -- Rate limit overrides
 -- =============================================================================================
--- Replaces app_settings.rate_limits ({ "<limit name>": <integer 1..1000000> }, at most 20 names).
--- Admins only; the old and new values are written to audit_log. Names are the prefix of the
--- limiter key (plan_create, join, msg, report, family_link, verification, ...).
-create function public.set_rate_limit_overrides(p_overrides jsonb)
+-- Changes app_settings.rate_limits ({ "<limit name>": <integer> }) by PATCH: each name in p_patch is
+-- set to its value, or removed when the value is null; names not in the patch keep their value. The
+-- merge happens here, under a lock on the settings row, so two admins saving at once cannot undo
+-- each other (the web layer used to read, merge and write).
+--
+-- Only known limit names are accepted, each with its own sane maximum (a typo cannot switch a limit
+-- off in practice). Admins only; the old value, the patch and the new value go to audit_log.
+-- Values already stored (local and CI seeds raise every limit) are not re-checked: only the patch is.
+create function public.patch_rate_limit_overrides(p_patch jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -466,37 +529,98 @@ as $$
 declare
   v_caller public.profiles;
   v_old jsonb;
+  v_new jsonb;
   v_entry record;
+  v_max integer;
 begin
   v_caller := private.require_active_caller();
   if v_caller.role <> 'admin' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  if p_overrides is null or jsonb_typeof(p_overrides) <> 'object'
-     or (select count(*) from jsonb_object_keys(p_overrides)) > 20 then
-    raise exception 'invalid_input' using errcode = '22023', detail = 'p_overrides must be an object with at most 20 names';
+  if p_patch is null or jsonb_typeof(p_patch) <> 'object'
+     or (select count(*) from jsonb_object_keys(p_patch)) not between 1 and 20 then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_patch must be an object with 1 to 20 names';
   end if;
-  for v_entry in select e.key, e.value from jsonb_each(p_overrides) e loop
+  for v_entry in select e.key, e.value from jsonb_each(p_patch) e loop
+    v_max := case v_entry.key
+      when 'plan_create' then 200
+      when 'join' then 100
+      when 'msg' then 60
+      when 'report' then 50
+      when 'family_link' then 100
+      when 'verification' then 20
+      when 'host_lookup' then 10000
+      else null end;
+    if v_max is null then
+      raise exception 'invalid_input' using errcode = '22023', detail = 'p_patch: unknown limit ' || left(v_entry.key, 40);
+    end if;
+    if jsonb_typeof(v_entry.value) = 'null' then
+      continue; -- remove the override
+    end if;
     -- Separate checks: the integer cast must only run on a value that is already a short integer.
-    if v_entry.key !~ '^[a-z][a-z_]{1,31}$' or jsonb_typeof(v_entry.value) <> 'number' then
-      raise exception 'invalid_input' using errcode = '22023', detail = 'p_overrides.' || left(v_entry.key, 40);
+    if jsonb_typeof(v_entry.value) <> 'number' or v_entry.value::text !~ '^[0-9]{1,7}$' then
+      raise exception 'invalid_input' using errcode = '22023', detail = 'p_patch.' || v_entry.key;
     end if;
-    if v_entry.value::text !~ '^[0-9]{1,7}$' then
-      raise exception 'invalid_input' using errcode = '22023', detail = 'p_overrides.' || left(v_entry.key, 40);
-    end if;
-    if (v_entry.value::text)::integer not between 1 and 1000000 then
-      raise exception 'invalid_input' using errcode = '22023', detail = 'p_overrides.' || left(v_entry.key, 40);
+    if (v_entry.value::text)::integer not between 1 and v_max then
+      raise exception 'invalid_input' using errcode = '22023', detail = 'p_patch.' || v_entry.key || ' must be 1..' || v_max;
     end if;
   end loop;
 
   select s.rate_limits into v_old from public.app_settings s where s.id for update;
-  update public.app_settings set rate_limits = p_overrides where id;
+  v_new := coalesce(v_old, '{}'::jsonb);
+  for v_entry in select e.key, e.value from jsonb_each(p_patch) e loop
+    if jsonb_typeof(v_entry.value) = 'null' then
+      v_new := v_new - v_entry.key;
+    else
+      v_new := v_new || jsonb_build_object(v_entry.key, v_entry.value);
+    end if;
+  end loop;
+  update public.app_settings set rate_limits = v_new where id;
 
   perform private.write_audit(v_caller.id, 'settings.rate_limits', 'app_settings', null,
-    jsonb_build_object('from', v_old, 'to', p_overrides));
-  return p_overrides;
+    jsonb_build_object('from', v_old, 'patch', p_patch, 'to', v_new));
+  return v_new;
 end;
 $$;
 
-revoke all on function public.set_rate_limit_overrides(jsonb) from public, anon;
-grant execute on function public.set_rate_limit_overrides(jsonb) to authenticated, service_role;
+revoke all on function public.patch_rate_limit_overrides(jsonb) from public, anon;
+grant execute on function public.patch_rate_limit_overrides(jsonb) to authenticated, service_role;
+
+-- =============================================================================================
+-- Verification documents
+-- =============================================================================================
+-- A moderator opens the ID documents of one PENDING request. The audit row is written first, in the
+-- same transaction that hands back the three storage paths, so no document is ever shown without a
+-- trace of who opened it and when. The web layer signs the paths for five minutes, on this call only.
+create function public.admin_view_verification(p_verification_id uuid)
+returns table (front_path text, back_path text, selfie_path text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller public.profiles;
+  v_row public.host_verifications;
+begin
+  v_caller := private.require_moderator();
+  if p_verification_id is null then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_verification_id';
+  end if;
+  select * into v_row from public.host_verifications v where v.id = p_verification_id;
+  if not found then
+    raise exception 'verification_not_found' using errcode = 'P0002';
+  end if;
+  if v_row.status <> 'pending' or v_row.files_purged_at is not null
+     or v_row.cnic_front_path is null or v_row.cnic_back_path is null or v_row.selfie_path is null then
+    raise exception 'invalid_state' using errcode = 'P0001';
+  end if;
+
+  perform private.write_audit(v_caller.id, 'verification.view', 'host_verification', v_row.id,
+    jsonb_build_object('applicant_id', v_row.user_id));
+
+  return query select v_row.cnic_front_path, v_row.cnic_back_path, v_row.selfie_path;
+end;
+$$;
+
+revoke all on function public.admin_view_verification(uuid) from public, anon;
+grant execute on function public.admin_view_verification(uuid) to authenticated, service_role;
