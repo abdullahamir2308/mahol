@@ -53,7 +53,7 @@ describe.skipIf(!INTEGRATION)("admin console data (local Supabase)", () => {
     ]);
     city = await createTestCity(admin);
     category = (await categoryIds(admin.client)).find((c) => c.slug !== "womens-circles")!;
-    originalLimits = await loadRateLimitOverrides(admin.client);
+    originalLimits = (await loadRateLimitOverrides(admin.client)) as Record<string, number>;
   });
 
   afterAll(async () => {
