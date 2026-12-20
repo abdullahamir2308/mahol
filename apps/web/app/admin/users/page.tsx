@@ -49,7 +49,14 @@ export default async function UsersPage({
         submitLabel={tc("search")}
         resetLabel={tc("reset")}
         fields={[
-          { kind: "text", name: "q", label: t("searchLabel"), value: search.q ?? "", hint: t("hint"), maxLength: 60 },
+          {
+            kind: "text",
+            name: "q",
+            label: t("searchLabel"),
+            value: search.q ?? "",
+            hint: t("hint"),
+            maxLength: 60,
+          },
           {
             kind: "select",
             name: "role",
@@ -98,9 +105,13 @@ export default async function UsersPage({
                     ) : null}
                   </div>
                   <p className="text-meta text-muted">
-                    {row.phone_last4 ? <span>{t("phoneEnding", { last4: row.phone_last4 })}</span> : null}
+                    {row.phone_last4 ? (
+                      <span>{t("phoneEnding", { last4: row.phone_last4 })}</span>
+                    ) : null}
                     {row.phone_last4 ? " · " : null}
-                    {t("joined", { date: format.dateTime(new Date(row.created_at), { dateStyle: "medium" }) })}
+                    {t("joined", {
+                      date: format.dateTime(new Date(row.created_at), { dateStyle: "medium" }),
+                    })}
                     {deleted ? ` · ${t("deleted")}` : null}
                   </p>
                   <p className="text-caption text-muted" dir="ltr">

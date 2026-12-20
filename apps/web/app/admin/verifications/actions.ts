@@ -17,7 +17,12 @@ export const decideVerificationAction = withActionContext(
     const actor = await getAdminActor("verifications");
     if (!actor.ok) return refused(actor.code);
     try {
-      await decideHostVerification(actor.ctx.client, parsed.data.verificationId, parsed.data.approve, parsed.data.reason);
+      await decideHostVerification(
+        actor.ctx.client,
+        parsed.data.verificationId,
+        parsed.data.approve,
+        parsed.data.reason,
+      );
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

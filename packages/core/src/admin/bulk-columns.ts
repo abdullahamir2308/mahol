@@ -67,10 +67,9 @@ function columnFor(header: string): BulkColumn | null {
 
 /** One data row as the browser and the server exchange it. Every column is present; missing cells are "". */
 export const bulkRawValuesSchema = z.object(
-  Object.fromEntries(BULK_COLUMNS.map((column) => [column, z.string().trim().max(CSV_MAX_FIELD_CHARS).default("")])) as Record<
-    BulkColumn,
-    z.ZodDefault<z.ZodString>
-  >,
+  Object.fromEntries(
+    BULK_COLUMNS.map((column) => [column, z.string().trim().max(CSV_MAX_FIELD_CHARS).default("")]),
+  ) as Record<BulkColumn, z.ZodDefault<z.ZodString>>,
 );
 export const bulkRawRowSchema = z.object({
   row: z.number().int().min(2).max(1_000_000),
@@ -100,7 +99,8 @@ export type BulkParse =
 /** Reads the CSV text into raw rows (strings only). Checks the file shape, not the plan rules. */
 export function parseBulkCsv(text: string): BulkParse {
   if (text.trim() === "") return { ok: false, error: "empty" };
-  if (new TextEncoder().encode(text).length > CSV_MAX_BYTES) return { ok: false, error: "too_large" };
+  if (new TextEncoder().encode(text).length > CSV_MAX_BYTES)
+    return { ok: false, error: "too_large" };
 
   const parsed = parseCsv(text);
   if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -127,10 +127,14 @@ export function parseBulkCsv(text: string): BulkParse {
 
   const rows: BulkRawRow[] = [];
   for (const record of dataRecords) {
-    const values = Object.fromEntries(BULK_COLUMNS.map((column) => [column, ""])) as Record<BulkColumn, string>;
+    const values = Object.fromEntries(BULK_COLUMNS.map((column) => [column, ""])) as Record<
+      BulkColumn,
+      string
+    >;
     for (const [index, column] of columnAt) {
       const cell = (record.cells[index] ?? "").normalize("NFC").trim();
-      if (cell.length > CSV_MAX_FIELD_CHARS) return { ok: false, error: "field_too_long", row: record.row };
+      if (cell.length > CSV_MAX_FIELD_CHARS)
+        return { ok: false, error: "field_too_long", row: record.row };
       values[column] = cell;
     }
     rows.push({ row: record.row, values });

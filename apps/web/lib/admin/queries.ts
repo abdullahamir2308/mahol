@@ -6,7 +6,13 @@ import {
   type SlaSummary,
 } from "@mahol/core";
 import { toMaholDbError, type Database, type MaholClient } from "@mahol/db";
-import { AUDIT_PAGE_SIZE, REPORTS_PAGE_SIZE, SIGNED_URL_TTL_SECONDS, VERIFICATION_BUCKET, type AuditGroup } from "./constants";
+import {
+  AUDIT_PAGE_SIZE,
+  REPORTS_PAGE_SIZE,
+  SIGNED_URL_TTL_SECONDS,
+  VERIFICATION_BUCKET,
+  type AuditGroup,
+} from "./constants";
 import { chunk, distinct, pageOf, personName } from "./format";
 import { searchPlans, searchUsers, type PlanSearchRow, type UserSearchRow } from "./rpc";
 
@@ -29,7 +35,10 @@ function fail(error: { message: string; code?: string | null; details?: string |
 
 export type Person = UserSearchRow & { name: string | null };
 
-export async function loadPeople(client: MaholClient, ids: readonly (string | null | undefined)[]): Promise<Map<string, Person>> {
+export async function loadPeople(
+  client: MaholClient,
+  ids: readonly (string | null | undefined)[],
+): Promise<Map<string, Person>> {
   const wanted = distinct(ids);
   const out = new Map<string, Person>();
   for (const part of chunk(wanted, 200)) {
@@ -39,7 +48,10 @@ export async function loadPeople(client: MaholClient, ids: readonly (string | nu
   return out;
 }
 
-export async function loadPlans(client: MaholClient, ids: readonly (string | null | undefined)[]): Promise<Map<string, PlanSearchRow>> {
+export async function loadPlans(
+  client: MaholClient,
+  ids: readonly (string | null | undefined)[],
+): Promise<Map<string, PlanSearchRow>> {
   const wanted = distinct(ids);
   const out = new Map<string, PlanSearchRow>();
   for (const part of chunk(wanted, 200)) {
@@ -96,7 +108,9 @@ export async function loadReports(
   if (error) fail(error);
   const page = open ? { items: data, hasMore: false } : pageOf(data, REPORTS_PAGE_SIZE);
   // The open queue is worked oldest first: that is the one closest to its SLA.
-  const reports = open ? [...page.items].sort((a, b) => a.created_at.localeCompare(b.created_at)) : page.items;
+  const reports = open
+    ? [...page.items].sort((a, b) => a.created_at.localeCompare(b.created_at))
+    : page.items;
 
   const userTargets = reports.filter((r) => r.target_type === "user").map((r) => r.target_id);
   const planTargets = reports.filter((r) => r.target_type === "plan").map((r) => r.target_id);
@@ -121,7 +135,10 @@ export async function loadReports(
       });
     }
   }
-  const plans = await loadPlans(client, [...planTargets, ...[...messages.values()].map((m) => m.planId)]);
+  const plans = await loadPlans(client, [
+    ...planTargets,
+    ...[...messages.values()].map((m) => m.planId),
+  ]);
   const people = await loadPeople(client, [
     ...reports.flatMap((r) => [r.reporter_id, r.handled_by]),
     ...userTargets,
@@ -134,7 +151,11 @@ export async function loadReports(
     const targetPlan = r.target_type === "plan" ? (plans.get(r.target_id) ?? null) : null;
     const targetUser = r.target_type === "user" ? (people.get(r.target_id) ?? null) : null;
     const offenderId =
-      r.target_type === "user" ? r.target_id : r.target_type === "plan" ? (targetPlan?.host_id ?? null) : (targetMessage?.senderId ?? null);
+      r.target_type === "user"
+        ? r.target_id
+        : r.target_type === "plan"
+          ? (targetPlan?.host_id ?? null)
+          : (targetMessage?.senderId ?? null);
     return {
       id: r.id,
       status: r.status,
@@ -159,7 +180,13 @@ export async function loadReports(
 
 /** Every page of a PostgREST query (the API returns at most 1000 rows at a time), up to `maxPages`. */
 async function fetchAll<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string | null; details?: string | null } | null }>,
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{
+    data: T[] | null;
+    error: { message: string; code?: string | null; details?: string | null } | null;
+  }>,
   maxPages = 10,
 ): Promise<T[]> {
   const out: T[] = [];
@@ -173,7 +200,10 @@ async function fetchAll<T>(
 }
 
 /** Everything the SLA numbers need: all open reports plus every report filed in the last 30 days. */
-export async function loadSlaSummary(client: MaholClient, now: Date = new Date()): Promise<SlaSummary> {
+export async function loadSlaSummary(
+  client: MaholClient,
+  now: Date = new Date(),
+): Promise<SlaSummary> {
   const since = new Date(now.getTime() - 30 * DAY_MS).toISOString();
   const open = await fetchAll<ReportTiming>((from, to) =>
     client
@@ -228,7 +258,10 @@ export async function loadAuditLog(
   const { data, error } = await query;
   if (error) fail(error);
   const page = pageOf(data, AUDIT_PAGE_SIZE);
-  const people = await loadPeople(client, page.items.map((r) => r.actor_id));
+  const people = await loadPeople(
+    client,
+    page.items.map((r) => r.actor_id),
+  );
   return {
     hasMore: page.hasMore,
     items: page.items.map((r) => ({
@@ -236,7 +269,10 @@ export async function loadAuditLog(
       action: r.action,
       targetType: r.target_type,
       targetId: r.target_id,
-      metadata: r.metadata && typeof r.metadata === "object" && !Array.isArray(r.metadata) ? (r.metadata as Record<string, unknown>) : {},
+      metadata:
+        r.metadata && typeof r.metadata === "object" && !Array.isArray(r.metadata)
+          ? (r.metadata as Record<string, unknown>)
+          : {},
       createdAt: r.created_at,
       actor: r.actor_id ? (people.get(r.actor_id) ?? null) : null,
     })),
@@ -268,12 +304,17 @@ export async function loadVerifications(
 ): Promise<VerificationView[]> {
   const { data, error } = await client
     .from("host_verifications")
-    .select("id, user_id, status, cnic_front_path, cnic_back_path, selfie_path, reviewed_by, reviewed_at, reject_reason, files_purged_at, created_at")
+    .select(
+      "id, user_id, status, cnic_front_path, cnic_back_path, selfie_path, reviewed_by, reviewed_at, reject_reason, files_purged_at, created_at",
+    )
     .eq("status", status)
     .order("created_at", { ascending: status === "pending" })
     .limit(50);
   if (error) fail(error);
-  const people = await loadPeople(client, data.flatMap((r) => [r.user_id, r.reviewed_by]));
+  const people = await loadPeople(
+    client,
+    data.flatMap((r) => [r.user_id, r.reviewed_by]),
+  );
 
   const out: VerificationView[] = [];
   for (const row of data) {
@@ -281,7 +322,9 @@ export async function loadVerifications(
     const paths = [row.cnic_front_path, row.cnic_back_path, row.selfie_path];
     if (status === "pending" && row.files_purged_at === null && paths.every((p) => p !== null)) {
       // A fresh signed URL for this view only: never stored, never cached, five minutes at most.
-      const signed = await client.storage.from(VERIFICATION_BUCKET).createSignedUrls(paths as string[], SIGNED_URL_TTL_SECONDS);
+      const signed = await client.storage
+        .from(VERIFICATION_BUCKET)
+        .createSignedUrls(paths as string[], SIGNED_URL_TTL_SECONDS);
       if (signed.error) fail({ message: signed.error.message });
       const urls = signed.data.map((s) => (s.error ? null : s.signedUrl));
       previews = { front: urls[0] ?? null, back: urls[1] ?? null, selfie: urls[2] ?? null };
@@ -302,7 +345,10 @@ export async function loadVerifications(
 }
 
 export async function countPendingVerifications(client: MaholClient): Promise<number> {
-  const { count, error } = await client.from("host_verifications").select("id", { count: "exact", head: true }).eq("status", "pending");
+  const { count, error } = await client
+    .from("host_verifications")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending");
   if (error) fail(error);
   return count ?? 0;
 }
@@ -320,19 +366,41 @@ export interface LiveRow {
 }
 
 export async function loadCities(client: MaholClient): Promise<LiveRow[]> {
-  const { data, error } = await client.from("cities").select("id, slug, name_en, name_ur, is_live").order("name_en");
+  const { data, error } = await client
+    .from("cities")
+    .select("id, slug, name_en, name_ur, is_live")
+    .order("name_en");
   if (error) fail(error);
-  return data.map((r) => ({ id: r.id, slug: r.slug, nameEn: r.name_en, nameUr: r.name_ur, isLive: r.is_live }));
+  return data.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    nameEn: r.name_en,
+    nameUr: r.name_ur,
+    isLive: r.is_live,
+  }));
 }
 
 export async function loadCategories(client: MaholClient): Promise<LiveRow[]> {
-  const { data, error } = await client.from("categories").select("id, slug, name_en, name_ur, is_live, sort").order("sort");
+  const { data, error } = await client
+    .from("categories")
+    .select("id, slug, name_en, name_ur, is_live, sort")
+    .order("sort");
   if (error) fail(error);
-  return data.map((r) => ({ id: r.id, slug: r.slug, nameEn: r.name_en, nameUr: r.name_ur, isLive: r.is_live }));
+  return data.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    nameEn: r.name_en,
+    nameUr: r.name_ur,
+    isLive: r.is_live,
+  }));
 }
 
 export async function loadRateLimitOverrides(client: MaholClient): Promise<unknown> {
-  const { data, error } = await client.from("app_settings").select("rate_limits").eq("id", true).maybeSingle();
+  const { data, error } = await client
+    .from("app_settings")
+    .select("rate_limits")
+    .eq("id", true)
+    .maybeSingle();
   if (error) fail(error);
   return data?.rate_limits ?? {};
 }

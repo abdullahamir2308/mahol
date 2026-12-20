@@ -17,7 +17,12 @@ export const setUserStatusAction = withActionContext(
     const actor = await getAdminActor("users");
     if (!actor.ok) return refused(actor.code);
     try {
-      await setUserStatus(actor.ctx.client, parsed.data.userId, parsed.data.status, parsed.data.reason);
+      await setUserStatus(
+        actor.ctx.client,
+        parsed.data.userId,
+        parsed.data.status,
+        parsed.data.reason,
+      );
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

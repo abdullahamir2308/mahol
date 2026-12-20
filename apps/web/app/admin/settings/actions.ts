@@ -44,7 +44,10 @@ export const saveRateLimitsAction = withActionContext(
     if (!actor.ok) return refused(actor.code);
     try {
       const current = await loadRateLimitOverrides(actor.ctx.client);
-      await setRateLimitOverrides(actor.ctx.client, mergeRateLimitOverrides(current, parsed.overrides));
+      await setRateLimitOverrides(
+        actor.ctx.client,
+        mergeRateLimitOverrides(current, parsed.overrides),
+      );
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

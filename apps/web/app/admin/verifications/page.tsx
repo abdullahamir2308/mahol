@@ -9,7 +9,11 @@ import { FilterLinks } from "../_components/filter-links";
 import { ageText } from "../_lib/age";
 import { DecisionButtons } from "./_components/decision-buttons";
 
-const STATUSES = ["pending", "approved", "rejected"] as const satisfies readonly VerificationFilter[];
+const STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+] as const satisfies readonly VerificationFilter[];
 const searchSchema = z.object({ status: z.enum(STATUSES).catch("pending") });
 
 /**
@@ -23,7 +27,9 @@ export default async function VerificationsPage({
 }) {
   const ctx = await requireAdminSection("verifications");
   const raw = await searchParams;
-  const { status } = searchSchema.parse({ status: typeof raw.status === "string" ? raw.status : undefined });
+  const { status } = searchSchema.parse({
+    status: typeof raw.status === "string" ? raw.status : undefined,
+  });
   const [t, tc, ta, format, items] = await Promise.all([
     getTranslations("admin.verifications"),
     getTranslations("admin.common"),
@@ -32,7 +38,8 @@ export default async function VerificationsPage({
     loadVerifications(ctx.client, status),
   ]);
   const now = nowMs();
-  const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) =>
+    format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <div className="flex flex-col gap-5">
@@ -41,7 +48,8 @@ export default async function VerificationsPage({
         label={t("tabs.label")}
         items={STATUSES.map((value) => ({
           key: value,
-          href: value === "pending" ? "/admin/verifications" : `/admin/verifications?status=${value}`,
+          href:
+            value === "pending" ? "/admin/verifications" : `/admin/verifications?status=${value}`,
           label: t(`tabs.${value}`),
           active: value === status,
         }))}
@@ -62,7 +70,11 @@ export default async function VerificationsPage({
               : null;
             return (
               <li key={item.id}>
-                <Card data-testid="verification-card" data-verification-id={item.id} data-status={item.status}>
+                <Card
+                  data-testid="verification-card"
+                  data-verification-id={item.id}
+                  data-status={item.status}
+                >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="text-card-title">{item.applicant?.name ?? tc("unknownPerson")}</p>
                     <span className="text-meta text-muted">
@@ -71,7 +83,8 @@ export default async function VerificationsPage({
                   </div>
                   {item.applicant ? (
                     <p className="text-meta text-muted">
-                      {ta(`roles.${item.applicant.role}`)}, {ta(`statuses.${item.applicant.status}`)}
+                      {ta(`roles.${item.applicant.role}`)},{" "}
+                      {ta(`statuses.${item.applicant.status}`)}
                     </p>
                   ) : null}
 

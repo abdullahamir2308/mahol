@@ -1,4 +1,10 @@
-import { actionsForTarget, REPORT_ACTIONS, reportAgeMs, reportSlaState, type ReportAction } from "@mahol/core";
+import {
+  actionsForTarget,
+  REPORT_ACTIONS,
+  reportAgeMs,
+  reportSlaState,
+  type ReportAction,
+} from "@mahol/core";
 import { Badge } from "@mahol/ui";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { personName } from "@/lib/admin/format";
@@ -20,7 +26,8 @@ const REASONS = [
 ] as const;
 type Reason = (typeof REASONS)[number];
 const isReason = (value: string): value is Reason => (REASONS as readonly string[]).includes(value);
-const isAction = (value: string): value is ReportAction => (REPORT_ACTIONS as readonly string[]).includes(value);
+const isAction = (value: string): value is ReportAction =>
+  (REPORT_ACTIONS as readonly string[]).includes(value);
 
 /** One report: who filed it, what it points at, how old it is, and (while open) the action button. */
 export async function ReportCard({ report, now }: { report: ReportView; now: number }) {
@@ -31,7 +38,11 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
     getTranslations("ui.audience"),
     getFormatter(),
   ]);
-  const timing = { status: report.status, created_at: report.createdAt, handled_at: report.handledAt };
+  const timing = {
+    status: report.status,
+    created_at: report.createdAt,
+    handled_at: report.handledAt,
+  };
   const state = reportSlaState(timing, now);
   const age = ageText(reportAgeMs(report.createdAt, now));
   const unknown = tc("unknownPerson");
@@ -41,7 +52,8 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
   const message = report.targetMessage;
   const target = report.targetUser;
   const offenderName = report.offender ? nameOf(report.offender) : null;
-  const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) =>
+    format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <Card
@@ -51,7 +63,9 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
       data-status={report.status}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="neutral">{isReason(report.reason) ? t(`reasons.${report.reason}`) : report.reason}</Badge>
+        <Badge tone="neutral">
+          {isReason(report.reason) ? t(`reasons.${report.reason}`) : report.reason}
+        </Badge>
         <Badge tone="outline">{ta(`targetTypes.${report.targetType}`)}</Badge>
         <SlaBadge state={state} />
         <span className="text-meta text-muted">{t("filed", { age: tc(age.key, age.values) })}</span>
@@ -90,7 +104,13 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
               <span>
                 {plan.title}
                 <span className="block text-meta text-muted">
-                  {t("planBy", { host: personName({ first_name: plan.host_first_name, last_initial: plan.host_last_initial }) ?? unknown })}
+                  {t("planBy", {
+                    host:
+                      personName({
+                        first_name: plan.host_first_name,
+                        last_initial: plan.host_last_initial,
+                      }) ?? unknown,
+                  })}
                 </span>
                 <span className="block text-meta text-muted">
                   {t("planMeta", {
@@ -108,7 +128,9 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
               <span>
                 <q className="break-words whitespace-pre-wrap">{message.body}</q>
                 {plan ? (
-                  <span className="block text-meta text-muted">{t("messageIn", { plan: plan.title })}</span>
+                  <span className="block text-meta text-muted">
+                    {t("messageIn", { plan: plan.title })}
+                  </span>
                 ) : null}
                 {message.hidden ? (
                   <span className="block text-meta text-muted">{t("messageHidden")}</span>
@@ -119,9 +141,7 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
             )
           ) : null}
         </Fact>
-        <Fact label={t("offenderLabel")}>
-          {offenderName ?? t("noOffender")}
-        </Fact>
+        <Fact label={t("offenderLabel")}>{offenderName ?? t("noOffender")}</Fact>
       </dl>
 
       {report.status === "open" ? (
@@ -140,7 +160,9 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
               : null}
           </p>
           {report.resolutionNote ? (
-            <p className="break-words whitespace-pre-wrap">{t("resolutionNote", { note: report.resolutionNote })}</p>
+            <p className="break-words whitespace-pre-wrap">
+              {t("resolutionNote", { note: report.resolutionNote })}
+            </p>
           ) : null}
           <p className="text-muted">
             {report.handledAt

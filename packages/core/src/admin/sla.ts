@@ -55,7 +55,11 @@ export function reportSlaState(report: ReportTiming, now: Date | number): SlaSta
 /** Whole days, hours and minutes of a duration, for display ("1 d 3 h", "45 min"). */
 export function ageParts(durationMs: number): { days: number; hours: number; minutes: number } {
   const total = Math.max(0, Math.floor(durationMs / 60_000));
-  return { days: Math.floor(total / 1440), hours: Math.floor((total % 1440) / 60), minutes: total % 60 };
+  return {
+    days: Math.floor(total / 1440),
+    hours: Math.floor((total % 1440) / 60),
+    minutes: total % 60,
+  };
 }
 
 export interface SlaWindowSummary {

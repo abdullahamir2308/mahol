@@ -14,7 +14,14 @@ export interface RateLimitDefinition {
   window: "minute" | "hour" | "day";
 }
 
-export const RATE_LIMIT_NAMES = ["plan_create", "join", "msg", "report", "family_link", "verification"] as const;
+export const RATE_LIMIT_NAMES = [
+  "plan_create",
+  "join",
+  "msg",
+  "report",
+  "family_link",
+  "verification",
+] as const;
 export type RateLimitName = (typeof RATE_LIMIT_NAMES)[number];
 
 export const RATE_LIMITS: readonly RateLimitDefinition[] = [
@@ -28,10 +35,9 @@ export const RATE_LIMITS: readonly RateLimitDefinition[] = [
 
 export const rateLimitFormSchema = z
   .object(
-    Object.fromEntries(RATE_LIMIT_NAMES.map((name) => [name, z.string().trim().max(10).default("")])) as Record<
-      RateLimitName,
-      z.ZodDefault<z.ZodString>
-    >,
+    Object.fromEntries(
+      RATE_LIMIT_NAMES.map((name) => [name, z.string().trim().max(10).default("")]),
+    ) as Record<RateLimitName, z.ZodDefault<z.ZodString>>,
   )
   .strict();
 
@@ -64,7 +70,13 @@ export function mergeRateLimitOverrides(
   if (current && typeof current === "object" && !Array.isArray(current)) {
     for (const [key, value] of Object.entries(current)) {
       if ((RATE_LIMIT_NAMES as readonly string[]).includes(key)) continue;
-      if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= RATE_LIMIT_MAX) out[key] = value;
+      if (
+        typeof value === "number" &&
+        Number.isInteger(value) &&
+        value >= 1 &&
+        value <= RATE_LIMIT_MAX
+      )
+        out[key] = value;
     }
   }
   return { ...out, ...managed };
@@ -72,7 +84,10 @@ export function mergeRateLimitOverrides(
 
 /** The current overrides as form values: "" where nothing is set. */
 export function rateLimitFormValues(current: unknown): Record<RateLimitName, string> {
-  const source = current && typeof current === "object" && !Array.isArray(current) ? (current as Record<string, unknown>) : {};
+  const source =
+    current && typeof current === "object" && !Array.isArray(current)
+      ? (current as Record<string, unknown>)
+      : {};
   return Object.fromEntries(
     RATE_LIMIT_NAMES.map((name) => {
       const value = source[name];

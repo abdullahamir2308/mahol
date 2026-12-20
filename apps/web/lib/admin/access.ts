@@ -40,8 +40,7 @@ export async function requireAdminSection(section: AdminSection): Promise<AdminC
 }
 
 export type AdminActor =
-  | { ok: true; ctx: AdminContext }
-  | { ok: false; code: "not_authenticated" | "forbidden" };
+  { ok: true; ctx: AdminContext } | { ok: false; code: "not_authenticated" | "forbidden" };
 
 /** For server actions, which answer with a result instead of a 404. */
 export async function getAdminActor(section: AdminSection): Promise<AdminActor> {

@@ -18,7 +18,14 @@ describe("canAccessSection", () => {
   });
 
   it("gives moderators the moderation sections and nothing of the ambassador or settings tools", () => {
-    expect(sectionsFor("moderator")).toEqual(["overview", "reports", "audit", "verifications", "users", "plans"]);
+    expect(sectionsFor("moderator")).toEqual([
+      "overview",
+      "reports",
+      "audit",
+      "verifications",
+      "users",
+      "plans",
+    ]);
     expect(canAccessSection("moderator", "settings")).toBe(false);
     expect(canAccessSection("moderator", "ambassador")).toBe(false);
   });

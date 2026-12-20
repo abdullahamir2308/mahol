@@ -118,7 +118,14 @@ export function parseSheetInstant(value: string): string | null {
   const text = value.trim();
   const local = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/.exec(text);
   if (local) {
-    const [, y, mo, d, h, mi] = local as unknown as [string, string, string, string, string, string];
+    const [, y, mo, d, h, mi] = local as unknown as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     const year = Number(y);
     const month = Number(mo);
     const day = Number(d);
@@ -126,7 +133,9 @@ export function parseSheetInstant(value: string): string | null {
     const minute = Number(mi);
     const check = new Date(Date.UTC(year, month - 1, day));
     const realDay =
-      check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+      check.getUTCFullYear() === year &&
+      check.getUTCMonth() === month - 1 &&
+      check.getUTCDate() === day;
     if (!realDay || hour > 23 || minute > 59) return null;
     const iso = `${y}-${mo}-${d}T${String(hour).padStart(2, "0")}:${mi}:00${KARACHI_OFFSET}`;
     const ms = Date.parse(iso);
@@ -158,7 +167,10 @@ function readEnum<T extends string>(
   fallback: T | null,
   aliases: Record<string, T> = {},
 ): T | "" {
-  const key = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const key = value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
   if (key === "") return fallback ?? "";
   if ((allowed as readonly string[]).includes(key)) return key as T;
   return aliases[key] ?? ("" as const);
@@ -183,7 +195,10 @@ const FIELD_TO_COLUMN: Record<PlanField, BulkColumn> = {
   audience: "audience",
 };
 
-const COLUMN_ORDER = new Map<string, number>([...BULK_COLUMNS.map((c, i) => [c, i] as const), ["row", -1]]);
+const COLUMN_ORDER = new Map<string, number>([
+  ...BULK_COLUMNS.map((c, i) => [c, i] as const),
+  ["row", -1],
+]);
 
 // ---------------------------------------------------------------------------------------------
 // One row
@@ -192,7 +207,10 @@ const COLUMN_ORDER = new Map<string, number>([...BULK_COLUMNS.map((c, i) => [c, 
 export function validateBulkRow(input: unknown, ctx: BulkContext): BulkRowResult {
   const parsed = bulkRawRowSchema.safeParse(input);
   if (!parsed.success) {
-    const row = typeof (input as { row?: unknown } | null)?.row === "number" ? (input as { row: number }).row : 0;
+    const row =
+      typeof (input as { row?: unknown } | null)?.row === "number"
+        ? (input as { row: number }).row
+        : 0;
     return { row, ok: false, errors: [{ column: "row", code: "invalid_row" }] };
   }
   const { row, values } = parsed.data;
@@ -217,15 +235,21 @@ export function validateBulkRow(input: unknown, ctx: BulkContext): BulkRowResult
   const city = values.city === "" ? null : (ctx.cities.get(values.city.toLowerCase()) ?? null);
   if (values.city === "") add("city", "city_required");
   else if (city === null) add("city", "city_unknown");
-  const category = values.category === "" ? null : (ctx.categories.get(values.category.toLowerCase()) ?? null);
+  const category =
+    values.category === "" ? null : (ctx.categories.get(values.category.toLowerCase()) ?? null);
   if (values.category === "") add("category", "category_required");
   else if (category === null) add("category", "category_unknown");
 
   // The plan itself, with the same rules as the create form.
-  const startsAt = values.starts_at === "" ? "" : (parseSheetInstant(values.starts_at) ?? values.starts_at);
-  const endsAt = values.ends_at === "" ? null : (parseSheetInstant(values.ends_at) ?? values.ends_at);
+  const startsAt =
+    values.starts_at === "" ? "" : (parseSheetInstant(values.starts_at) ?? values.starts_at);
+  const endsAt =
+    values.ends_at === "" ? null : (parseSheetInstant(values.ends_at) ?? values.ends_at);
   const isMultiDay =
-    startsAt !== "" && endsAt !== null && parseSheetInstant(startsAt) !== null && parseSheetInstant(endsAt) !== null
+    startsAt !== "" &&
+    endsAt !== null &&
+    parseSheetInstant(startsAt) !== null &&
+    parseSheetInstant(endsAt) !== null
       ? karachiDay(endsAt) > karachiDay(startsAt)
       : false;
   const planInput = {
@@ -254,9 +278,11 @@ export function validateBulkRow(input: unknown, ctx: BulkContext): BulkRowResult
   if (!result.ok) {
     for (const [field, code] of Object.entries(result.errors) as [PlanField, PlanErrorCode][]) {
       // Without a known host there is no gender to judge the audience by; the host error says it all.
-      if (host === null && (code === "audience_not_allowed" || code === "category_women_only_host")) continue;
+      if (host === null && (code === "audience_not_allowed" || code === "category_women_only_host"))
+        continue;
       // The city and category columns already have their own, clearer errors.
-      if ((field === "cityId" && city === null) || (field === "categoryId" && category === null)) continue;
+      if ((field === "cityId" && city === null) || (field === "categoryId" && category === null))
+        continue;
       add(FIELD_TO_COLUMN[field], code);
     }
   }
@@ -315,7 +341,12 @@ export function validateBulkRows(rows: readonly unknown[], ctx: BulkContext): Bu
     const result = validateBulkRow(input, ctx);
     if (!result.ok) return result;
     const key = `${result.plan.hostId}|${result.plan.title.toLowerCase()}|${result.plan.startsAt}`;
-    if (seen.has(key)) return { row: result.row, ok: false, errors: [{ column: "title", code: "duplicate_in_file" }] };
+    if (seen.has(key))
+      return {
+        row: result.row,
+        ok: false,
+        errors: [{ column: "title", code: "duplicate_in_file" }],
+      };
     seen.add(key);
     return result;
   });

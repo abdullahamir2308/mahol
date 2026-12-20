@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mergeRateLimitOverrides, parseRateLimitForm, rateLimitFormValues, RATE_LIMITS, RATE_LIMIT_NAMES } from "./rate-limits";
+import {
+  mergeRateLimitOverrides,
+  parseRateLimitForm,
+  rateLimitFormValues,
+  RATE_LIMITS,
+  RATE_LIMIT_NAMES,
+} from "./rate-limits";
 
 describe("parseRateLimitForm", () => {
   it("treats blanks as no override", () => {
@@ -15,9 +21,20 @@ describe("parseRateLimitForm", () => {
   });
 
   it("names every field that is not valid", () => {
-    expect(parseRateLimitForm({ msg: "0", join: "1.5", report: "abc", verification: "1000001", family_link: "-3", plan_create: "5" })).toEqual({
+    expect(
+      parseRateLimitForm({
+        msg: "0",
+        join: "1.5",
+        report: "abc",
+        verification: "1000001",
+        family_link: "-3",
+        plan_create: "5",
+      }),
+    ).toEqual({
       ok: false,
-      invalid: ["join", "msg", "report", "family_link", "verification"].sort((a, b) => RATE_LIMIT_NAMES.indexOf(a as never) - RATE_LIMIT_NAMES.indexOf(b as never)),
+      invalid: ["join", "msg", "report", "family_link", "verification"].sort(
+        (a, b) => RATE_LIMIT_NAMES.indexOf(a as never) - RATE_LIMIT_NAMES.indexOf(b as never),
+      ),
     });
   });
 
@@ -30,7 +47,10 @@ describe("parseRateLimitForm", () => {
 
 describe("merge and display", () => {
   it("replaces the managed names and keeps the others", () => {
-    expect(mergeRateLimitOverrides({ msg: 20, other_limit: 7, join: 3 }, { msg: 30 })).toEqual({ other_limit: 7, msg: 30 });
+    expect(mergeRateLimitOverrides({ msg: 20, other_limit: 7, join: 3 }, { msg: 30 })).toEqual({
+      other_limit: 7,
+      msg: 30,
+    });
     expect(mergeRateLimitOverrides({ msg: 20 }, {})).toEqual({});
   });
   it("drops garbage in the stored value", () => {
@@ -39,7 +59,14 @@ describe("merge and display", () => {
     expect(mergeRateLimitOverrides([1, 2], { msg: 2 })).toEqual({ msg: 2 });
   });
   it("shows the stored values as form text", () => {
-    expect(rateLimitFormValues({ msg: 30, join: "x" })).toEqual({ plan_create: "", join: "", msg: "30", report: "", family_link: "", verification: "" });
+    expect(rateLimitFormValues({ msg: 30, join: "x" })).toEqual({
+      plan_create: "",
+      join: "",
+      msg: "30",
+      report: "",
+      family_link: "",
+      verification: "",
+    });
     expect(rateLimitFormValues(undefined).msg).toBe("");
   });
   it("lists a default for every name", () => {

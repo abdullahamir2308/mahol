@@ -36,9 +36,7 @@ export default async function AdminOverviewPage() {
         </Card>
         <Card data-testid="sla-oldest">
           <dt className="text-meta text-muted">{t("oldestOpen")}</dt>
-          <dd className="text-heading">
-            {oldest ? tc(oldest.key, oldest.values) : t("noneOpen")}
-          </dd>
+          <dd className="text-heading">{oldest ? tc(oldest.key, oldest.values) : t("noneOpen")}</dd>
         </Card>
         <Card data-testid="sla-over">
           <dt className="text-meta text-muted">{t("overSla")}</dt>

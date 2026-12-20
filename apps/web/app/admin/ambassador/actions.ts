@@ -66,11 +66,17 @@ export const findHostsAction = withActionContext(
 // One plan on behalf of a host
 // ---------------------------------------------------------------------------------------------
 
-const onBehalfSchema = z.object({ hostId: uuidSchema, values: z.record(z.string(), z.unknown()) }).strict();
+const onBehalfSchema = z
+  .object({ hostId: uuidSchema, values: z.record(z.string(), z.unknown()) })
+  .strict();
 
 async function categorySlug(client: MaholClient, categoryId: unknown): Promise<string | null> {
   if (!uuidSchema.safeParse(categoryId).success) return null;
-  const { data, error } = await client.from("categories").select("slug").eq("id", categoryId as string).maybeSingle();
+  const { data, error } = await client
+    .from("categories")
+    .select("slug")
+    .eq("id", categoryId as string)
+    .maybeSingle();
   if (error) throw toMaholDbError(error);
   return data?.slug ?? null;
 }
@@ -82,7 +88,11 @@ async function categorySlug(client: MaholClient, categoryId: unknown): Promise<s
  */
 export const createPlanForHostAction = withActionContext(
   "admin.createPlanForHost",
-  async (input: unknown): Promise<AdminActionResult<{ planId: string }> | { ok: false; code: "invalid"; errors: PlanErrors }> => {
+  async (
+    input: unknown,
+  ): Promise<
+    AdminActionResult<{ planId: string }> | { ok: false; code: "invalid"; errors: PlanErrors }
+  > => {
     const parsed = onBehalfSchema.safeParse(input);
     if (!parsed.success) return { ok: false, code: "invalid" };
     const actor = await getAdminActor("ambassador");
@@ -94,7 +104,11 @@ export const createPlanForHostAction = withActionContext(
       const values = parsed.data.values;
       const validation = validatePlan(
         values,
-        { now: new Date(), hostGender: host.gender, categorySlug: await categorySlug(client, values.categoryId) },
+        {
+          now: new Date(),
+          hostGender: host.gender,
+          categorySlug: await categorySlug(client, values.categoryId),
+        },
         "publish",
       );
       if (!validation.ok) return { ok: false, code: "invalid", errors: validation.errors };
@@ -130,7 +144,10 @@ export const createPlanForHostAction = withActionContext(
 // ---------------------------------------------------------------------------------------------
 
 /** Live cities and categories by slug, and the verified hosts for the phones in the file. */
-async function bulkContext(client: MaholClient, rows: Parameters<typeof hostPhonesOf>[0]): Promise<BulkContext> {
+async function bulkContext(
+  client: MaholClient,
+  rows: Parameters<typeof hostPhonesOf>[0],
+): Promise<BulkContext> {
   const [cities, categories] = await Promise.all([
     client.from("cities").select("id, slug").eq("is_live", true),
     client.from("categories").select("id, slug").eq("is_live", true),
@@ -145,11 +162,18 @@ async function bulkContext(client: MaholClient, rows: Parameters<typeof hostPhon
     // 4 digits of a number), so one number per call, ten calls at a time.
     for (let i = 0; i < phones.length; i += 10) {
       const batch = phones.slice(i, i + 10);
-      const found = await Promise.all(batch.map((phone) => findHosts(client, { phones: [phone], limit: 1 })));
+      const found = await Promise.all(
+        batch.map((phone) => findHosts(client, { phones: [phone], limit: 1 })),
+      );
       batch.forEach((phone, index) => {
         const host = found[index]?.[0];
         if (host) {
-          hostsByPhone.set(phone, { id: host.id, firstName: host.first_name, lastInitial: host.last_initial, gender: host.gender });
+          hostsByPhone.set(phone, {
+            id: host.id,
+            firstName: host.first_name,
+            lastInitial: host.last_initial,
+            gender: host.gender,
+          });
         }
       });
     }
@@ -157,7 +181,9 @@ async function bulkContext(client: MaholClient, rows: Parameters<typeof hostPhon
   return {
     now: new Date(),
     cities: new Map(cities.data.map((c) => [c.slug.toLowerCase(), { id: c.id, slug: c.slug }])),
-    categories: new Map(categories.data.map((c) => [c.slug.toLowerCase(), { id: c.id, slug: c.slug }])),
+    categories: new Map(
+      categories.data.map((c) => [c.slug.toLowerCase(), { id: c.id, slug: c.slug }]),
+    ),
     hostsByPhone,
   };
 }
@@ -180,11 +206,21 @@ function report(result: BulkRowResult): BulkRowReport {
         row: result.row,
         ok: true,
         errors: [],
-        host: personName({ first_name: result.host.firstName, last_initial: result.host.lastInitial }),
+        host: personName({
+          first_name: result.host.firstName,
+          last_initial: result.host.lastInitial,
+        }),
         title: result.plan.title,
         startsAt: result.plan.startsAt,
       }
-    : { row: result.row, ok: false, errors: result.errors.map((e) => ({ column: e.column, code: e.code })), host: null, title: null, startsAt: null };
+    : {
+        row: result.row,
+        ok: false,
+        errors: result.errors.map((e) => ({ column: e.column, code: e.code })),
+        host: null,
+        title: null,
+        startsAt: null,
+      };
 }
 
 export interface BulkDryRun {
@@ -204,7 +240,12 @@ export const validateBulkPlansAction = withActionContext(
     try {
       const ctx = await bulkContext(actor.ctx.client, parsed.data.rows);
       const result = validateBulkRows(parsed.data.rows, ctx);
-      return { ok: true, rows: result.rows.map(report), okCount: result.okCount, errorCount: result.errorCount };
+      return {
+        ok: true,
+        rows: result.rows.map(report),
+        okCount: result.okCount,
+        errorCount: result.errorCount,
+      };
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }
@@ -255,6 +296,12 @@ export const createBulkPlansAction = withActionContext(
       rows.push(line);
     }
     if (createdCount > 0) revalidatePath("/admin/ambassador", "layout");
-    return { ok: true, rows, okCount: validation.okCount, errorCount: validation.errorCount, createdCount };
+    return {
+      ok: true,
+      rows,
+      okCount: validation.okCount,
+      errorCount: validation.errorCount,
+      createdCount,
+    };
   },
 );

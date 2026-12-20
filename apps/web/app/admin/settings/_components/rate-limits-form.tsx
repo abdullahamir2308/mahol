@@ -50,7 +50,10 @@ export function RateLimitsForm({ initial }: { initial: Record<RateLimitName, str
             key={limit.name}
             name={limit.name}
             label={t(`names.${limit.name}`)}
-            hint={t("fieldHint", { limit: limit.defaultLimit, window: t(`windows.${limit.window}`) })}
+            hint={t("fieldHint", {
+              limit: limit.defaultLimit,
+              window: t(`windows.${limit.window}`),
+            })}
             error={invalid.has(limit.name) ? t("invalid") : undefined}
             inputMode="numeric"
             pattern="[0-9]*"

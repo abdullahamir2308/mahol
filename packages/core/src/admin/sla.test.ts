@@ -13,8 +13,16 @@ const NOW = Date.parse("2026-12-20T12:00:00.000Z");
 const H = 3_600_000;
 const ago = (hours: number) => new Date(NOW - hours * H).toISOString();
 
-const open = (hoursAgo: number): ReportTiming => ({ status: "open", created_at: ago(hoursAgo), handled_at: null });
-const handled = (filedHoursAgo: number, tookHours: number, status: "actioned" | "dismissed" = "actioned"): ReportTiming => ({
+const open = (hoursAgo: number): ReportTiming => ({
+  status: "open",
+  created_at: ago(hoursAgo),
+  handled_at: null,
+});
+const handled = (
+  filedHoursAgo: number,
+  tookHours: number,
+  status: "actioned" | "dismissed" = "actioned",
+): ReportTiming => ({
   status,
   created_at: ago(filedHoursAgo),
   handled_at: new Date(NOW - filedHoursAgo * H + tookHours * H).toISOString(),
@@ -101,7 +109,8 @@ describe("computeSlaSummary", () => {
   });
 
   it("rounds to a whole percent and reaches 100", () => {
-    const two = computeSlaSummary([handled(30, 1), handled(30, 1), handled(30, 40)], NOW).windows[0];
+    const two = computeSlaSummary([handled(30, 1), handled(30, 1), handled(30, 40)], NOW)
+      .windows[0];
     expect(two?.percentWithinSla).toBe(67);
     const all = computeSlaSummary([handled(30, 1), handled(40, 2)], NOW).windows[0];
     expect(all?.percentWithinSla).toBe(100);
@@ -114,6 +123,8 @@ describe("computeSlaSummary", () => {
   });
 
   it("accepts custom windows", () => {
-    expect(computeSlaSummary([handled(30, 1)], NOW, [1, 2]).windows.map((w) => w.days)).toEqual([1, 2]);
+    expect(computeSlaSummary([handled(30, 1)], NOW, [1, 2]).windows.map((w) => w.days)).toEqual([
+      1, 2,
+    ]);
   });
 });

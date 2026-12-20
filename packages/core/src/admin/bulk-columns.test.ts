@@ -79,18 +79,32 @@ describe("parseBulkCsv", () => {
   });
 
   it("rejects a repeated column, an unterminated quote, too many rows, a huge file and a huge cell", () => {
-    expect(parseBulkCsv(`${HEADER},title\n`)).toMatchObject({ ok: false, error: "duplicate_column", columns: ["title"] });
+    expect(parseBulkCsv(`${HEADER},title\n`)).toMatchObject({
+      ok: false,
+      error: "duplicate_column",
+      columns: ["title"],
+    });
     expect(parseBulkCsv(`${HEADER}\n"oops`)).toEqual({ ok: false, error: "unterminated_quote" });
     const required = BULK_REQUIRED_COLUMNS.join(",");
     const line = BULK_REQUIRED_COLUMNS.map(() => "x").join(",");
-    expect(parseBulkCsv([required, ...Array.from({ length: 201 }, () => line)].join("\n"))).toEqual({
-      ok: false,
-      error: "too_many_rows",
-    });
-    expect(parseBulkCsv([required, ...Array.from({ length: 200 }, () => line)].join("\n")).ok).toBe(true);
+    expect(parseBulkCsv([required, ...Array.from({ length: 201 }, () => line)].join("\n"))).toEqual(
+      {
+        ok: false,
+        error: "too_many_rows",
+      },
+    );
+    expect(parseBulkCsv([required, ...Array.from({ length: 200 }, () => line)].join("\n")).ok).toBe(
+      true,
+    );
     expect(parseBulkCsv("x".repeat(600 * 1024))).toEqual({ ok: false, error: "too_large" });
-    const big = BULK_REQUIRED_COLUMNS.map((c) => (c === "title" ? "y".repeat(4001) : "x")).join(",");
-    expect(parseBulkCsv(`${required}\n${big}`)).toEqual({ ok: false, error: "field_too_long", row: 2 });
+    const big = BULK_REQUIRED_COLUMNS.map((c) => (c === "title" ? "y".repeat(4001) : "x")).join(
+      ",",
+    );
+    expect(parseBulkCsv(`${required}\n${big}`)).toEqual({
+      ok: false,
+      error: "field_too_long",
+      row: 2,
+    });
   });
 });
 
@@ -98,7 +112,9 @@ describe("schemas", () => {
   it("fills missing columns with empty strings and refuses long cells", () => {
     const parsed = bulkRawRowSchema.parse({ row: 2, values: { title: "x" } });
     expect(parsed.values.host).toBe("");
-    expect(bulkRawRowSchema.safeParse({ row: 2, values: { title: "y".repeat(4001) } }).success).toBe(false);
+    expect(
+      bulkRawRowSchema.safeParse({ row: 2, values: { title: "y".repeat(4001) } }).success,
+    ).toBe(false);
     expect(bulkRawRowSchema.safeParse({ row: 1, values: {} }).success).toBe(false);
   });
 
@@ -106,7 +122,9 @@ describe("schemas", () => {
     const row = { row: 2, values: {} };
     expect(bulkSubmissionSchema.safeParse({ rows: [] }).success).toBe(false);
     expect(bulkSubmissionSchema.safeParse({ rows: [row] }).success).toBe(true);
-    expect(bulkSubmissionSchema.safeParse({ rows: Array.from({ length: 201 }, () => row) }).success).toBe(false);
+    expect(
+      bulkSubmissionSchema.safeParse({ rows: Array.from({ length: 201 }, () => row) }).success,
+    ).toBe(false);
     expect(bulkSubmissionSchema.safeParse({}).success).toBe(false);
   });
 });

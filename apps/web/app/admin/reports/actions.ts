@@ -20,7 +20,12 @@ export const moderateReportAction = withActionContext(
     const actor = await getAdminActor("reports");
     if (!actor.ok) return refused(actor.code);
     try {
-      await moderateReport(actor.ctx.client, parsed.data.reportId, parsed.data.action, parsed.data.note);
+      await moderateReport(
+        actor.ctx.client,
+        parsed.data.reportId,
+        parsed.data.action,
+        parsed.data.note,
+      );
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

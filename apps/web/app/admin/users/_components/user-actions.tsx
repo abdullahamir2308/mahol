@@ -38,14 +38,24 @@ export function UserActions({
         <RoleDialog
           userId={userId}
           name={name}
-          current={(ASSIGNABLE_ROLES as readonly string[]).includes(role) ? (role as AssignableRole) : null}
+          current={
+            (ASSIGNABLE_ROLES as readonly string[]).includes(role) ? (role as AssignableRole) : null
+          }
         />
       ) : null}
     </div>
   );
 }
 
-function StatusDialog({ userId, name, current }: { userId: string; name: string; current: AccountStatusName }) {
+function StatusDialog({
+  userId,
+  name,
+  current,
+}: {
+  userId: string;
+  name: string;
+  current: AccountStatusName;
+}) {
   const t = useTranslations("admin.users");
   const tc = useTranslations("admin.common");
   const ta = useTranslations("admin.statuses");
@@ -139,7 +149,15 @@ function StatusDialog({ userId, name, current }: { userId: string; name: string;
   );
 }
 
-function RoleDialog({ userId, name, current }: { userId: string; name: string; current: AssignableRole | null }) {
+function RoleDialog({
+  userId,
+  name,
+  current,
+}: {
+  userId: string;
+  name: string;
+  current: AssignableRole | null;
+}) {
   const t = useTranslations("admin.users");
   const tc = useTranslations("admin.common");
   const tr = useTranslations("admin.roles");

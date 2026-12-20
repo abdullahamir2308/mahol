@@ -51,7 +51,10 @@ export const verificationDecisionInputSchema = z
     reason: optionalNote(REASON_MAX),
   })
   .strict()
-  .refine((value) => value.approve || value.reason !== null, { path: ["reason"], error: "reason_required" });
+  .refine((value) => value.approve || value.reason !== null, {
+    path: ["reason"],
+    error: "reason_required",
+  });
 export type VerificationDecisionInput = z.output<typeof verificationDecisionInputSchema>;
 
 export const ACCOUNT_STATUSES = ["active", "suspended", "banned"] as const;
@@ -85,7 +88,13 @@ export const userSearchSchema = z.object({
 });
 export type UserSearch = z.output<typeof userSearchSchema>;
 
-export const PLAN_STATUS_FILTERS = ["draft", "published", "full", "cancelled", "completed"] as const;
+export const PLAN_STATUS_FILTERS = [
+  "draft",
+  "published",
+  "full",
+  "cancelled",
+  "completed",
+] as const;
 
 export const planSearchSchema = z.object({
   q: z

@@ -16,7 +16,8 @@ export default async function SettingsPage() {
     loadCategories(ctx.client),
     loadRateLimitOverrides(ctx.client),
   ]);
-  const nameOf = (row: { nameEn: string; nameUr: string }) => (locale === "ur" ? row.nameUr : row.nameEn);
+  const nameOf = (row: { nameEn: string; nameUr: string }) =>
+    locale === "ur" ? row.nameUr : row.nameEn;
 
   return (
     <div className="flex flex-col gap-8">
@@ -32,7 +33,13 @@ export default async function SettingsPage() {
           </div>
           <Card className="divide-y divide-line gap-0 py-1" data-testid="cities-card">
             {cities.map((city) => (
-              <LiveToggle key={city.id} kind="city" id={city.id} name={nameOf(city)} initial={city.isLive} />
+              <LiveToggle
+                key={city.id}
+                kind="city"
+                id={city.id}
+                name={nameOf(city)}
+                initial={city.isLive}
+              />
             ))}
           </Card>
         </section>

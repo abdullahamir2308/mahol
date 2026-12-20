@@ -50,14 +50,23 @@ export default async function PlansPage({
         submitLabel={tc("search")}
         resetLabel={tc("reset")}
         fields={[
-          { kind: "text", name: "q", label: t("searchLabel"), value: search.q ?? "", maxLength: 80 },
+          {
+            kind: "text",
+            name: "q",
+            label: t("searchLabel"),
+            value: search.q ?? "",
+            maxLength: 80,
+          },
           {
             kind: "select",
             name: "status",
             label: t("statusLabel"),
             value: search.status ?? "",
             placeholder: t("anyStatus"),
-            options: PLAN_STATUS_FILTERS.map((value) => ({ value, label: ta(`planStatus.${value}`) })),
+            options: PLAN_STATUS_FILTERS.map((value) => ({
+              value,
+              label: ta(`planStatus.${value}`),
+            })),
           },
           {
             kind: "select",
@@ -82,19 +91,26 @@ export default async function PlansPage({
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-card-title">{row.title}</p>
                   <Badge tone="neutral">{ta(`planStatus.${row.status}`)}</Badge>
-                  <Badge tone="outline">{tu(row.audience === "mixed" ? "open" : row.audience)}</Badge>
+                  <Badge tone="outline">
+                    {tu(row.audience === "mixed" ? "open" : row.audience)}
+                  </Badge>
                 </div>
                 <p className="text-meta text-muted">
                   {t("hostedBy", {
                     host:
-                      personName({ first_name: row.host_first_name, last_initial: row.host_last_initial }) ??
-                      tc("unknownPerson"),
+                      personName({
+                        first_name: row.host_first_name,
+                        last_initial: row.host_last_initial,
+                      }) ?? tc("unknownPerson"),
                   })}
                   {cityName.get(row.city_id) ? ` · ${cityName.get(row.city_id)}` : null}
                 </p>
                 <p className="text-meta text-muted">
                   {t("starts", {
-                    when: format.dateTime(new Date(row.starts_at), { dateStyle: "medium", timeStyle: "short" }),
+                    when: format.dateTime(new Date(row.starts_at), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }),
                   })}
                   {" · "}
                   {t("spots", { taken: row.spots_taken, capacity: row.capacity })}

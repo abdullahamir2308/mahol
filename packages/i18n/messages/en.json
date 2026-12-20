@@ -1218,6 +1218,7 @@
         "costNote": "Cost note",
         "audience": "Who can join",
         "audienceHint": "Based on the host. Women's circles are always women only.",
+        "audienceNotAvailable": "Not available for this host.",
         "joinMode": "How people join",
         "skill": "Skill level",
         "join": {

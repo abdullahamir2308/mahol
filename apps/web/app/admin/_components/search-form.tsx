@@ -33,7 +33,12 @@ export function SearchForm({
     Object.fromEntries(fields.map((field) => [field.name, field.value])),
   );
   return (
-    <form method="get" action={action} role="search" className="flex flex-col gap-3 lg:flex-row lg:items-end">
+    <form
+      method="get"
+      action={action}
+      role="search"
+      className="flex flex-col gap-3 lg:flex-row lg:items-end"
+    >
       {fields.map((field) =>
         field.kind === "text" ? (
           <Input

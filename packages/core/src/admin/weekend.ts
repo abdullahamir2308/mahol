@@ -38,7 +38,12 @@ export function weekendWindow(now: Date | number): WeekendWindow {
   const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 Sunday .. 6 Saturday
   const saturday = weekday === 0 ? addDays(today, -1) : addDays(today, 6 - weekday);
   const from = new Date(`${saturday}T00:00:00${KARACHI_OFFSET}`);
-  return { from, to: new Date(from.getTime() + 2 * DAY_MS), saturday, sunday: addDays(saturday, 1) };
+  return {
+    from,
+    to: new Date(from.getTime() + 2 * DAY_MS),
+    saturday,
+    sunday: addDays(saturday, 1),
+  };
 }
 
 export type WeekendCellStatus = "empty" | "needs_plans" | "on_target" | "over_target";
@@ -101,7 +106,12 @@ export function buildChecklist(
   return cities.map((city) => {
     const cells = categories.map((category): ChecklistCell => {
       const count = byKey.get(`${city.id}|${category.id}`) ?? 0;
-      return { categoryId: category.id, count, status: weekendCellStatus(count), toSeed: plansToSeed(count) };
+      return {
+        categoryId: category.id,
+        count,
+        status: weekendCellStatus(count),
+        toSeed: plansToSeed(count),
+      };
     });
     return {
       city,

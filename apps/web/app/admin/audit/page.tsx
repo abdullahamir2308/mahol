@@ -16,7 +16,10 @@ const searchSchema = z.object({
   beforeId: uuidSchema.optional().catch(undefined),
 });
 
-function hrefFor(group: AuditGroup | undefined, cursor?: { createdAt: string; id: string }): string {
+function hrefFor(
+  group: AuditGroup | undefined,
+  cursor?: { createdAt: string; id: string },
+): string {
   const params = new URLSearchParams();
   if (group) params.set("group", group);
   if (cursor) {

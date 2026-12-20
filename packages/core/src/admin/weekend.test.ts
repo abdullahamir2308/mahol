@@ -94,7 +94,9 @@ describe("buildChecklist", () => {
     ]);
     expect(rows[0]?.total).toBe(20);
     expect(rows[0]?.cellsOnTarget).toBe(1);
-    expect(rows[1]?.cells.every((cell) => cell.status === "empty" && cell.toSeed === 15)).toBe(true);
+    expect(rows[1]?.cells.every((cell) => cell.status === "empty" && cell.toSeed === 15)).toBe(
+      true,
+    );
     expect(rows[1]?.total).toBe(0);
   });
 

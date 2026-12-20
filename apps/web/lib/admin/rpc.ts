@@ -13,14 +13,20 @@ export type UserSearchRow = Fns["admin_search_users"]["Returns"][number];
 export type PlanSearchRow = Fns["admin_search_plans"]["Returns"][number];
 export type WeekendCountRow = Fns["admin_weekend_plan_counts"]["Returns"][number];
 
-function unwrap<T>(res: { data: T | null; error: { message: string; code?: string | null; details?: string | null } | null }): T {
+function unwrap<T>(res: {
+  data: T | null;
+  error: { message: string; code?: string | null; details?: string | null } | null;
+}): T {
   if (res.error) throw toMaholDbError(res.error);
   if (res.data === null) throw new MaholDbError("unknown", "Empty RPC response", null, null);
   return res.data;
 }
 
 /** Creates (and by default publishes) a plan for a verified host. Returns the new plan id. */
-export async function createPlanForHost(client: MaholClient, plan: BulkPlanPayload): Promise<string> {
+export async function createPlanForHost(
+  client: MaholClient,
+  plan: BulkPlanPayload,
+): Promise<string> {
   const row = unwrap(
     await client.rpc("create_plan_for_host", {
       p_host_id: plan.hostId,
@@ -47,7 +53,12 @@ export async function createPlanForHost(client: MaholClient, plan: BulkPlanPaylo
 
 export async function findHosts(
   client: MaholClient,
-  args: { query?: string; phones?: readonly string[]; ids?: readonly string[]; limit?: number } = {},
+  args: {
+    query?: string;
+    phones?: readonly string[];
+    ids?: readonly string[];
+    limit?: number;
+  } = {},
 ): Promise<HostRow[]> {
   return unwrap(
     await client.rpc("ambassador_find_hosts", {
@@ -101,10 +112,22 @@ export async function searchPlans(
   );
 }
 
-export async function weekendPlanCounts(client: MaholClient, from: Date, to: Date): Promise<WeekendCountRow[]> {
-  return unwrap(await client.rpc("admin_weekend_plan_counts", { p_from: from.toISOString(), p_to: to.toISOString() }));
+export async function weekendPlanCounts(
+  client: MaholClient,
+  from: Date,
+  to: Date,
+): Promise<WeekendCountRow[]> {
+  return unwrap(
+    await client.rpc("admin_weekend_plan_counts", {
+      p_from: from.toISOString(),
+      p_to: to.toISOString(),
+    }),
+  );
 }
 
-export async function setRateLimitOverrides(client: MaholClient, overrides: Record<string, number>): Promise<void> {
+export async function setRateLimitOverrides(
+  client: MaholClient,
+  overrides: Record<string, number>,
+): Promise<void> {
   unwrap(await client.rpc("set_rate_limit_overrides", { p_overrides: overrides }));
 }

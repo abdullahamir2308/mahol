@@ -8,7 +8,13 @@ export function Card({
   ...rest
 }: { children: ReactNode; className?: string } & Record<`data-${string}`, string | undefined>) {
   return (
-    <div className={cn("flex flex-col gap-3 rounded-card border border-line bg-surface p-4", className)} {...rest}>
+    <div
+      className={cn(
+        "flex flex-col gap-3 rounded-card border border-line bg-surface p-4",
+        className,
+      )}
+      {...rest}
+    >
       {children}
     </div>
   );

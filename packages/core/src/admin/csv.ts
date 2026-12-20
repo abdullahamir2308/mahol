@@ -95,7 +95,8 @@ export function parseCsv(input: string): CsvParse {
 export function csvCell(value: string): string {
   // A leading = or @ (or a + or - that is not just a signed number or phone number) would run as a
   // formula in a spreadsheet: prefix it with a quote.
-  const formula = /^[=@\t\r]/.test(value) || (/^[+-]/.test(value) && !/^[+-]\d[\d\s-]*$/.test(value));
+  const formula =
+    /^[=@\t\r]/.test(value) || (/^[+-]/.test(value) && !/^[+-]\d[\d\s-]*$/.test(value));
   const safe = formula ? `'${value}` : value;
   return /[",\r\n;]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
