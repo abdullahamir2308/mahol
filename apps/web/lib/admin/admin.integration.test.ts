@@ -41,6 +41,9 @@ describe.skipIf(!INTEGRATION)("admin console data (local Supabase)", () => {
   let city: { id: string; slug: string };
   let category: { id: string; slug: string };
   const planIds: string[] = [];
+  // seed.sql raises every limit for local and CI. Saving overrides replaces the whole object, so the
+  // original is put back afterwards; other test files run against the same database in parallel.
+  let originalLimits: Record<string, number> = {};
 
   beforeAll(async () => {
     [admin, user, femaleHost] = await Promise.all([
@@ -50,11 +53,12 @@ describe.skipIf(!INTEGRATION)("admin console data (local Supabase)", () => {
     ]);
     city = await createTestCity(admin);
     category = (await categoryIds(admin.client)).find((c) => c.slug !== "womens-circles")!;
+    originalLimits = await loadRateLimitOverrides(admin.client);
   });
 
   afterAll(async () => {
     await removePlansAndCity(admin, planIds, city?.id);
-    await setRateLimitOverrides(admin.client, {}).catch(() => undefined);
+    await setRateLimitOverrides(admin.client, originalLimits).catch(() => undefined);
   });
 
   async function refusal(promise: Promise<unknown>) {
@@ -197,12 +201,14 @@ describe.skipIf(!INTEGRATION)("admin console data (local Supabase)", () => {
   });
 
   it("saves rate-limit overrides, audits them, and reads them back", async () => {
-    await setRateLimitOverrides(admin.client, { plan_create: 55 });
-    expect(await loadRateLimitOverrides(admin.client)).toEqual({ plan_create: 55 });
+    // One below the current limit: visible in the log, yet nobody is throttled meanwhile.
+    const changed = { ...originalLimits, plan_create: (originalLimits.plan_create ?? 1000) - 1 };
+    await setRateLimitOverrides(admin.client, changed);
+    expect(await loadRateLimitOverrides(admin.client)).toEqual(changed);
     const log = await loadAuditLog(admin.client, { group: "settings" });
     const entry = log.items.find((e) => e.action === "settings.rate_limits");
     expect(entry?.actor?.id).toBe(admin.id);
-    expect(JSON.stringify(entry?.metadata)).toContain("55");
+    expect(JSON.stringify(entry?.metadata)).toContain(String(changed.plan_create));
 
     expect(await refusal(setRateLimitOverrides(admin.client, { "Bad Name": 5 }))).toBe(
       "invalid_input",
@@ -210,8 +216,8 @@ describe.skipIf(!INTEGRATION)("admin console data (local Supabase)", () => {
     expect(await refusal(setRateLimitOverrides(admin.client, { plan_create: 0 }))).toBe(
       "invalid_input",
     );
-    await setRateLimitOverrides(admin.client, {});
-    expect(await loadRateLimitOverrides(admin.client)).toEqual({});
+    await setRateLimitOverrides(admin.client, originalLimits);
+    expect(await loadRateLimitOverrides(admin.client)).toEqual(originalLimits);
   });
 
   it("reads the audit log with a (time, id) cursor that never repeats a row", async () => {
