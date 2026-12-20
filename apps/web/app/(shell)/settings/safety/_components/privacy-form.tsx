@@ -65,19 +65,17 @@ export function PrivacyForm({
             onClick={() => save({ ...value, hideFromMen: !value.hideFromMen })}
             data-testid="hide-from-men"
             className={cn(
-              "relative mt-1 inline-flex h-8 w-14 shrink-0 items-center rounded-pill border-2 transition-colors duration-150",
+              "relative mt-1 inline-flex h-8 w-14 shrink-0 items-center rounded-pill border-2 px-0.5 transition-colors duration-150",
               "outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink disabled:opacity-60",
-              value.hideFromMen ? "border-ink bg-ink" : "border-muted bg-sand",
+              // Flex alignment follows the writing direction, so the knob sits at the end when on (RTL too).
+              value.hideFromMen
+                ? "justify-end border-ink bg-ink"
+                : "justify-start border-muted bg-sand",
             )}
           >
             <span
               aria-hidden="true"
-              className={cn(
-                "inline-block size-6 rounded-pill bg-surface shadow-sm transition-transform duration-150 motion-reduce:transition-none",
-                value.hideFromMen
-                  ? "translate-x-6 rtl:-translate-x-6"
-                  : "translate-x-0.5 rtl:-translate-x-0.5",
-              )}
+              className="inline-block size-6 rounded-pill bg-surface shadow-sm"
             />
           </button>
         </div>
