@@ -81,6 +81,8 @@ export function notificationUrl(
       return planId ? `/p/${planId}` : crewId ? `/crews/${crewId}` : "/notifications";
     case "report_actioned":
       return "/notifications";
+    case "plan_created_on_behalf":
+      return planId ? `/p/${planId}` : "/notifications";
     default:
       return planId ? `/p/${planId}` : "/notifications";
   }

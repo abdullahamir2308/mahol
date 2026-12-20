@@ -171,6 +171,9 @@ describe("notificationUrl", () => {
     expect(url("verification_decided")).toBe("/verify");
     expect(url("crew_invite")).toBe(`/p/${PLAN}`);
     expect(url("report_actioned")).toBe("/notifications");
+    expect(url("plan_created_on_behalf")).toBe(`/p/${PLAN}`);
+    expect(notificationUrl("plan_created_on_behalf", null)).toBe("/notifications");
+    expect(notificationUrl("plan_created_on_behalf", { plan_id: "../x" })).toBe("/notifications");
   });
 
   it("sends a crew invite with no plan to the crew page", () => {

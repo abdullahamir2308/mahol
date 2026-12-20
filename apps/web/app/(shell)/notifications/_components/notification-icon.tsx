@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   Bell,
   CalendarClock,
+  CalendarPlus,
   CalendarX,
   CircleCheck,
   CircleHelp,
@@ -33,6 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   new_follower: UserPlus,
   verification_decided: BadgeCheck,
   report_actioned: ShieldCheck,
+  plan_created_on_behalf: CalendarPlus,
 };
 
 /** The line icon of a notification type, in ink on a sand circle. Never colour alone: the words say the rest. */

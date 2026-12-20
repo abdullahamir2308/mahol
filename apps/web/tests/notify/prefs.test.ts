@@ -26,6 +26,7 @@ describe("notification types", () => {
         "new_follower",
         "verification_decided",
         "report_actioned",
+        "plan_created_on_behalf",
       ].sort(),
     );
     expect(isNotificationType("chat_message")).toBe(true);
@@ -76,6 +77,7 @@ describe("checkPreferences", () => {
       "plan_updated",
       "verification_decided",
       "report_actioned",
+      "plan_created_on_behalf",
     ] as const) {
       expect(checkPreferences(type, everythingOff), type).toEqual({ allowed: true });
     }
