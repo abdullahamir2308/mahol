@@ -71,7 +71,7 @@ export function LiveToggle({
               disabled={pending}
               aria-label={live ? t("toggleOff", { name }) : t("toggleOn", { name })}
               onChange={(event) => change(event.target.checked)}
-              className="peer sr-only"
+              className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
             />
             <span
               aria-hidden="true"

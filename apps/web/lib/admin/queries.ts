@@ -148,7 +148,13 @@ export async function loadReports(
 
   const items = reports.map((r): ReportView => {
     const targetMessage = r.target_type === "message" ? (messages.get(r.target_id) ?? null) : null;
-    const targetPlan = r.target_type === "plan" ? (plans.get(r.target_id) ?? null) : null;
+    // For a message report this is the plan whose chat the message was posted in.
+    const targetPlan =
+      r.target_type === "plan"
+        ? (plans.get(r.target_id) ?? null)
+        : targetMessage
+          ? (plans.get(targetMessage.planId) ?? null)
+          : null;
     const targetUser = r.target_type === "user" ? (people.get(r.target_id) ?? null) : null;
     const offenderId =
       r.target_type === "user"

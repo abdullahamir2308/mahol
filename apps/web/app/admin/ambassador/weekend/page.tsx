@@ -96,7 +96,7 @@ export default async function WeekendPage() {
                   {row.cells.map((cell) => (
                     <li
                       key={cell.categoryId}
-                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                      className="flex flex-col gap-1.5 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-x-4"
                       data-testid="weekend-cell"
                       data-category={liveCategories.find((c) => c.id === cell.categoryId)?.slug}
                       data-count={cell.count}
@@ -112,7 +112,7 @@ export default async function WeekendPage() {
                           {t("target", { min: WEEKEND_TARGET_MIN, max: WEEKEND_TARGET_MAX })}
                         </span>
                       </div>
-                      <div className="flex flex-col items-end gap-1 text-end">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:gap-1 sm:text-end">
                         <Badge
                           tone={cell.status === "on_target" ? "outline" : "accent"}
                           icon={ICONS[cell.status]}
