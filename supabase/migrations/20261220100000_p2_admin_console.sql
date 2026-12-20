@@ -258,7 +258,9 @@ grant execute on function public.create_plan_for_host(uuid, uuid, uuid, text, ti
 -- =============================================================================================
 -- Verified, active hosts an ambassador may create plans for, by first-name prefix, by phone (a list
 -- of +923XXXXXXXXX values, at most 200) and/or by id (so the server can re-check the host an
--- ambassador picked). Only the last 4 digits of the phone come back.
+-- ambassador picked). Only the last 4 digits of the phone come back, except that a lookup BY phone also
+-- returns the number it matched (matched_phone, digits only): it is the number the caller typed, and it lets
+-- one call for a whole file say which row belongs to which host.
 --
 -- hide_from_men: a host who hides from men has no first_name, last_initial or gender in the result
 -- (name_hidden = true) unless the caller is a woman, the same rule the rest of the app applies. Such
@@ -280,7 +282,8 @@ returns table (
   gender public.gender,
   city_id uuid,
   phone_last4 text,
-  name_hidden boolean
+  name_hidden boolean,
+  matched_phone text
 )
 language plpgsql
 security definer
@@ -322,9 +325,10 @@ begin
          case when s.hidden then null else s.gender end,
          s.city_id,
          s.last4,
-         s.hidden
+         s.hidden,
+         case when v_phones is not null then s.phone end
   from (
-    select p.id, p.first_name, p.last_initial, p.gender, p.city_id, right(u.phone, 4) as last4,
+    select p.id, p.first_name, p.last_initial, p.gender, p.city_id, right(u.phone, 4) as last4, u.phone,
            (p.hide_from_men and v_caller.gender is distinct from 'female') as hidden
     from public.profiles p
     join auth.users u on u.id = p.id

@@ -1,6 +1,6 @@
 "use client";
 
-import { RATE_LIMITS, type RateLimitName } from "@mahol/core";
+import { RATE_LIMITS, rateLimitPatchFromForm, type RateLimitName } from "@mahol/core";
 import { Button, Input, useToast } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -15,6 +15,8 @@ export function RateLimitsForm({ initial }: { initial: Record<RateLimitName, str
   const { toast } = useToast();
   const router = useRouter();
   const [values, setValues] = useState(initial);
+  // What is saved now: only fields that differ from it are sent.
+  const [saved, setSaved] = useState(initial);
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -23,15 +25,26 @@ export function RateLimitsForm({ initial }: { initial: Record<RateLimitName, str
     event.preventDefault();
     setError(null);
     setInvalid(new Set());
+    const { patch, invalid: bad } = rateLimitPatchFromForm(saved, values);
+    if (bad.length > 0) {
+      setInvalid(new Set(bad));
+      setError(te("invalid"));
+      return;
+    }
+    if (Object.keys(patch).length === 0) {
+      setError(t("nothingChanged"));
+      return;
+    }
     startTransition(async () => {
       let result;
       try {
-        result = await saveRateLimitsAction(values);
+        result = await saveRateLimitsAction(patch);
       } catch {
         setError(te("network"));
         return;
       }
       if (result.ok) {
+        setSaved(values);
         toast({ title: t("done"), tone: "success" });
         router.refresh();
       } else {
@@ -53,8 +66,9 @@ export function RateLimitsForm({ initial }: { initial: Record<RateLimitName, str
             hint={t("fieldHint", {
               limit: limit.defaultLimit,
               window: t(`windows.${limit.window}`),
+              max: limit.max,
             })}
-            error={invalid.has(limit.name) ? t("invalid") : undefined}
+            error={invalid.has(limit.name) ? t("invalid", { max: limit.max }) : undefined}
             inputMode="numeric"
             pattern="[0-9]*"
             maxLength={7}

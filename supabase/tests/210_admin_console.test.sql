@@ -4,7 +4,7 @@
 -- may not (deny, including staff whose account is suspended, banned or deleted), plus hide_from_men,
 -- the phone-lookup limit, the host notification, patch semantics and the verification audit trail.
 begin;
-select plan(164);
+select plan(166);
 -- The seed raises the abuse limits for e2e; tests use the production defaults.
 update public.app_settings set rate_limits = '{}'::jsonb;
 
@@ -405,6 +405,10 @@ select is((select phone_last4 from public.ambassador_find_hosts(p_phones => arra
   'hide_from_men: the last 4 digits still identify her');
 select is((select id from public.ambassador_find_hosts(p_phones => array['+923000000771'])), tests.user_id('ac_host_h'),
   'hide_from_men: she is still found by her phone number (so a file with her number works)');
+select is((select matched_phone from public.ambassador_find_hosts(p_phones => array['+923000000771'])), '923000000771',
+  'phone lookup: says which number matched (the one the caller typed, so one call can serve a whole file)');
+select is((select count(*)::int from public.ambassador_find_hosts('Ac Host') where matched_phone is not null), 0,
+  'phone lookup: a name search returns no phone number at all');
 select is((select name_hidden from public.ambassador_find_hosts(p_ids => array[tests.user_id('ac_host_h')])), true,
   'hide_from_men: also masked when looked up by id');
 select is((select count(*)::int from public.ambassador_find_hosts('Ac Host H')), 0,

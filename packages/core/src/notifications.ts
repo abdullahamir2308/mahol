@@ -25,6 +25,7 @@ export const NOTIFICATION_TYPES = [
   "new_follower",
   "verification_decided",
   "report_actioned",
+  "plan_created_on_behalf",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -53,6 +54,8 @@ export const TYPE_CATEGORY: Record<NotificationType, PrefCategory | null> = {
   new_follower: "social",
   verification_decided: null,
   report_actioned: null,
+  // An ambassador published a plan in the host's name: they must always hear about it.
+  plan_created_on_behalf: null,
 };
 
 export type NotificationPrefs = Record<PrefCategory, boolean>;
@@ -157,6 +160,8 @@ export function notificationHref(type: string, payload: unknown): string {
       return planId ? `/p/${planId}` : crewId ? `/crews/${crewId}` : "/notifications";
     case "report_actioned":
       return "/notifications";
+    case "plan_created_on_behalf":
+      return planId ? `/p/${planId}` : "/notifications";
     default:
       return planId ? `/p/${planId}` : "/notifications";
   }

@@ -6,13 +6,7 @@ import {
   type SlaSummary,
 } from "@mahol/core";
 import { toMaholDbError, type Database, type MaholClient } from "@mahol/db";
-import {
-  AUDIT_PAGE_SIZE,
-  REPORTS_PAGE_SIZE,
-  SIGNED_URL_TTL_SECONDS,
-  VERIFICATION_BUCKET,
-  type AuditGroup,
-} from "./constants";
+import { AUDIT_PAGE_SIZE, REPORTS_PAGE_SIZE, type AuditGroup } from "./constants";
 import { chunk, distinct, pageOf, personName } from "./format";
 import { searchPlans, searchUsers, type PlanSearchRow, type UserSearchRow } from "./rpc";
 
@@ -300,8 +294,12 @@ export interface VerificationView {
   filesPurged: boolean;
   applicant: Person | null;
   reviewer: Person | null;
-  /** Signed URLs (valid for SIGNED_URL_TTL_SECONDS), only for pending requests and only when the files exist. */
-  previews: { front: string | null; back: string | null; selfie: string | null } | null;
+  /**
+   * True for a pending request whose three files are still stored. The documents themselves are not
+   * loaded with the list: a moderator opens them one request at a time (`viewVerificationAction`), which
+   * is audited, and only then are signed URLs made.
+   */
+  canViewDocuments: boolean;
 }
 
 export async function loadVerifications(
@@ -324,17 +322,12 @@ export async function loadVerifications(
 
   const out: VerificationView[] = [];
   for (const row of data) {
-    let previews: VerificationView["previews"] = null;
-    const paths = [row.cnic_front_path, row.cnic_back_path, row.selfie_path];
-    if (status === "pending" && row.files_purged_at === null && paths.every((p) => p !== null)) {
-      // A fresh signed URL for this view only: never stored, never cached, five minutes at most.
-      const signed = await client.storage
-        .from(VERIFICATION_BUCKET)
-        .createSignedUrls(paths as string[], SIGNED_URL_TTL_SECONDS);
-      if (signed.error) fail({ message: signed.error.message });
-      const urls = signed.data.map((s) => (s.error ? null : s.signedUrl));
-      previews = { front: urls[0] ?? null, back: urls[1] ?? null, selfie: urls[2] ?? null };
-    }
+    const canViewDocuments =
+      status === "pending" &&
+      row.files_purged_at === null &&
+      row.cnic_front_path !== null &&
+      row.cnic_back_path !== null &&
+      row.selfie_path !== null;
     out.push({
       id: row.id,
       status: row.status,
@@ -344,7 +337,7 @@ export async function loadVerifications(
       filesPurged: row.files_purged_at !== null,
       applicant: people.get(row.user_id) ?? null,
       reviewer: row.reviewed_by ? (people.get(row.reviewed_by) ?? null) : null,
-      previews,
+      canViewDocuments,
     });
   }
   return out;

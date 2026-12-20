@@ -268,47 +268,28 @@ describe("loadVerifications", () => {
     return undefined;
   };
 
-  it("signs the three photos of a pending request for five minutes, per view", async () => {
+  it("lists pending requests without signing or reading any document", async () => {
     const { client, calls } = chainClient(base([verification({})]));
     const [item] = await loadVerifications(client, "pending");
-    const signing = calls.find((c) => c.kind === "storage")!;
-    expect(signing.name).toBe("host-verifications");
-    expect(signing.args).toEqual({
-      paths: ["u1/aaaaaaaa-front.jpg", "u1/aaaaaaaa-back.jpg", "u1/aaaaaaaa-selfie.jpg"],
-      ttl: 300,
-    });
-    expect(item?.previews?.front).toBe("https://files.test/u1/aaaaaaaa-front.jpg?token=t");
+    // The list opens no ID document: signing happens only when a moderator opens one request.
+    expect(calls.some((c) => c.kind === "storage")).toBe(false);
+    expect(item?.canViewDocuments).toBe(true);
     expect(item?.applicant?.name).toBe("Rabia K.");
+    expect(JSON.stringify(item)).not.toContain("aaaaaaaa");
   });
 
-  it("never signs for decided or purged requests", async () => {
+  it("offers no documents for decided or purged requests", async () => {
     const decided = chainClient(
       base([verification({ status: "approved", reviewed_at: hoursAgo(0.5) })]),
     );
-    expect((await loadVerifications(decided.client, "approved"))[0]?.previews).toBeNull();
+    expect((await loadVerifications(decided.client, "approved"))[0]?.canViewDocuments).toBe(false);
     const purged = chainClient(
       base([verification({ files_purged_at: hoursAgo(1), cnic_front_path: null })]),
     );
     const [item] = await loadVerifications(purged.client, "pending");
-    expect(item?.previews).toBeNull();
+    expect(item?.canViewDocuments).toBe(false);
     expect(item?.filesPurged).toBe(true);
     expect([...decided.calls, ...purged.calls].some((c) => c.kind === "storage")).toBe(false);
-  });
-
-  it("shows a photo that could not be signed as unavailable, not as a broken link", async () => {
-    const { client } = chainClient((call) =>
-      call.kind === "storage"
-        ? {
-            data: [
-              { error: "not found", signedUrl: null },
-              { error: null, signedUrl: "https://x/b" },
-              { error: null, signedUrl: "https://x/c" },
-            ],
-          }
-        : base([verification({})])(call),
-    );
-    const [item] = await loadVerifications(client, "pending");
-    expect(item?.previews).toEqual({ front: null, back: "https://x/b", selfie: "https://x/c" });
   });
 
   it("counts the pending requests", async () => {

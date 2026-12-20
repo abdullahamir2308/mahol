@@ -17,6 +17,7 @@ export const NOTIFICATION_TYPES = [
   "new_follower",
   "verification_decided",
   "report_actioned",
+  "plan_created_on_behalf",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -48,6 +49,7 @@ export const TYPE_CATEGORY: Record<NotificationType, PrefCategory | null> = {
   new_follower: "social",
   verification_decided: null,
   report_actioned: null,
+  plan_created_on_behalf: null,
 };
 
 /** Plan-day messages that are useless if held back until morning. */

@@ -52,6 +52,23 @@ test.describe("access", () => {
     await expect(page).toHaveURL(/\/sign-in\?next=%2Fadmin%2Freports/);
   });
 
+  test("a staff member whose session ended is sent to sign in, then back; a signed-in non-staff user still gets a 404", async ({
+    page,
+  }) => {
+    const moderator = await createPerson("Mona", "moderator");
+    try {
+      await signInFreshWithApi(page.context(), moderator);
+      await page.goto("/admin/reports");
+      await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+      // The session ends (cookies gone): the next page is the sign-in page, with the way back.
+      await page.context().clearCookies();
+      await page.goto("/admin/audit");
+      await expect(page).toHaveURL(/\/sign-in\?next=%2Fadmin%2Faudit/);
+    } finally {
+      await removePeople(moderator);
+    }
+  });
+
   test("a regular user gets a 404 on every admin page", async ({ page }) => {
     await signInWithApi(page.context(), 1);
     for (const path of SECTION_PATHS) await expectNotFound(page, path);
@@ -305,7 +322,7 @@ test.describe("reports", () => {
 // Verifications
 // ---------------------------------------------------------------------------------------------
 test.describe("verifications", () => {
-  test("previews are short-lived signed URLs; a rejection needs a reason, an approval verifies the host", async ({
+  test("documents open one request at a time (audited, short-lived links); a rejection needs a reason, an approval verifies the host", async ({
     page,
   }) => {
     const moderator = await createPerson("Mona", "moderator");
@@ -318,8 +335,20 @@ test.describe("verifications", () => {
       await page.goto("/admin/verifications");
       const cardA = page.locator(`[data-verification-id="${a.id}"]`);
       await expect(cardA).toBeVisible();
+      // The queue itself shows no ID document and has made no link to one.
+      await expect(page.locator("img")).toHaveCount(0);
+      expect(await auditRows("verification.view", a.id)).toHaveLength(0);
+      const showA = cardA.getByTestId("show-documents");
+      await hydrated(showA);
+      await showA.click();
       const images = cardA.locator("img");
       await expect(images).toHaveCount(3);
+      // Only the request that was opened: the other card still shows nothing, and one audit row exists.
+      await expect(page.locator(`[data-verification-id="${b.id}"] img`)).toHaveCount(0);
+      const viewed = await auditRows("verification.view", a.id);
+      expect(viewed).toHaveLength(1);
+      expect(viewed[0]).toMatchObject({ actor_id: moderator.id });
+      expect(await auditRows("verification.view", b.id)).toHaveLength(0);
       for (const image of await images.all()) {
         const src = (await image.getAttribute("src")) ?? "";
         expect(src).toContain("/object/sign/host-verifications/");
@@ -371,7 +400,7 @@ test.describe("verifications", () => {
       expect(profile?.is_verified_host).toBe(true);
       expect(await auditRows("verification.approve", b.id)).toHaveLength(1);
 
-      // The decided ones are in the other tabs (without photos).
+      // The decided ones are in the other tabs (without photos, and nothing to open).
       await page
         .getByRole("navigation", { name: "Verification status" })
         .getByRole("link", { name: "Rejected" })
@@ -379,6 +408,7 @@ test.describe("verifications", () => {
       const done = page.locator(`[data-verification-id="${a.id}"]`);
       await expect(done).toContainText("Reason: The ID photo is blurry.");
       await expect(done.locator("img")).toHaveCount(0);
+      await expect(done.getByTestId("show-documents")).toHaveCount(0);
     } finally {
       await removeVerificationFiles([...a.paths, ...b.paths]);
       await removePeople(moderator, rejected, approved);
@@ -535,15 +565,17 @@ test.describe("settings", () => {
     if (error) throw error;
     const adminId = await findUserIdByPhone("+923000000003");
     // seed.sql raises every limit for local and CI, because the other specs reuse a few seeded users.
-    // The save below replaces the whole object, so put back exactly what was there, and change the
-    // limit only slightly: other specs run in parallel and must not be throttled meanwhile.
+    // This test changes only host_lookup (the seed does not set it, and 5,000 is more generous than the
+    // default), so nobody is throttled meanwhile, and puts the stored object back exactly as it was.
     const { data: before } = await admin
       .from("app_settings")
       .select("rate_limits")
       .eq("id", true)
       .single();
     const originalLimits = (before?.rate_limits ?? {}) as Record<string, number>;
-    const newLimit = (originalLimits.plan_create ?? 1000) - 1;
+    const storedLimits = async () =>
+      (await admin.from("app_settings").select("rate_limits").eq("id", true).single()).data
+        ?.rate_limits;
     try {
       await signInWithApi(page.context(), 3);
       await page.goto("/admin/settings");
@@ -556,23 +588,24 @@ test.describe("settings", () => {
       expect(row?.is_live).toBe(true);
       expect((await auditRows("cities.update", city.id)).length).toBeGreaterThanOrEqual(1);
 
-      // Rate limits.
-      const input = page.getByLabel("Plans created per day");
-      await expect(input).toHaveAttribute("placeholder", "10");
-      await input.fill("0");
-      await page.getByRole("button", { name: "Save limits" }).click();
+      // Rate limits: each field has its own maximum, and only changed fields are saved.
+      const save = page.getByRole("button", { name: "Save limits" });
+      const input = page.getByLabel("Host phone lookups per ambassador per day");
+      await expect(input).toHaveAttribute("placeholder", "2000");
+      await expect(page.getByText("Highest you can set: 10,000.")).toBeVisible();
+      await save.click();
+      await expect(page.getByText("Nothing changed yet. Edit a field first.")).toBeVisible();
+      await input.fill("10001");
+      await save.click();
       await expect(
-        page.getByText("Enter a whole number from 1 to 1,000,000, or leave it empty."),
+        page.getByText("Enter a whole number from 1 to 10,000, or leave it empty."),
       ).toBeVisible();
-      await input.fill(String(newLimit));
-      await page.getByRole("button", { name: "Save limits" }).click();
+      expect(await storedLimits()).toEqual(originalLimits);
+      await input.fill("5000");
+      await save.click();
       await expect(page.getByText("Limits saved.")).toBeVisible();
-      const { data: settings } = await admin
-        .from("app_settings")
-        .select("rate_limits")
-        .eq("id", true)
-        .single();
-      expect((settings?.rate_limits as Record<string, number>).plan_create).toBe(newLimit);
+      // The database merged the patch: the seed's other limits are untouched.
+      expect(await storedLimits()).toEqual({ ...originalLimits, host_lookup: 5000 });
       const { data: logged } = await admin
         .from("audit_log")
         .select("metadata")
@@ -580,7 +613,13 @@ test.describe("settings", () => {
         .eq("actor_id", adminId!)
         .order("created_at", { ascending: false })
         .limit(1);
-      expect(JSON.stringify(logged?.[0]?.metadata)).toContain(String(newLimit));
+      expect(logged?.[0]?.metadata).toMatchObject({ patch: { host_lookup: 5000 } });
+
+      // An emptied field removes that override (and only that one).
+      await input.fill("");
+      await save.click();
+      await expect(page.getByText("Limits saved.").first()).toBeVisible();
+      await expect.poll(storedLimits).toEqual(originalLimits);
     } finally {
       await admin.from("app_settings").update({ rate_limits: originalLimits }).eq("id", true);
       await admin.from("cities").delete().eq("id", city.id);
@@ -650,6 +689,17 @@ test.describe("ambassador tools", () => {
       const audit = await auditRows("plan.create_on_behalf", planId);
       expect(audit).toHaveLength(1);
       expect(audit[0]).toMatchObject({ actor_id: ambassador.id });
+      // The host is told that a plan was posted in their name.
+      const { data: told } = await adminClient()
+        .from("notifications")
+        .select("payload")
+        .eq("user_id", host.id)
+        .eq("type", "plan_created_on_behalf");
+      const toldAbout = (told ?? []).filter(
+        (n) => (n.payload as { plan_id?: string } | null)?.plan_id === planId,
+      );
+      expect(toldAbout).toHaveLength(1);
+      expect(toldAbout[0]?.payload).toMatchObject({ plan_title: title });
       const { data: secret } = await adminClient()
         .from("plan_private")
         .select("meeting_point_text")
@@ -658,7 +708,102 @@ test.describe("ambassador tools", () => {
       expect(secret?.meeting_point_text).toBe("Outside the main gate");
     } finally {
       if (planId) await adminClient().from("plans").delete().eq("id", planId);
+      await adminClient()
+        .from("notifications")
+        .delete()
+        .eq("user_id", host.id)
+        .eq("type", "plan_created_on_behalf");
       await removePeople(ambassador);
+    }
+  });
+
+  test("a host who hides from men is a private profile to a man (found by phone, family plans only) and a named host to a woman", async ({
+    page,
+  }) => {
+    const man = await createPerson("Amna", "ambassador");
+    const woman = await createPerson("Aliya", "ambassador");
+    const host = await createPerson("Hidaya");
+    const admin = adminClient();
+    const { city, category } = await liveCityAndCategory();
+    const tag = unique("Hidden bulk");
+    const digits = host.phone.replace(/\D/g, "");
+    const last4 = digits.slice(-4);
+    const plansOf = async () =>
+      (await admin.from("plans").select("title").like("title", `${tag}%`)).data ?? [];
+    try {
+      await admin.from("profiles").update({ gender: "female" }).eq("id", woman.id);
+      const { error } = await admin
+        .from("profiles")
+        .update({ gender: "female", hide_from_men: true, is_verified_host: true })
+        .eq("id", host.id);
+      if (error) throw error;
+
+      // A man: never found by name, found by phone as a private profile, family plans only.
+      await signInFreshWithApi(page.context(), man);
+      await page.goto("/admin/ambassador");
+      const search = page.getByRole("searchbox", { name: /Find a verified host/ });
+      await hydrated(search);
+      await search.fill("Hidaya");
+      await page.getByRole("button", { name: "Find host" }).click();
+      await expect(page.getByText("No verified host found.")).toBeVisible();
+      await search.fill(host.national);
+      await page.getByRole("button", { name: "Find host" }).click();
+      const result = page.getByTestId("host-results").getByRole("button");
+      await expect(result).toContainText("Private profile");
+      await expect(result).toContainText(`Phone ending ${last4}`);
+      await result.click();
+      const selected = page.getByTestId("selected-host");
+      await expect(selected).toContainText("Private profile");
+      await expect(selected).toContainText("Only family plans can be created for them here.");
+      await expect(page.locator('input[name="audience"][value="women_only"]')).toBeDisabled();
+      await expect(page.locator('input[name="audience"][value="men_only"]')).toBeDisabled();
+      await expect(page.locator('input[name="audience"][value="family"]')).toBeEnabled();
+      // Nothing on the page says who she is.
+      const html = await page.content();
+      expect(html).not.toContain("Hidaya");
+
+      // Bulk: the preview says "Private profile" and the last 4 digits; a women-only row is turned back.
+      await page.goto("/admin/ambassador/bulk");
+      const paste = page.getByLabel("CSV text");
+      await hydrated(paste);
+      const start = weekendSlot();
+      const header = "host,city,category,title,starts_at,area,meeting_point,capacity,audience";
+      await paste.fill(
+        [
+          header,
+          `${host.phone},${city.slug},${category.slug},${tag} family,${start},Gulberg,Gate 1,8,family`,
+          `${host.phone},${city.slug},${category.slug},${tag} women,${start},Gulberg,Gate 2,8,women_only`,
+        ].join("\n"),
+      );
+      await page.getByRole("button", { name: "Check file" }).click();
+      await expect(page.getByTestId("bulk-summary")).toHaveText(
+        "1 row is ready, 1 row has problems.",
+      );
+      const list = page.getByTestId("bulk-rows");
+      await expect(list.locator('[data-row="2"]')).toContainText(
+        `Private profile, phone ending ${last4}`,
+      );
+      await expect(list.locator('[data-row="3"]')).toContainText(
+        "This host can't host a plan for that group.",
+      );
+      expect(await page.content()).not.toContain("Hidaya");
+      expect(await plansOf()).toHaveLength(0);
+      await page.getByRole("button", { name: "Create 1 plan" }).click();
+      await expect(page.getByTestId("bulk-summary")).toHaveText("1 plan created.");
+      expect(await plansOf()).toEqual([{ title: `${tag} family` }]);
+
+      // A woman sees her name and can find her by it.
+      await page.context().clearCookies();
+      await signInFreshWithApi(page.context(), woman);
+      await page.goto("/admin/ambassador");
+      const search2 = page.getByRole("searchbox", { name: /Find a verified host/ });
+      await hydrated(search2);
+      await search2.fill("Hidaya");
+      await page.getByRole("button", { name: "Find host" }).click();
+      await expect(page.getByTestId("host-results")).toContainText("Hidaya T.");
+    } finally {
+      await deletePlansByTitle(tag);
+      await removePeople(man, woman, host);
     }
   });
 
@@ -754,6 +899,65 @@ test.describe("ambassador tools", () => {
       await expect(cell).toContainText("Target: 15 to 20 plans");
     } finally {
       await deletePlansByTitle(tag);
+      await removePeople(ambassador);
+    }
+  });
+
+  test("bulk CSV: a file of 60 rows is created in chunks of 25 and every row is accounted for", async ({
+    page,
+  }) => {
+    const ambassador = await createPerson("Amna", "ambassador");
+    const host = await seededHost(4);
+    const { city, category } = await liveCityAndCategory();
+    const tag = unique("Chunk");
+    const start = weekendSlot();
+    const header = "host,city,category,title,starts_at,area,meeting_point,capacity,audience";
+    const rows = Array.from(
+      { length: 60 },
+      (_, i) =>
+        `${host.phone},${city.slug},${category.slug},${tag} ${String(i + 1).padStart(2, "0")},${start},Gulberg,Gate 1,8,family`,
+    );
+    const created = async () =>
+      (
+        await adminClient()
+          .from("plans")
+          .select("id", { count: "exact", head: true })
+          .like("title", `${tag}%`)
+      ).count;
+    const calls: string[] = [];
+    try {
+      await signInFreshWithApi(page.context(), ambassador);
+      await page.goto("/admin/ambassador/bulk");
+      // 60 rows are created as 25 + 25 + 10: one server call per chunk.
+      page.on("request", (request) => {
+        // A server action call is a POST that carries the Next-Action header.
+        if (request.method() === "POST" && request.headers()["next-action"] !== undefined) {
+          calls.push(request.url());
+        }
+      });
+      const paste = page.getByLabel("CSV text");
+      await hydrated(paste);
+      await paste.fill([header, ...rows].join("\n"));
+      await page.getByRole("button", { name: "Check file" }).click();
+      await expect(page.getByTestId("bulk-summary")).toHaveText(
+        "60 rows are ready, none has problems.",
+      );
+      expect(await created()).toBe(0);
+      calls.length = 0;
+      await page.getByRole("button", { name: "Create 60 plans" }).click();
+      await expect(page.getByTestId("bulk-summary")).toHaveText("60 plans created.");
+      expect(calls).toHaveLength(3);
+      expect(await created()).toBe(60);
+      await expect(page.getByTestId("bulk-rows").locator('[data-row="61"]')).toContainText(
+        "Created",
+      );
+    } finally {
+      await deletePlansByTitle(tag);
+      await adminClient()
+        .from("notifications")
+        .delete()
+        .eq("user_id", host.id)
+        .eq("type", "plan_created_on_behalf");
       await removePeople(ambassador);
     }
   });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { uuidSchema } from "../ids";
+import { REPORT_TARGETS, type ReportTargetType } from "../safety";
 import { ASSIGNABLE_ROLES } from "./roles";
 
 /**
@@ -11,8 +12,8 @@ import { ASSIGNABLE_ROLES } from "./roles";
 export const REPORT_ACTIONS = ["dismiss", "warn", "hide_content", "suspend", "ban"] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
 
-export const REPORT_TARGET_TYPES = ["user", "plan", "message"] as const;
-export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
+/** The kinds of thing a report can be about: the same list as `public.report_target` (safety.ts). */
+export const REPORT_TARGET_TYPES = REPORT_TARGETS;
 
 export const REPORT_STATUS_FILTERS = ["open", "actioned", "dismissed"] as const;
 export type ReportStatusFilter = (typeof REPORT_STATUS_FILTERS)[number];

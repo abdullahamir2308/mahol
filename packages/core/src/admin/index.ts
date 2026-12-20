@@ -7,3 +7,4 @@ export * from "./bulk-columns";
 export * from "./bulk-plans";
 export * from "./moderation";
 export * from "./rate-limits";
+export * from "./host-plan";

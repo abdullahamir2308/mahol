@@ -82,6 +82,24 @@ export const bulkSubmissionSchema = z.object({
   rows: z.array(bulkRawRowSchema).min(1).max(CSV_MAX_ROWS),
 });
 
+/**
+ * Rows created per server call. Each row is one database call, so a call of this size always finishes well
+ * inside the function time limit; the browser sends a bigger file as several calls in a row.
+ */
+export const BULK_CREATE_CHUNK = 25;
+
+/** What the browser sends to create plans: one chunk of rows that passed the dry run. */
+export const bulkCreateSubmissionSchema = z.object({
+  rows: z.array(bulkRawRowSchema).min(1).max(BULK_CREATE_CHUNK),
+});
+
+/** Splits rows into chunks of at most `size`, keeping their order. */
+export function chunkRows<T>(rows: readonly T[], size: number = BULK_CREATE_CHUNK): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size));
+  return chunks;
+}
+
 export type BulkParseError =
   | "empty"
   | "too_large"

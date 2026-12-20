@@ -1,9 +1,10 @@
-import { getMyProfile, getSessionUser, type MyProfile } from "@/lib/auth";
+import { currentPath, getMyProfile, getSessionUser, type MyProfile } from "@/lib/auth";
+import { signInPath } from "@/lib/auth-paths";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { canAccessSection, isStaffRole, type AdminSection, type StaffRole } from "@mahol/core";
 import type { MaholClient } from "@mahol/db";
 import type { User } from "@supabase/supabase-js";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
 /**
@@ -11,6 +12,8 @@ import { cache } from "react";
  * answer comes from the database (the signed-in user's own `profiles` row), never from the request. The
  * database functions and RLS policies check the role again on every call: this layer decides what to
  * show and answers 404 (not 403) so the console does not announce itself to people who are not staff.
+ * Someone who is not signed in at all (never was, or the session expired) is sent to sign in and back here
+ * instead: that tells them nothing about the console and is what a returning staff member needs.
  */
 
 export interface AdminContext {
@@ -32,10 +35,21 @@ export const getAdminContext = cache(async (): Promise<AdminContext | null> => {
   return { user, profile, role: profile.role, client };
 });
 
-/** For pages and layouts: the staff member who may open this section, or a 404. */
-export async function requireAdminSection(section: AdminSection): Promise<AdminContext> {
+/**
+ * For layouts and pages: the signed-in, active staff member. No session: redirect to sign-in with the
+ * page they asked for as `next`. A session that is not staff (or is suspended): 404.
+ */
+export async function requireStaff(): Promise<AdminContext> {
   const ctx = await getAdminContext();
-  if (!ctx || !canAccessSection(ctx.role, section)) notFound();
+  if (ctx) return ctx;
+  if (!(await getSessionUser())) redirect(signInPath((await currentPath()) ?? "/admin"));
+  notFound();
+}
+
+/** For pages: the staff member who may open this section; signed out goes to sign-in, anyone else a 404. */
+export async function requireAdminSection(section: AdminSection): Promise<AdminContext> {
+  const ctx = await requireStaff();
+  if (!canAccessSection(ctx.role, section)) notFound();
   return ctx;
 }
 

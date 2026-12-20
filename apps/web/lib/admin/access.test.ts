@@ -4,8 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
   profile: null as Record<string, unknown> | null,
+  path: undefined as string | undefined,
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
+  }),
+  redirect: vi.fn((to: string) => {
+    throw new Error(`NEXT_REDIRECT:${to}`);
   }),
 }));
 
@@ -14,16 +18,18 @@ vi.mock("react", async (importOriginal) => ({
   // One request, one answer: the tests below reset state between cases instead.
   cache: <T>(fn: T) => fn,
 }));
-vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("@/lib/auth", () => ({
   getSessionUser: async () => mocks.user,
   getMyProfile: async () => mocks.profile,
+  currentPath: async () => mocks.path,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({ marker: "user-client" }),
 }));
 
-const { getAdminContext, getAdminActor, requireAdminSection } = await import("./access");
+const { getAdminContext, getAdminActor, requireAdminSection, requireStaff } =
+  await import("./access");
 
 const staff = (role: string, over: Record<string, unknown> = {}) => ({
   id: "u1",
@@ -36,7 +42,9 @@ const staff = (role: string, over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   mocks.user = { id: "u1" };
   mocks.profile = staff("moderator");
+  mocks.path = undefined;
   mocks.notFound.mockClear();
+  mocks.redirect.mockClear();
 });
 
 describe("getAdminContext", () => {
@@ -110,6 +118,40 @@ describe("requireAdminSection", () => {
   it("a regular user gets a 404", async () => {
     mocks.profile = staff("user");
     await expect(requireAdminSection("overview")).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("someone who is signed out is sent to sign in and back to the page they asked for", async () => {
+    mocks.user = null;
+    mocks.path = "/admin/reports?status=actioned";
+    await expect(requireAdminSection("reports")).rejects.toThrow(
+      `NEXT_REDIRECT:/sign-in?next=${encodeURIComponent("/admin/reports?status=actioned")}`,
+    );
+    expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it("falls back to /admin as the way back when the path is unknown", async () => {
+    mocks.user = null;
+    await expect(requireAdminSection("overview")).rejects.toThrow(
+      `NEXT_REDIRECT:/sign-in?next=${encodeURIComponent("/admin")}`,
+    );
+  });
+
+  it("a signed-in person whose account is suspended gets a 404, not a sign-in loop", async () => {
+    mocks.profile = staff("admin", { status: "suspended" });
+    await expect(requireAdminSection("overview")).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("requireStaff (the layout)", () => {
+  it("returns the staff member, redirects the signed-out and 404s the rest", async () => {
+    await expect(requireStaff()).resolves.toMatchObject({ role: "moderator" });
+    mocks.user = null;
+    await expect(requireStaff()).rejects.toThrow("NEXT_REDIRECT:/sign-in?next=");
+    mocks.user = { id: "u1" };
+    mocks.profile = staff("user");
+    await expect(requireStaff()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
 

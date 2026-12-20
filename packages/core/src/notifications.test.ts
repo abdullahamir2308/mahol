@@ -19,8 +19,8 @@ const ACTOR = "22222222-2222-4222-8222-222222222222";
 const CREW = "33333333-3333-4333-8333-333333333333";
 
 describe("notification types", () => {
-  it("knows the 15 types and rejects others", () => {
-    expect(NOTIFICATION_TYPES).toHaveLength(15);
+  it("knows the 16 types and rejects others", () => {
+    expect(NOTIFICATION_TYPES).toHaveLength(16);
     expect(isNotificationType("rate_plan")).toBe(true);
     expect(isNotificationType("nope")).toBe(false);
     expect(isNotificationType(5)).toBe(false);
@@ -112,6 +112,8 @@ describe("notificationHref", () => {
     expect(notificationHref("new_follower", payload)).toBe(`/u/${ACTOR}`);
     expect(notificationHref("verification_decided", payload)).toBe("/verify");
     expect(notificationHref("report_actioned", payload)).toBe("/notifications");
+    expect(notificationHref("plan_created_on_behalf", payload)).toBe(`/p/${PLAN}`);
+    expect(notificationHref("plan_created_on_behalf", {})).toBe("/notifications");
   });
   it("opens the plan page for reminders, the confirm request and plan changes", () => {
     for (const type of [

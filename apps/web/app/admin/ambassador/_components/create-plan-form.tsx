@@ -3,13 +3,13 @@
 import { ChoiceCards, TextareaField } from "@/app/(shell)/create/_components/fields";
 import type { CategoryOption } from "@/app/(shell)/create/_components/plan-form";
 import {
-  canHostAudience,
+  canHostAudienceFor,
   karachiDay,
   PLAN_AUDIENCES,
   PLAN_JOIN_MODES,
   PLAN_SKILL_LEVELS,
   requiredAudienceForCategory,
-  validatePlan,
+  validatePlanForHost,
   type PlanAudienceChoice,
   type PlanErrors,
   type PlanField,
@@ -166,7 +166,7 @@ export function CreatePlanForm({
     setValues((v) => ({
       ...v,
       cityId: v.cityId || next.cityId || "",
-      audience: v.audience && canHostAudience(v.audience, next.gender) ? v.audience : null,
+      audience: v.audience && canHostAudienceFor(v.audience, next.gender) ? v.audience : null,
     }));
   }
 
@@ -176,11 +176,11 @@ export function CreatePlanForm({
     setFormError(null);
     const input = toRuleInput(values);
     // Same rules as the server, judged with the HOST's gender: a quick answer before the round trip.
-    const check = validatePlan(
-      input,
-      { now: new Date(), hostGender: host.gender, categorySlug },
-      "publish",
-    );
+    const check = validatePlanForHost(input, {
+      now: new Date(),
+      hostGender: host.gender,
+      categorySlug,
+    });
     if (!check.ok) {
       setErrors(check.errors);
       return;
@@ -195,7 +195,7 @@ export function CreatePlanForm({
         return;
       }
       if (result.ok) {
-        setCreated({ planId: result.planId, host: host.name });
+        setCreated({ planId: result.planId, host: host.name ?? t("hostPrivate") });
       } else if ("errors" in result) {
         setErrors(result.errors);
       } else {
@@ -234,7 +234,7 @@ export function CreatePlanForm({
   }
 
   const audienceOptions = PLAN_AUDIENCES.map((value) => {
-    const allowed = host ? canHostAudience(value, host.gender) : false;
+    const allowed = host ? canHostAudienceFor(value, host.gender) : false;
     const lockedByCategory = forced !== null && value !== forced;
     const disabled = !allowed || lockedByCategory;
     return {
@@ -255,10 +255,13 @@ export function CreatePlanForm({
           >
             <div className="flex flex-col">
               <h2 id="host-heading" className="text-card-title">
-                {t("hostSelected", { name: host.name })}
+                {t("hostSelected", { name: host.name ?? t("hostPrivate") })}
               </h2>
               {host.phoneLast4 ? (
                 <p className="text-meta text-muted">{t("hostPhone", { last4: host.phoneLast4 })}</p>
+              ) : null}
+              {host.nameHidden ? (
+                <p className="text-meta text-muted">{t("hostPrivateNote")}</p>
               ) : null}
             </div>
             <Button variant="secondary" onClick={() => setHost(null)}>
@@ -308,7 +311,9 @@ export function CreatePlanForm({
                         onClick={() => chooseHost(option)}
                         className="flex min-h-11 w-full flex-col items-start rounded-card border border-line bg-surface p-3 text-start hover:bg-sand"
                       >
-                        <span className="text-body font-medium">{option.name}</span>
+                        <span className="text-body font-medium">
+                          {option.name ?? t("hostPrivate")}
+                        </span>
                         {option.phoneLast4 ? (
                           <span className="text-meta text-muted">
                             {t("hostPhone", { last4: option.phoneLast4 })}

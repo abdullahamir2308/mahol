@@ -65,6 +65,10 @@ export const NOTIFY_MESSAGES: Record<"en" | "ur", NotifyCatalog> = {
       "title": "Update on your report",
       "body": "Thank you for speaking up. We reviewed your report and took action."
     },
+    "plan_created_on_behalf": {
+      "title": "A plan was posted for you",
+      "body": "Ambassador {actor} posted {plan} in your name. Open it to check the details."
+    },
     "fallback": {
       "plan": "a plan",
       "actor": "Someone",
@@ -131,6 +135,10 @@ export const NOTIFY_MESSAGES: Record<"en" | "ur", NotifyCatalog> = {
     "report_actioned": {
       "title": "آپ کی رپورٹ پر اطلاع",
       "body": "بات اٹھانے کا شکریہ۔ ہم نے آپ کی رپورٹ دیکھ کر کارروائی کی ہے۔"
+    },
+    "plan_created_on_behalf": {
+      "title": "آپ کے نام سے ایک پلان لگایا گیا",
+      "body": "ایمبیسیڈر {actor} نے آپ کے نام سے {plan} لگایا ہے۔ تفصیل دیکھنے کے لیے کھولیں۔"
     },
     "fallback": {
       "plan": "ایک پلان",

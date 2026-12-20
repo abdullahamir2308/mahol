@@ -15,18 +15,20 @@ const mocks = vi.hoisted(() => ({
   setUserRole: vi.fn(),
   findHosts: vi.fn(),
   createPlanForHost: vi.fn(),
-  setRateLimitOverrides: vi.fn(),
-  loadRateLimitOverrides: vi.fn(),
+  patchRateLimitOverrides: vi.fn(),
+  viewVerification: vi.fn(),
+  searchUsers: vi.fn(),
 }));
 
 vi.mock("@/lib/log", () => ({ withActionContext: (_name: string, fn: unknown) => fn }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/lib/admin/access", () => ({ getAdminActor: async () => mocks.actor }));
-vi.mock("@/lib/admin/queries", () => ({ loadRateLimitOverrides: mocks.loadRateLimitOverrides }));
 vi.mock("@/lib/admin/rpc", () => ({
   findHosts: mocks.findHosts,
   createPlanForHost: mocks.createPlanForHost,
-  setRateLimitOverrides: mocks.setRateLimitOverrides,
+  patchRateLimitOverrides: mocks.patchRateLimitOverrides,
+  viewVerification: mocks.viewVerification,
+  searchUsers: mocks.searchUsers,
 }));
 vi.mock("@mahol/db", async (importOriginal) => ({
   ...(await importOriginal<typeof DbModule>()),
@@ -37,7 +39,8 @@ vi.mock("@mahol/db", async (importOriginal) => ({
 }));
 
 const { moderateReportAction } = await import("./reports/actions");
-const { decideVerificationAction } = await import("./verifications/actions");
+const { decideVerificationAction, viewVerificationAction } =
+  await import("./verifications/actions");
 const { setUserStatusAction, setUserRoleAction } = await import("./users/actions");
 const { toggleLiveAction, saveRateLimitsAction } = await import("./settings/actions");
 const { findHostsAction, createPlanForHostAction, validateBulkPlansAction, createBulkPlansAction } =
@@ -60,8 +63,8 @@ beforeEach(() => {
   mocks.decideHostVerification.mockResolvedValue({});
   mocks.setUserStatus.mockResolvedValue(undefined);
   mocks.setUserRole.mockResolvedValue(undefined);
-  mocks.setRateLimitOverrides.mockResolvedValue(undefined);
-  mocks.loadRateLimitOverrides.mockResolvedValue({});
+  mocks.patchRateLimitOverrides.mockResolvedValue(undefined);
+  mocks.searchUsers.mockResolvedValue([{ id: UUID2, role: "user" }]);
 });
 
 const refusals = [
@@ -154,6 +157,116 @@ describe("decideVerificationAction", () => {
   });
 });
 
+describe("viewVerificationAction", () => {
+  const PATHS = {
+    front: "u1/abcdefgh-front.jpg",
+    back: "u1/abcdefgh-back.jpg",
+    selfie: "u1/abcdefgh-selfie.jpg",
+  };
+  const signed = (call: FakeCall) => {
+    if (call.kind !== "storage") return undefined;
+    const { paths } = call.args as { paths: string[] };
+    return {
+      data: paths.map((p) => ({
+        error: null,
+        path: p,
+        signedUrl: `https://files.test/${p}?token=t`,
+      })),
+    };
+  };
+
+  it.each(refusals)("refuses when %s", async (_label, actor) => {
+    mocks.actor = actor;
+    expect(await viewVerificationAction({ verificationId: UUID })).toEqual({
+      ok: false,
+      code: actor.code,
+    });
+    expect(mocks.viewVerification).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body that is not exactly one request id", async () => {
+    signInAs("moderator", signed);
+    expect(await viewVerificationAction({ verificationId: "nope" })).toEqual({
+      ok: false,
+      code: "invalid",
+    });
+    expect(await viewVerificationAction({ verificationId: UUID, extra: 1 })).toEqual({
+      ok: false,
+      code: "invalid",
+    });
+    expect(await viewVerificationAction(null)).toEqual({ ok: false, code: "invalid" });
+    expect(mocks.viewVerification).not.toHaveBeenCalled();
+  });
+
+  it("writes the audit row first (through the database function), then signs five-minute links", async () => {
+    const { client, calls } = signInAs("moderator", signed);
+    mocks.viewVerification.mockImplementation(async () => {
+      // Nothing may be signed before the audited call has answered.
+      expect(calls.some((c) => c.kind === "storage")).toBe(false);
+      return PATHS;
+    });
+    const result = await viewVerificationAction({ verificationId: UUID });
+    expect(mocks.viewVerification).toHaveBeenCalledWith(client, UUID);
+    const signing = calls.find((c) => c.kind === "storage")!;
+    expect(signing.name).toBe("host-verifications");
+    expect(signing.args).toEqual({ paths: [PATHS.front, PATHS.back, PATHS.selfie], ttl: 300 });
+    expect(result).toEqual({
+      ok: true,
+      documents: {
+        front: "https://files.test/u1/abcdefgh-front.jpg?token=t",
+        back: "https://files.test/u1/abcdefgh-back.jpg?token=t",
+        selfie: "https://files.test/u1/abcdefgh-selfie.jpg?token=t",
+        expiresInSeconds: 300,
+      },
+    });
+  });
+
+  it("signs nothing when the database refuses (not pending, files gone, not staff)", async () => {
+    const { calls } = signInAs("moderator", signed);
+    mocks.viewVerification.mockRejectedValue(
+      new MaholDbError("unknown", "invalid_state", null, null),
+    );
+    expect(await viewVerificationAction({ verificationId: UUID })).toEqual({
+      ok: false,
+      code: "invalid_state",
+    });
+    mocks.viewVerification.mockRejectedValue(
+      new MaholDbError("unknown", "verification_not_found", null, null),
+    );
+    expect(await viewVerificationAction({ verificationId: UUID })).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    mocks.viewVerification.mockRejectedValue(
+      new MaholDbError("unknown", "account_inactive", null, null),
+    );
+    expect(await viewVerificationAction({ verificationId: UUID })).toEqual({
+      ok: false,
+      code: "forbidden",
+    });
+    expect(calls.some((c) => c.kind === "storage")).toBe(false);
+  });
+
+  it("shows a document that could not be signed as unavailable", async () => {
+    signInAs("moderator", (call) =>
+      call.kind === "storage"
+        ? {
+            data: [
+              { error: "not found", signedUrl: null },
+              { error: null, signedUrl: "https://x/b" },
+              { error: null, signedUrl: "https://x/c" },
+            ],
+          }
+        : undefined,
+    );
+    mocks.viewVerification.mockResolvedValue(PATHS);
+    expect(await viewVerificationAction({ verificationId: UUID })).toMatchObject({
+      ok: true,
+      documents: { front: null, back: "https://x/b", selfie: "https://x/c" },
+    });
+  });
+});
+
 describe("user actions", () => {
   it("changes a status with a reason", async () => {
     const { client } = signInAs("moderator");
@@ -185,7 +298,27 @@ describe("user actions", () => {
       code: "invalid",
     });
     expect(await setUserRoleAction({ userId: UUID2, role: "ambassador" })).toEqual({ ok: true });
+    expect(mocks.searchUsers).toHaveBeenCalledWith(client, { ids: [UUID2], limit: 1 });
     expect(mocks.setUserRole).toHaveBeenCalledWith(client, UUID2, "ambassador");
+  });
+
+  it("looks the target up and refuses to change an admin's role, whoever asks", async () => {
+    signInAs("admin");
+    mocks.searchUsers.mockResolvedValue([{ id: UUID2, role: "admin" }]);
+    for (const role of ["user", "ambassador", "moderator"] as const) {
+      expect(await setUserRoleAction({ userId: UUID2, role })).toEqual({
+        ok: false,
+        code: "forbidden",
+      });
+    }
+    expect(mocks.setUserRole).not.toHaveBeenCalled();
+    // An id that matches nobody is not found (and nothing is written).
+    mocks.searchUsers.mockResolvedValue([]);
+    expect(await setUserRoleAction({ userId: UUID2, role: "moderator" })).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+    expect(mocks.setUserRole).not.toHaveBeenCalled();
   });
 
   it("answers forbidden from the database when a moderator targets staff", async () => {
@@ -222,36 +355,54 @@ describe("settings actions", () => {
     });
   });
 
-  it("saves rate limits, keeping overrides this form does not manage", async () => {
-    signInAs("admin");
-    mocks.loadRateLimitOverrides.mockResolvedValue({ plan_create: 5, legacy_limit: 9 });
-    const result = await saveRateLimitsAction({
-      plan_create: "77",
-      join: "",
-      msg: "",
-      report: "",
-      family_link: "",
-      verification: "",
-    });
+  it("saves only the fields in the patch and leaves the merge to the database", async () => {
+    const { client } = signInAs("admin");
+    const result = await saveRateLimitsAction({ plan_create: 77, report: null });
     expect(result).toEqual({ ok: true });
-    expect(mocks.setRateLimitOverrides).toHaveBeenCalledWith(expect.anything(), {
-      legacy_limit: 9,
+    // Nothing is read first: the database function merges the patch into what is stored.
+    expect(mocks.patchRateLimitOverrides).toHaveBeenCalledWith(client, {
       plan_create: 77,
+      report: null,
     });
+    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/settings");
   });
 
-  it("names the fields with a bad number and saves nothing", async () => {
+  it("holds every number to its maximum and names the fields with a bad one", async () => {
     signInAs("admin");
     const result = await saveRateLimitsAction({
-      plan_create: "0",
-      join: "abc",
-      msg: "",
-      report: "",
-      family_link: "",
-      verification: "",
+      plan_create: 201,
+      join: 1.5,
+      msg: 60,
+      report: "abc",
+      host_lookup: 10_000,
     });
-    expect(result).toEqual({ ok: false, code: "invalid", fields: ["plan_create", "join"] });
-    expect(mocks.setRateLimitOverrides).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      ok: false,
+      code: "invalid",
+      fields: ["plan_create", "join", "report"],
+    });
+    expect(await saveRateLimitsAction({ msg: 1_000_000 })).toEqual({
+      ok: false,
+      code: "invalid",
+      fields: ["msg"],
+    });
+    expect(mocks.patchRateLimitOverrides).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty patch, unknown names and other shapes", async () => {
+    signInAs("admin");
+    for (const body of [{}, { sneaky: 5 }, { msg: 5, sneaky: 5 }, [], null, "msg"]) {
+      expect(await saveRateLimitsAction(body)).toMatchObject({ ok: false, code: "invalid" });
+    }
+    expect(mocks.patchRateLimitOverrides).not.toHaveBeenCalled();
+  });
+
+  it("maps a refusal from the database", async () => {
+    signInAs("admin");
+    mocks.patchRateLimitOverrides.mockRejectedValue(
+      new MaholDbError("unknown", "forbidden", null, null),
+    );
+    expect(await saveRateLimitsAction({ msg: 5 })).toEqual({ ok: false, code: "forbidden" });
   });
 
   it("refuses everything for a moderator", async () => {
@@ -260,7 +411,7 @@ describe("settings actions", () => {
       ok: false,
       code: "forbidden",
     });
-    expect(await saveRateLimitsAction({ plan_create: "5" })).toEqual({
+    expect(await saveRateLimitsAction({ plan_create: 5 })).toEqual({
       ok: false,
       code: "forbidden",
     });
@@ -280,6 +431,19 @@ const HOST_F = {
   gender: "female",
   city_id: CITY.id,
   phone_last4: "0004",
+  name_hidden: false,
+  matched_phone: "923000000004",
+};
+// A woman who hides from men, as a man sees her: no name, no gender, the last 4 digits and the number asked.
+const HOST_HIDDEN = {
+  id: "55555555-5555-4555-8555-555555555555",
+  first_name: null,
+  last_initial: null,
+  gender: null,
+  city_id: CITY.id,
+  phone_last4: "0005",
+  name_hidden: true,
+  matched_phone: "923000000005",
 };
 
 function reference(call: FakeCall) {
@@ -317,7 +481,47 @@ describe("findHostsAction", () => {
     expect(result).toEqual({
       ok: true,
       hosts: [
-        { id: UUID2, name: "Hina S.", gender: "female", cityId: CITY.id, phoneLast4: "0004" },
+        {
+          id: UUID2,
+          name: "Hina S.",
+          gender: "female",
+          nameHidden: false,
+          cityId: CITY.id,
+          phoneLast4: "0004",
+        },
+      ],
+    });
+  });
+
+  it("looks a phone number up by phone, in any of the usual ways to write it", async () => {
+    signInAs("ambassador");
+    mocks.findHosts.mockResolvedValue([HOST_F]);
+    await findHostsAction({ query: "0300-0000004" });
+    expect(mocks.findHosts).toHaveBeenCalledWith(expect.anything(), {
+      phones: ["923000000004"],
+      limit: 20,
+    });
+    await findHostsAction({ query: "+92 300 0000004" });
+    expect(mocks.findHosts).toHaveBeenLastCalledWith(expect.anything(), {
+      phones: ["923000000004"],
+      limit: 20,
+    });
+  });
+
+  it("shows a host with a private profile as a neutral entry: no name, no gender, the last 4 digits", async () => {
+    signInAs("ambassador");
+    mocks.findHosts.mockResolvedValue([HOST_HIDDEN]);
+    expect(await findHostsAction({ query: "03000000005" })).toEqual({
+      ok: true,
+      hosts: [
+        {
+          id: HOST_HIDDEN.id,
+          name: null,
+          gender: null,
+          nameHidden: true,
+          cityId: CITY.id,
+          phoneLast4: "0005",
+        },
       ],
     });
   });
@@ -366,6 +570,26 @@ describe("createPlanForHostAction", () => {
       errors: { audience: "audience_not_allowed" },
     });
     expect(mocks.createPlanForHost).not.toHaveBeenCalled();
+  });
+
+  it("a host with a private profile takes family plans only (the database decides the rest)", async () => {
+    signInAs("ambassador", (c) =>
+      c.name === "categories" ? { data: { slug: "sports" } } : undefined,
+    );
+    mocks.findHosts.mockResolvedValue([HOST_HIDDEN]);
+    mocks.createPlanForHost.mockResolvedValue("plan-9");
+    expect(
+      await createPlanForHostAction({
+        hostId: HOST_HIDDEN.id,
+        values: planValues({ audience: "family" }),
+      }),
+    ).toEqual({ ok: true, planId: "plan-9" });
+    for (const audience of ["women_only", "men_only"]) {
+      expect(
+        await createPlanForHostAction({ hostId: HOST_HIDDEN.id, values: planValues({ audience }) }),
+      ).toEqual({ ok: false, code: "invalid", errors: { audience: "audience_not_allowed" } });
+    }
+    expect(mocks.createPlanForHost).toHaveBeenCalledTimes(1);
   });
 
   it("answers host_not_allowed when the host is not verified, active or found", async () => {
@@ -438,7 +662,7 @@ describe("bulk plans", () => {
     },
   });
   const knownHost = (phones: readonly string[] | undefined) =>
-    phones?.includes("923000000004") ? [HOST_F] : [];
+    [HOST_F, HOST_HIDDEN].filter((h) => phones?.includes(h.matched_phone));
 
   beforeEach(() => {
     mocks.findHosts.mockImplementation(async (_c: unknown, args: { phones?: string[] }) =>
@@ -522,11 +746,26 @@ describe("bulk plans", () => {
     ]);
   });
 
-  it("refuses more than 200 rows, an empty file and a moderator", async () => {
+  it("refuses more than 200 rows to check, more than 25 to create, an empty file and a moderator", async () => {
     signInAs("ambassador", reference);
     const many = Array.from({ length: 201 }, (_, i) => row(i + 2));
+    expect(await validateBulkPlansAction({ rows: many })).toEqual({ ok: false, code: "invalid" });
     expect(await createBulkPlansAction({ rows: many })).toEqual({ ok: false, code: "invalid" });
+    // A create call is one chunk: 25 rows pass, 26 do not (the browser sends bigger files in chunks).
+    mocks.createPlanForHost.mockImplementation(
+      async (_c: unknown, plan: { title: string }) => `id-${plan.title}`,
+    );
+    const chunk = Array.from({ length: 25 }, (_, i) => row(i + 2, { title: `Plan ${i + 2}` }));
+    expect(await createBulkPlansAction({ rows: chunk })).toMatchObject({
+      ok: true,
+      createdCount: 25,
+    });
+    expect(await createBulkPlansAction({ rows: [...chunk, row(27)] })).toEqual({
+      ok: false,
+      code: "invalid",
+    });
     expect(await validateBulkPlansAction({ rows: [] })).toEqual({ ok: false, code: "invalid" });
+    mocks.createPlanForHost.mockClear();
     mocks.actor = { ok: false, code: "forbidden" };
     expect(await createBulkPlansAction({ rows: [row(2)] })).toEqual({
       ok: false,
@@ -535,14 +774,82 @@ describe("bulk plans", () => {
     expect(mocks.createPlanForHost).not.toHaveBeenCalled();
   });
 
-  it("looks hosts up by phone, one at a time, without ever asking for more than the file names", async () => {
+  it("looks every phone in the file up in ONE call (not one per row), asking only for the numbers in it", async () => {
     signInAs("ambassador", reference);
-    await validateBulkPlansAction({
-      rows: [row(2), row(3, { host: "0300 0000004" }), row(4, { host: "+923111111111" })],
+    const rows = [
+      row(2),
+      row(3, { host: "0300 0000004" }),
+      row(4, { host: "+923111111111" }),
+      ...Array.from({ length: 40 }, (_, i) =>
+        row(i + 5, {
+          host: `0311${String(1000000 + i)
+            .slice(1)
+            .padStart(7, "0")}`,
+        }),
+      ),
+    ];
+    await validateBulkPlansAction({ rows });
+    expect(mocks.findHosts).toHaveBeenCalledTimes(1);
+    const [, args] = mocks.findHosts.mock.calls[0] as [
+      unknown,
+      { phones: string[]; limit: number },
+    ];
+    // The same number written two ways is one lookup.
+    expect(new Set(args.phones).size).toBe(args.phones.length);
+    expect(args.phones).toHaveLength(42);
+    expect(args.phones).toEqual(expect.arrayContaining(["923000000004", "923111111111"]));
+    expect(args.limit).toBe(200);
+  });
+
+  it("makes no lookup when no row has a usable phone number", async () => {
+    signInAs("ambassador", reference);
+    await validateBulkPlansAction({ rows: [row(2, { host: "" }), row(3, { host: "abc" })] });
+    expect(mocks.findHosts).not.toHaveBeenCalled();
+  });
+
+  it("answers rate_limited when the database refuses the lookup", async () => {
+    signInAs("ambassador", reference);
+    mocks.findHosts.mockRejectedValue(new MaholDbError("rate_limited", "rate_limited", null, null));
+    expect(await validateBulkPlansAction({ rows: [row(2)] })).toEqual({
+      ok: false,
+      code: "rate_limited",
     });
-    const phones = mocks.findHosts.mock.calls.map(
-      ([, args]) => (args as { phones: string[] }).phones,
+    expect(await createBulkPlansAction({ rows: [row(2)] })).toEqual({
+      ok: false,
+      code: "rate_limited",
+    });
+    expect(mocks.createPlanForHost).not.toHaveBeenCalled();
+  });
+
+  it("shows a host with a private profile as a neutral label with the last 4 digits, and takes family plans only", async () => {
+    signInAs("ambassador", reference);
+    mocks.createPlanForHost.mockResolvedValue("id-hidden");
+    const hidden = (n: number, over: Record<string, string> = {}) =>
+      row(n, { host: "03000000005", ...over });
+    const result = await validateBulkPlansAction({
+      rows: [hidden(2), hidden(3, { audience: "women_only", title: "Other" })],
+    });
+    const rows = (
+      result as {
+        rows: {
+          ok: boolean;
+          host: string | null;
+          hostPrivateLast4: string | null;
+          errors: unknown[];
+        }[];
+      }
+    ).rows;
+    expect(rows[0]).toMatchObject({ ok: true, host: null, hostPrivateLast4: "0005" });
+    expect(JSON.stringify(result)).not.toContain(HOST_HIDDEN.id);
+    expect(rows[1]).toMatchObject({
+      ok: false,
+      errors: [{ column: "audience", code: "audience_not_allowed" }],
+    });
+    const created = await createBulkPlansAction({ rows: [hidden(2)] });
+    expect(created).toMatchObject({ ok: true, createdCount: 1 });
+    expect(mocks.createPlanForHost).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ hostId: HOST_HIDDEN.id, audience: "family" }),
     );
-    expect(phones.sort()).toEqual([["923000000004"], ["923111111111"]]);
   });
 });

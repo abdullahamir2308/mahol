@@ -3,7 +3,6 @@ import {
   PLAN_AUDIENCES,
   PLAN_JOIN_MODES,
   PLAN_SKILL_LEVELS,
-  validatePlan,
   type PlanAudienceChoice,
   type PlanErrorCode,
   type PlanField,
@@ -12,11 +11,14 @@ import {
 } from "../plans";
 import type { Gender } from "../schemas/profile-basics";
 import { BULK_COLUMNS, bulkRawRowSchema, type BulkColumn, type BulkRawRow } from "./bulk-columns";
+import { validatePlanForHost } from "./host-plan";
 
 /**
  * Row-level validation for the ambassador bulk-create tool. It reuses the same plan rules as the create
  * form (`validatePlan`, publish mode) with the HOST's gender as context, so the audience rules apply to
- * the host and never to the ambassador. The server runs this on every dry run and again before it
+ * the host and never to the ambassador. A host who hides from men has no name or gender in what a man
+ * sees (`gender` is null, `nameHidden` true): only family plans are accepted for them here, and the
+ * database applies the real audience rule when the plan is created. The server runs this on every dry run and again before it
  * creates anything: the browser's copy is only a preview.
  */
 
@@ -40,9 +42,14 @@ export interface BulkRowError {
 
 export interface BulkHost {
   id: string;
+  /** Null when the host hides from men and the caller is not a woman. */
   firstName: string | null;
   lastInitial: string | null;
-  gender: Gender;
+  /** Null when hidden, as for the name. */
+  gender: Gender | null;
+  nameHidden: boolean;
+  /** Last 4 digits of the phone, so a hidden host can still be recognised from the file. */
+  phoneLast4: string | null;
 }
 export interface BulkRef {
   id: string;
@@ -270,14 +277,15 @@ export function validateBulkRow(input: unknown, ctx: BulkContext): BulkRowResult
     joinMode: readEnum<PlanJoinMode>(values.join_mode, PLAN_JOIN_MODES, "approval"),
     audience: readEnum<PlanAudienceChoice>(values.audience, PLAN_AUDIENCES, null, AUDIENCE_ALIASES),
   };
-  const result = validatePlan(
-    planInput,
-    { now: ctx.now, hostGender: host?.gender ?? null, categorySlug: category?.slug ?? null },
-    "publish",
-  );
+  // Without a known host there is no gender to judge the audience by (a hidden host is handled inside).
+  const result = validatePlanForHost(planInput, {
+    now: ctx.now,
+    hostGender: host === null ? null : host.gender,
+    categorySlug: category?.slug ?? null,
+  });
   if (!result.ok) {
     for (const [field, code] of Object.entries(result.errors) as [PlanField, PlanErrorCode][]) {
-      // Without a known host there is no gender to judge the audience by; the host error says it all.
+      // The host error says it all when there is no host to judge the audience by.
       if (host === null && (code === "audience_not_allowed" || code === "category_women_only_host"))
         continue;
       // The city and category columns already have their own, clearer errors.

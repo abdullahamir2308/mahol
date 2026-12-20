@@ -8,6 +8,7 @@ import { Card } from "../_components/card";
 import { FilterLinks } from "../_components/filter-links";
 import { ageText } from "../_lib/age";
 import { DecisionButtons } from "./_components/decision-buttons";
+import { VerificationDocumentsPanel } from "./_components/documents";
 
 const STATUSES = [
   "pending",
@@ -17,8 +18,8 @@ const STATUSES = [
 const searchSchema = z.object({ status: z.enum(STATUSES).catch("pending") });
 
 /**
- * Host verification queue. Previews are signed URLs made for this page view only (five minutes at most)
- * and are plain <img> tags: the optimiser would copy the ID card images to a cache with a longer life.
+ * Host verification queue. The list shows no ID document: a moderator opens one request at a time
+ * ("Show documents"), which writes an audit row and then makes signed URLs of five minutes at most.
  */
 export default async function VerificationsPage({
   searchParams,
@@ -60,14 +61,6 @@ export default async function VerificationsPage({
         <ul className="flex flex-col gap-3" data-testid="verification-list">
           {items.map((item) => {
             const age = ageText(now - new Date(item.createdAt).getTime());
-            const previews = item.previews;
-            const images = previews
-              ? ([
-                  ["front", previews.front],
-                  ["back", previews.back],
-                  ["selfie", previews.selfie],
-                ] as const)
-              : null;
             return (
               <li key={item.id}>
                 <Card
@@ -88,29 +81,8 @@ export default async function VerificationsPage({
                     </p>
                   ) : null}
 
-                  {images ? (
-                    <>
-                      <ul className="grid gap-3 sm:grid-cols-3">
-                        {images.map(([key, url]) => (
-                          <li key={key} className="flex flex-col gap-1">
-                            <p className="text-caption text-muted">{t(key)}</p>
-                            {url ? (
-                              // eslint-disable-next-line @next/next/no-img-element -- see the comment on this page: no image optimiser for ID documents
-                              <img
-                                src={url}
-                                alt={t(key)}
-                                referrerPolicy="no-referrer"
-                                loading="lazy"
-                                className="aspect-[4/3] w-full rounded-input border border-line bg-sand object-contain"
-                              />
-                            ) : (
-                              <p className="text-meta text-muted">{t("previewUnavailable")}</p>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="text-meta text-muted">{t("previewNote")}</p>
-                    </>
+                  {item.canViewDocuments ? (
+                    <VerificationDocumentsPanel verificationId={item.id} />
                   ) : item.filesPurged ? (
                     <p className="text-meta text-muted">{t("filesPurged")}</p>
                   ) : null}

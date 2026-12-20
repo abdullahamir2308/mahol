@@ -1734,6 +1734,7 @@ export type Database = {
                     "gender": Database["public"]['Enums']["gender"];
                     "id": string;
                     "last_initial": string;
+                    "matched_phone": string;
                     "name_hidden": boolean;
                     "phone_last4": string;
                 }[];

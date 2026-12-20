@@ -2,10 +2,9 @@
 
 import { adminErrorKey } from "@/lib/admin/errors";
 import { getAdminActor } from "@/lib/admin/access";
-import { loadRateLimitOverrides } from "@/lib/admin/queries";
-import { setRateLimitOverrides } from "@/lib/admin/rpc";
+import { patchRateLimitOverrides } from "@/lib/admin/rpc";
 import { withActionContext } from "@/lib/log";
-import { liveToggleInputSchema, mergeRateLimitOverrides, parseRateLimitForm } from "@mahol/core";
+import { liveToggleInputSchema, parseRateLimitPatch } from "@mahol/core";
 import { revalidatePath } from "next/cache";
 import { refused, type AdminActionResult } from "../_lib/result";
 
@@ -34,20 +33,21 @@ export const toggleLiveAction = withActionContext(
   },
 );
 
-/** Saves the rate-limit overrides from the form. Blank fields remove the override (the default applies). */
+/**
+ * Saves the rate-limit fields the admin changed, as a patch: a number sets an override, null removes it,
+ * and names not in the patch keep their value. Each number is held to its name's maximum here and again
+ * by `patch_rate_limit_overrides`, which also does the merge in one statement (nothing is read here and
+ * written back, so two admins saving at once cannot undo each other).
+ */
 export const saveRateLimitsAction = withActionContext(
   "admin.saveRateLimits",
   async (input: unknown): Promise<AdminActionResult> => {
-    const parsed = parseRateLimitForm(input);
+    const parsed = parseRateLimitPatch(input);
     if (!parsed.ok) return { ok: false, code: "invalid", fields: parsed.invalid };
     const actor = await getAdminActor("settings");
     if (!actor.ok) return refused(actor.code);
     try {
-      const current = await loadRateLimitOverrides(actor.ctx.client);
-      await setRateLimitOverrides(
-        actor.ctx.client,
-        mergeRateLimitOverrides(current, parsed.overrides),
-      );
+      await patchRateLimitOverrides(actor.ctx.client, parsed.patch);
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

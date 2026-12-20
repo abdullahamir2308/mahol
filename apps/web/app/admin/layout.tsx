@@ -1,5 +1,5 @@
 import { LanguageSwitcher } from "@/app/(shell)/_components/language-switcher";
-import { getAdminContext } from "@/lib/admin/access";
+import { requireStaff } from "@/lib/admin/access";
 import { countPendingVerifications } from "@/lib/admin/queries";
 import { canAccessSection, sectionsFor, type AdminSection } from "@mahol/core";
 import { pickMessages } from "@mahol/i18n";
@@ -8,7 +8,6 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { AdminNav, type AdminNavItem } from "./_components/admin-nav";
 
@@ -33,13 +32,12 @@ const HREF: Record<AdminSection, string> = {
 
 /**
  * Shell of the admin console (W2.6). The role check here keeps people who are not staff out of every
- * admin page with a 404. It is not the only check: layouts do not run again on client navigations, so each
+ * admin page with a 404; someone who is not signed in is sent to sign in and back. It is not the only check: layouts do not run again on client navigations, so each
  * page asks for its own section, each server action checks the role, and the database refuses the calls
  * and rows a role may not have (RLS and the role checks inside the functions).
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const ctx = await getAdminContext();
-  if (!ctx) notFound();
+  const ctx = await requireStaff();
 
   const [t, tBrand, messages] = await Promise.all([
     getTranslations("admin"),

@@ -4,6 +4,7 @@ import { TextareaField } from "@/app/(shell)/create/_components/fields";
 import {
   BULK_COLUMNS,
   bulkTemplateRows,
+  chunkRows,
   CSV_MAX_BYTES,
   PLAN_ERROR_CODES,
   parseBulkCsv,
@@ -89,6 +90,7 @@ export function BulkUpload({ exampleStart }: { exampleStart: string }) {
   } | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, startCheck] = useTransition();
   const [creating, startCreate] = useTransition();
@@ -138,24 +140,62 @@ export function BulkUpload({ exampleStart }: { exampleStart: string }) {
     });
   }
 
+  /**
+   * Creates the rows that passed the dry run, 25 at a time (one server call per chunk, so no call can run
+   * out of time halfway), and keeps what was created even if a later chunk fails: the answer then shows
+   * which rows were not created and why, and uploading the same file again creates only those.
+   */
   function create() {
     if (!checked) return;
     setError(null);
     startCreate(async () => {
-      let result;
-      try {
-        result = await createBulkPlansAction({ rows: checked.rows });
-      } catch {
-        setError(te("network"));
-        return;
+      const ready = new Set(checked.report.rows.filter((r) => r.ok).map((r) => r.row));
+      const chunks = chunkRows(checked.rows.filter((r) => ready.has(r.row)));
+      const total = chunks.reduce((n, chunk) => n + chunk.length, 0);
+      const answered = new Map<number, BulkRowReport>();
+      let createdCount = 0;
+      let sent = 0;
+      let stopKey: string | null = null;
+      for (const chunk of chunks) {
+        setProgress({ done: sent, total });
+        let result;
+        try {
+          result = await createBulkPlansAction({ rows: chunk });
+        } catch {
+          stopKey = "network";
+          break;
+        }
+        if (!result.ok) {
+          stopKey = result.code;
+          break;
+        }
+        createdCount += result.createdCount;
+        for (const line of result.rows) answered.set(line.row, line);
+        sent += chunk.length;
+        // Out of budget for today: the next chunks would fail the same way.
+        if (
+          result.rows.some(
+            (l) => l.created && "errorKey" in l.created && l.created.errorKey === "rate_limited",
+          )
+        ) {
+          stopKey = "rate_limited";
+          break;
+        }
       }
-      if (result.ok) setOutcome({ createdCount: result.createdCount, rows: result.rows });
-      else setError(te(result.code));
+      const rows = checked.report.rows.map(
+        (row): BulkRowReport =>
+          answered.get(row.row) ??
+          (row.ok ? { ...row, created: { errorKey: stopKey ?? "unknown" } } : row),
+      );
+      setProgress(null);
+      setOutcome({ createdCount, rows });
+      if (stopKey) setError(te(stopKey as "unknown"));
     });
   }
 
   function startOver() {
     resetResults();
+    setProgress(null);
     setText("");
     setFileName(null);
     if (fileRef.current) fileRef.current.value = "";
@@ -309,7 +349,15 @@ export function BulkUpload({ exampleStart }: { exampleStart: string }) {
                   </div>
                   {row.ok ? (
                     <p className="text-meta text-muted">
-                      {[row.title, row.host].filter(Boolean).join(" · ")}
+                      {[
+                        row.title,
+                        row.host ??
+                          (row.hostPrivateLast4 !== null
+                            ? t("hiddenHost", { last4: row.hostPrivateLast4 })
+                            : null),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   ) : null}
                   {failedCreate && row.created && "errorKey" in row.created ? (
@@ -342,6 +390,15 @@ export function BulkUpload({ exampleStart }: { exampleStart: string }) {
               <Button onClick={create} loading={creating} size="lg">
                 {creating ? t("creating") : t("createButton", { count: checked.report.okCount })}
               </Button>
+            ) : null}
+            {creating && progress ? (
+              <p
+                className="self-center text-meta text-muted"
+                role="status"
+                data-testid="bulk-progress"
+              >
+                {t("creatingProgress", progress)}
+              </p>
             ) : null}
             {problemRows.length > 0 ? (
               <Button

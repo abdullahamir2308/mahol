@@ -6,11 +6,13 @@ import { personName } from "@/lib/admin/format";
 import { createPlanForHost, findHosts } from "@/lib/admin/rpc";
 import { withActionContext } from "@/lib/log";
 import {
+  bulkCreateSubmissionSchema,
   bulkSubmissionSchema,
   hostPhonesOf,
+  normalizeHostPhone,
   uuidSchema,
   validateBulkRows,
-  validatePlan,
+  validatePlanForHost,
   type BulkContext,
   type BulkHost,
   type BulkPlanPayload,
@@ -28,15 +30,22 @@ import { refused, type AdminActionResult } from "../_lib/result";
 
 export interface HostOption {
   id: string;
-  name: string;
-  gender: "male" | "female";
+  /** Null when the host keeps their profile private from this caller: show a neutral label instead. */
+  name: string | null;
+  /** Null together with the name. */
+  gender: "male" | "female" | null;
+  nameHidden: boolean;
   cityId: string | null;
   phoneLast4: string | null;
 }
 
 const hostSearchSchema = z.object({ query: z.string().trim().min(1).max(60) }).strict();
 
-/** Verified, active hosts whose first name starts with the query. */
+/**
+ * Verified, active hosts whose first name starts with the query, or the one whose phone number the
+ * query is. A host who hides from men is never found by name (a typed name cannot be confirmed), but a
+ * phone number finds them, with no name and no gender for a man (the database decides, not this code).
+ */
 export const findHostsAction = withActionContext(
   "admin.findHosts",
   async (input: unknown): Promise<AdminActionResult<{ hosts: HostOption[] }>> => {
@@ -45,13 +54,18 @@ export const findHostsAction = withActionContext(
     const actor = await getAdminActor("ambassador");
     if (!actor.ok) return refused(actor.code);
     try {
-      const rows = await findHosts(actor.ctx.client, { query: parsed.data.query, limit: 20 });
+      const phone = normalizeHostPhone(parsed.data.query);
+      const rows = await findHosts(
+        actor.ctx.client,
+        phone ? { phones: [phone], limit: 20 } : { query: parsed.data.query, limit: 20 },
+      );
       return {
         ok: true,
         hosts: rows.map((r) => ({
           id: r.id,
-          name: personName(r) ?? r.id.slice(0, 8),
+          name: r.name_hidden ? null : (personName(r) ?? r.id.slice(0, 8)),
           gender: r.gender,
+          nameHidden: r.name_hidden,
           cityId: r.city_id,
           phoneLast4: r.phone_last4,
         })),
@@ -83,8 +97,9 @@ async function categorySlug(client: MaholClient, categoryId: unknown): Promise<s
 
 /**
  * Creates and publishes a plan for a verified host. The plan rules run with the HOST's gender (the
- * audience is theirs, not the ambassador's), then `create_plan_for_host` checks the host again and
- * writes the plan, its meeting point and the audit row in one transaction.
+ * audience is theirs, not the ambassador's; for a host whose gender is hidden from this caller only a
+ * family plan passes here), then `create_plan_for_host` checks the host again, applies the real audience
+ * rule, writes the plan, its meeting point and the audit row in one transaction, and tells the host.
  */
 export const createPlanForHostAction = withActionContext(
   "admin.createPlanForHost",
@@ -102,15 +117,11 @@ export const createPlanForHostAction = withActionContext(
       const [host] = await findHosts(client, { ids: [parsed.data.hostId], limit: 1 });
       if (!host) return { ok: false, code: "host_not_allowed" };
       const values = parsed.data.values;
-      const validation = validatePlan(
-        values,
-        {
-          now: new Date(),
-          hostGender: host.gender,
-          categorySlug: await categorySlug(client, values.categoryId),
-        },
-        "publish",
-      );
+      const validation = validatePlanForHost(values, {
+        now: new Date(),
+        hostGender: host.gender,
+        categorySlug: await categorySlug(client, values.categoryId),
+      });
       if (!validation.ok) return { ok: false, code: "invalid", errors: validation.errors };
       const d = validation.data;
       const planId = await createPlanForHost(client, {
@@ -155,26 +166,22 @@ async function bulkContext(
   if (cities.error) throw toMaholDbError(cities.error);
   if (categories.error) throw toMaholDbError(categories.error);
 
+  // ONE database call for every number in the file (at most 200). Only verified, active hosts come back,
+  // each with the number it matched and the last 4 digits; the database also counts each number against
+  // the caller's daily lookup limit and leaves out the name and gender of hosts who hide from men.
   const phones = hostPhonesOf(rows);
   const hostsByPhone = new Map<string, BulkHost>();
   if (phones.length > 0) {
-    // The database matches each phone itself (only verified, active hosts come back, and only the last
-    // 4 digits of a number), so one number per call, ten calls at a time.
-    for (let i = 0; i < phones.length; i += 10) {
-      const batch = phones.slice(i, i + 10);
-      const found = await Promise.all(
-        batch.map((phone) => findHosts(client, { phones: [phone], limit: 1 })),
-      );
-      batch.forEach((phone, index) => {
-        const host = found[index]?.[0];
-        if (host) {
-          hostsByPhone.set(phone, {
-            id: host.id,
-            firstName: host.first_name,
-            lastInitial: host.last_initial,
-            gender: host.gender,
-          });
-        }
+    const found = await findHosts(client, { phones, limit: 200 });
+    for (const host of found) {
+      if (host.matched_phone === null) continue;
+      hostsByPhone.set(host.matched_phone, {
+        id: host.id,
+        firstName: host.first_name,
+        lastInitial: host.last_initial,
+        gender: host.gender,
+        nameHidden: host.name_hidden,
+        phoneLast4: host.phone_last4,
       });
     }
   }
@@ -193,7 +200,10 @@ export interface BulkRowReport {
   row: number;
   ok: boolean;
   errors: { column: string; code: string }[];
+  /** The host's name, or null (not ok, or a host with a private profile). */
   host: string | null;
+  /** Set for a host with a private profile: the last 4 digits of their phone, to recognise them by. */
+  hostPrivateLast4: string | null;
   title: string | null;
   startsAt: string | null;
   /** Set after a create: the plan id, or the reason this row was not created. */
@@ -206,10 +216,13 @@ function report(result: BulkRowResult): BulkRowReport {
         row: result.row,
         ok: true,
         errors: [],
-        host: personName({
-          first_name: result.host.firstName,
-          last_initial: result.host.lastInitial,
-        }),
+        host: result.host.nameHidden
+          ? null
+          : personName({
+              first_name: result.host.firstName,
+              last_initial: result.host.lastInitial,
+            }),
+        hostPrivateLast4: result.host.nameHidden ? (result.host.phoneLast4 ?? "") : null,
         title: result.plan.title,
         startsAt: result.plan.startsAt,
       }
@@ -218,6 +231,7 @@ function report(result: BulkRowResult): BulkRowReport {
         ok: false,
         errors: result.errors.map((e) => ({ column: e.column, code: e.code })),
         host: null,
+        hostPrivateLast4: null,
         title: null,
         startsAt: null,
       };
@@ -229,7 +243,7 @@ export interface BulkDryRun {
   errorCount: number;
 }
 
-/** Dry run: validates every row against the live data and creates nothing. */
+/** Dry run: validates every row against the live data and creates nothing. One host lookup for the file. */
 export const validateBulkPlansAction = withActionContext(
   "admin.validateBulkPlans",
   async (input: unknown): Promise<AdminActionResult<BulkDryRun>> => {
@@ -253,14 +267,15 @@ export const validateBulkPlansAction = withActionContext(
 );
 
 /**
- * Creates the valid rows, one at a time, and leaves the bad rows alone. The rows are validated again here
- * (the dry run is only a preview), and the database refuses a repeat of a plan that already exists, so
- * sending the same file twice creates nothing the second time.
+ * Creates the valid rows of ONE chunk (at most BULK_CREATE_CHUNK = 25 rows, so a call always finishes in
+ * time; the browser sends a bigger file as several calls), one at a time, and leaves the bad rows alone.
+ * The rows are validated again here (the dry run is only a preview), and the database refuses a repeat of
+ * a plan that already exists, so sending the same rows twice creates nothing the second time.
  */
 export const createBulkPlansAction = withActionContext(
   "admin.createBulkPlans",
   async (input: unknown): Promise<AdminActionResult<BulkDryRun & { createdCount: number }>> => {
-    const parsed = bulkSubmissionSchema.safeParse(input);
+    const parsed = bulkCreateSubmissionSchema.safeParse(input);
     if (!parsed.success) return { ok: false, code: "invalid" };
     const actor = await getAdminActor("ambassador");
     if (!actor.ok) return refused(actor.code);

@@ -1,4 +1,4 @@
-/** Signed URLs for verification files live five minutes at most (docs/00-overview.md §3.5), created per page view. */
+/** Signed URLs for verification files live five minutes at most (docs/00-overview.md §3.5), made when a request is opened. */
 export const SIGNED_URL_TTL_SECONDS = 300;
 export const VERIFICATION_BUCKET = "host-verifications";
 

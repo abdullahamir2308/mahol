@@ -16,12 +16,25 @@ const WOMAN: BulkHost = {
   firstName: "Ayesha",
   lastInitial: "K",
   gender: "female",
+  nameHidden: false,
+  phoneLast4: "1111",
+};
+// A woman who hides from men, as a man sees her: no name, no gender, only the last 4 digits.
+const HIDDEN: BulkHost = {
+  id: "33333333-3333-4333-8333-333333333333",
+  firstName: null,
+  lastInitial: null,
+  gender: null,
+  nameHidden: true,
+  phoneLast4: "3333",
 };
 const MAN: BulkHost = {
   id: "22222222-2222-4222-8222-222222222222",
   firstName: "Bilal",
   lastInitial: "R",
   gender: "male",
+  nameHidden: false,
+  phoneLast4: "2222",
 };
 
 const ctx: BulkContext = {
@@ -37,6 +50,7 @@ const ctx: BulkContext = {
   hostsByPhone: new Map([
     ["923001111111", WOMAN],
     ["923002222222", MAN],
+    ["923003333333", HIDDEN],
   ]),
 };
 
@@ -167,6 +181,21 @@ describe("validateBulkRow: a good row", () => {
       codes(validateBulkRow(row({ host: "03002222222", audience: "women_only" }), ctx)),
     ).toEqual(["audience:audience_not_allowed"]);
     expect(validateBulkRow(row({ audience: "women" }), ctx).ok).toBe(true); // alias
+  });
+
+  it("accepts only family plans for a host whose gender is hidden (the database decides the rest)", () => {
+    const result = validateBulkRow(row({ host: "03003333333", audience: "family" }), ctx);
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.host).toEqual(HIDDEN);
+    for (const audience of ["women_only", "men_only"]) {
+      expect(codes(validateBulkRow(row({ host: "03003333333", audience }), ctx))).toEqual([
+        "audience:audience_not_allowed",
+      ]);
+    }
+    // No audience is still "required", not "not allowed".
+    expect(codes(validateBulkRow(row({ host: "03003333333", audience: "" }), ctx))).toEqual([
+      "audience:audience_required",
+    ]);
   });
 
   it("keeps Women's circles women-only and for women hosts", () => {

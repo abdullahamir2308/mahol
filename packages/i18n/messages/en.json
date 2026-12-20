@@ -1014,6 +1014,10 @@
       "title": "Update on your report",
       "body": "Thank you for speaking up. We reviewed your report and took action."
     },
+    "plan_created_on_behalf": {
+      "title": "A plan was posted for you",
+      "body": "Ambassador {actor} posted {plan} in your name. Open it to check the details."
+    },
     "fallback": {
       "plan": "a plan",
       "actor": "Someone",
@@ -1256,7 +1260,10 @@
         "rejected": "Nothing rejected yet."
       },
       "submitted": "Submitted {age} ago",
-      "previewNote": "These previews expire after 5 minutes. Reload the page to get fresh ones. Don't save or share the images.",
+      "previewNote": "These links stop working after {minutes} minutes. Don't save or share the images.",
+      "showDocuments": "Show documents",
+      "showDocumentsNote": "Opening the documents is saved in the audit log with your name.",
+      "hideDocuments": "Hide documents",
       "front": "Front of the ID card",
       "back": "Back of the ID card",
       "selfie": "Selfie",
@@ -1331,8 +1338,8 @@
       "toggleDone": "Updated.",
       "rateLimits": {
         "title": "Rate limits",
-        "intro": "Override the built-in limits for everyone. Leave a field empty to use the default. Changes take effect straight away and are saved in the audit log.",
-        "fieldHint": "Default: {limit} per {window}",
+        "intro": "Override the built-in limits for everyone. Leave a field empty to use the default. Only the fields you change are saved, each up to its highest allowed value. Changes take effect straight away and are saved in the audit log.",
+        "fieldHint": "Default: {limit} per {window}. Highest you can set: {max, number}.",
         "windows": {
           "minute": "minute",
           "hour": "hour",
@@ -1344,11 +1351,13 @@
           "msg": "Chat messages per minute",
           "report": "Reports per day",
           "family_link": "Family share links per day",
-          "verification": "Verification submissions per day"
+          "verification": "Verification submissions per day",
+          "host_lookup": "Host phone lookups per ambassador per day"
         },
         "planCreateNote": "Ambassadors, moderators and admins have a built-in limit of 200 a day. An override here applies to them too.",
-        "invalid": "Enter a whole number from 1 to 1,000,000, or leave it empty.",
+        "invalid": "Enter a whole number from 1 to {max, number}, or leave it empty.",
         "save": "Save limits",
+        "nothingChanged": "Nothing changed yet. Edit a field first.",
         "done": "Limits saved."
       }
     },
@@ -1363,11 +1372,13 @@
       "create": {
         "title": "Create a plan for a host",
         "intro": "The plan is published under the host's name. The audience follows the host's profile, not yours. Everything you create is saved in the audit log.",
-        "hostSearch": "Find a verified host by first name",
-        "hostSearchHint": "Type the start of their first name.",
+        "hostSearch": "Find a verified host",
+        "hostSearchHint": "Type the start of their first name, or their phone number.",
         "hostSearchButton": "Find host",
         "hostResults": "Verified hosts",
-        "hostNone": "No verified host with that name.",
+        "hostNone": "No verified host found.",
+        "hostPrivate": "Private profile",
+        "hostPrivateNote": "This host keeps their profile private. Only family plans can be created for them here.",
         "hostSelected": "Creating for {name}",
         "hostPhone": "Phone ending {last4}",
         "hostChange": "Choose someone else",
@@ -1425,6 +1436,9 @@
         "summary": "{ok, plural, =0 {No rows are ready} one {# row is ready} other {# rows are ready}}, {bad, plural, =0 {none has problems} one {# row has problems} other {# rows have problems}}.",
         "createButton": "{count, plural, one {Create # plan} other {Create # plans}}",
         "creating": "Creating",
+        "creatingProgress": "Creating plans: {done} of {total} done",
+        "hiddenHost": "Private profile, phone ending {last4}",
+        "stoppedRateLimit": "Stopped early: you reached today's limit.",
         "nothingToCreate": "Fix the rows with problems, then check the file again.",
         "created": "{count, plural, one {# plan created} other {# plans created}}.",
         "createdNone": "No plans were created.",

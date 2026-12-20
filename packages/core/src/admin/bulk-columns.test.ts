@@ -3,7 +3,10 @@ import {
   BULK_COLUMNS,
   BULK_REQUIRED_COLUMNS,
   bulkRawRowSchema,
+  BULK_CREATE_CHUNK,
+  bulkCreateSubmissionSchema,
   bulkSubmissionSchema,
+  chunkRows,
   bulkTemplateRows,
   normalizeHeader,
   parseBulkCsv,
@@ -126,5 +129,29 @@ describe("schemas", () => {
       bulkSubmissionSchema.safeParse({ rows: Array.from({ length: 201 }, () => row) }).success,
     ).toBe(false);
     expect(bulkSubmissionSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("limits a create call to one chunk of 25 rows", () => {
+    const row = { row: 2, values: {} };
+    expect(BULK_CREATE_CHUNK).toBe(25);
+    expect(bulkCreateSubmissionSchema.safeParse({ rows: [row] }).success).toBe(true);
+    expect(
+      bulkCreateSubmissionSchema.safeParse({ rows: Array.from({ length: 25 }, () => row) }).success,
+    ).toBe(true);
+    expect(
+      bulkCreateSubmissionSchema.safeParse({ rows: Array.from({ length: 26 }, () => row) }).success,
+    ).toBe(false);
+    expect(bulkCreateSubmissionSchema.safeParse({ rows: [] }).success).toBe(false);
+  });
+});
+
+describe("chunkRows", () => {
+  it("splits in order into chunks of at most 25", () => {
+    const rows = Array.from({ length: 60 }, (_, i) => i);
+    const chunks = chunkRows(rows);
+    expect(chunks.map((c) => c.length)).toEqual([25, 25, 10]);
+    expect(chunks.flat()).toEqual(rows);
+    expect(chunkRows([])).toEqual([]);
+    expect(chunkRows([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });
 });

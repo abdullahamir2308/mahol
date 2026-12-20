@@ -4,6 +4,12 @@ import { weekendWindow } from "@mahol/core";
 import { getTranslations } from "next-intl/server";
 import { BulkUpload } from "./_components/bulk-upload";
 
+/**
+ * A create call handles at most 25 rows (the browser sends a bigger file in chunks), so none runs long;
+ * the limit below is the backstop for a slow database.
+ */
+export const maxDuration = 60;
+
 /** Upload many plans at once from a spreadsheet saved as CSV. */
 export default async function BulkPage() {
   await requireAdminSection("ambassador");
