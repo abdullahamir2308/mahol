@@ -1,12 +1,13 @@
 /**
  * Helpers for the integration tests that run against the LOCAL Supabase stack (E2E_SUPABASE=1).
  * Sign in with the seeded test numbers (code 123456) and write data as real users, so RLS applies.
- * Never uses a service-role key. Sessions are cached in the same temp file as the Playwright specs
- * (the local Auth rate-limits sign-ins).
+ * Never uses a service-role key. Sessions are shared between the test files through small files in the
+ * temp dir (see "Shared sessions" below): the local Auth rate-limits sign-ins.
  */
 import type { Database, MaholClient } from "@mahol/db";
 import { createClient } from "@supabase/supabase-js";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -41,17 +42,61 @@ export interface TestUser {
   id: string;
 }
 
-const CACHE_FILE = join(tmpdir(), "mahol-w15-e2e-sessions.json");
+// ---------------------------------------------------------------------------------------------
+// Shared sessions
+// ---------------------------------------------------------------------------------------------
+// Every integration file signs in as the same few seeded users, and Vitest runs the files at the same
+// time. The local Auth sends one code per phone every 4 seconds (it answers 429 in between), so files
+// that start together used to queue behind each other, 5.5 s a turn, and the last ones ran into the
+// 10 s hook timeout. A file that signs a number in now leaves the session in a file in the temp dir;
+// the others use it, and one that is told to wait looks there first. The key holds the Supabase URL,
+// so another stack (other worktree or port) never picks up these tokens. The Playwright specs keep
+// their own cache, which stores cookies and refresh tokens too.
 type Stored = { accessToken: string; userId: string; expiresAt: number };
 
+const cacheFile = (phone: string) =>
+  join(
+    tmpdir(),
+    `mahol-integration-session-${createHash("sha1").update(`${url()}#${phone}`).digest("hex").slice(0, 16)}.json`,
+  );
+
+/** A saved session that is good for at least five more minutes, or null. */
 function cached(phone: string): Stored | null {
   try {
-    const all = JSON.parse(readFileSync(CACHE_FILE, "utf8")) as Record<string, Stored>;
-    const entry = all[phone];
-    return entry && entry.expiresAt > Date.now() / 1000 + 300 ? entry : null;
+    const entry = JSON.parse(readFileSync(cacheFile(phone), "utf8")) as Partial<Stored>;
+    if (
+      typeof entry.accessToken === "string" &&
+      typeof entry.userId === "string" &&
+      typeof entry.expiresAt === "number" &&
+      entry.expiresAt > Date.now() / 1000 + 300
+    ) {
+      return entry as Stored;
+    }
   } catch {
-    return null;
+    // no file yet, or one that is half written: sign in instead
   }
+  return null;
+}
+
+function remember(phone: string, entry: Stored): void {
+  try {
+    const file = cacheFile(phone);
+    const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+    writeFileSync(temp, JSON.stringify(entry));
+    renameSync(temp, file); // readers never see a half-written file
+  } catch {
+    // sharing is an optimisation: a failed write only means the next file signs in itself
+  }
+}
+
+/** Polls for a session another file is creating for this number; null when none shows up in time. */
+async function waitForSession(phone: string, ms: number): Promise<Stored | null> {
+  for (let waited = 0; waited < ms; waited += 200) {
+    const hit = cached(phone);
+    if (hit) return hit;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return cached(phone);
 }
 
 function clientFor(accessToken: string): MaholClient {
@@ -63,20 +108,33 @@ function clientFor(accessToken: string): MaholClient {
 
 export async function signInUser(user: UserKey): Promise<TestUser> {
   const phone = PHONES[user];
+  const asUser = (entry: Stored): TestUser => ({
+    client: clientFor(entry.accessToken),
+    id: entry.userId,
+  });
   const hit = cached(phone);
-  if (hit) return { client: clientFor(hit.accessToken), id: hit.userId };
+  if (hit) return asUser(hit);
 
   const anon = createClient<Database>(url(), key(), { auth: { persistSession: false } });
-  // The local Auth allows one code per phone every 5 s, and other specs sign in as the same users.
+  // The local Auth allows one code per phone every few seconds. When it says wait, another file is most
+  // likely signing this number in right now: take its session as soon as it lands, and only ask for a
+  // code of our own if none does.
   let sent = await anon.auth.signInWithOtp({ phone });
   for (let attempt = 1; sent.error?.status === 429 && attempt < 6; attempt++) {
-    await new Promise((r) => setTimeout(r, 5_500));
+    const shared = await waitForSession(phone, 5_500);
+    if (shared) return asUser(shared);
     sent = await anon.auth.signInWithOtp({ phone });
   }
   if (sent.error) throw sent.error;
   const { data, error } = await anon.auth.verifyOtp({ phone, token: "123456", type: "sms" });
   if (error || !data.session) throw error ?? new Error("no session");
-  return { client: clientFor(data.session.access_token), id: data.user!.id };
+  const entry: Stored = {
+    accessToken: data.session.access_token,
+    userId: data.user!.id,
+    expiresAt: data.session.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
+  };
+  remember(phone, entry);
+  return asUser(entry);
 }
 
 /** A client with no session: what a logged-out visitor is. */
