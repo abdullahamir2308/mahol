@@ -11,7 +11,17 @@ import { TopBarNav, type TopBarLink } from "./top-bar";
  * shareable plan page) get the brand and language only. Hidden below 1024px, where the slim mobile
  * header and the bottom nav take over.
  */
-export async function DesktopTopBar({ signedIn = true }: { signedIn?: boolean }) {
+export async function DesktopTopBar({
+  signedIn = true,
+  unread = 0,
+  unreadLabel,
+}: {
+  signedIn?: boolean;
+  /** Unread notifications for the badge on the bell. */
+  unread?: number;
+  /** "{count} unread" with the placeholder left in. */
+  unreadLabel?: string;
+}) {
   const [t, brand] = await Promise.all([getTranslations("shell"), getTranslations("brand")]);
   const links: TopBarLink[] = [
     { key: "discover", href: "/discover", label: t("nav.discover") },
@@ -54,7 +64,12 @@ export async function DesktopTopBar({ signedIn = true }: { signedIn?: boolean })
                 <Plus aria-hidden="true" className="size-4" />
                 {t("nav.create")}
               </Link>
-              <TopBarNav label={t("nav.account")} links={icons} />
+              <TopBarNav
+                label={t("nav.account")}
+                links={icons}
+                unread={unread}
+                unreadLabel={unreadLabel}
+              />
             </>
           ) : null}
           <LanguageSwitcher />

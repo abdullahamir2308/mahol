@@ -36,6 +36,8 @@ export type SavePlanResult =
 const submissionSchema = z.object({
   /** Present when editing a stored plan (or continuing a draft saved a moment ago). */
   planId: uuidSchema.nullish(),
+  /** A new plan for one of the host's crews; the database refuses a crew they are not in. */
+  crewId: uuidSchema.nullish(),
   intent: z.enum(["draft", "publish"]),
   values: z.record(z.string(), z.unknown()),
 });
@@ -72,7 +74,7 @@ export const savePlanAction = withActionContext(
   async (input: unknown): Promise<SavePlanResult> => {
     const submission = submissionSchema.safeParse(input);
     if (!submission.success) return { status: "error", code: "save_failed" };
-    const { planId, intent, values } = submission.data;
+    const { planId, intent, values, crewId } = submission.data;
 
     const actor = await getActor();
     if (!actor.ok) return { status: "error", code: "not_authenticated" };
@@ -117,6 +119,7 @@ export const savePlanAction = withActionContext(
         hostId: user.id,
         existing,
         data,
+        crewId: crewId ?? null,
         // Saving changes to a live plan never "publishes" again, so keep the draft path for drafts only.
         intent: existing && existing.status !== "draft" ? "draft" : intent,
       });

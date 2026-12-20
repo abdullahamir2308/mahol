@@ -112,6 +112,31 @@ describe("savePlanAction: input and sign-in", () => {
   });
 });
 
+describe("savePlanAction: a plan for a crew", () => {
+  const CREW = "88888888-8888-4888-8888-888888888888";
+
+  it("passes the crew on when saving a new plan", async () => {
+    signIn("male");
+    await savePlanAction({ intent: "publish", values: values(), crewId: CREW });
+    expect(mocks.persist.mock.calls[0]?.[1]).toMatchObject({ crewId: CREW });
+  });
+
+  it("passes no crew when none was given", async () => {
+    signIn("male");
+    await savePlanAction({ intent: "publish", values: values() });
+    expect(mocks.persist.mock.calls[0]?.[1]).toMatchObject({ crewId: null });
+  });
+
+  it("refuses a crew id that is not a uuid before writing anything", async () => {
+    signIn("male");
+    expect(await savePlanAction({ intent: "publish", values: values(), crewId: "nope" })).toEqual({
+      status: "error",
+      code: "save_failed",
+    });
+    expect(mocks.persist).not.toHaveBeenCalled();
+  });
+});
+
 describe("savePlanAction: publishing a new plan", () => {
   it("validates, saves as the signed-in host, tracks, and returns the share sheet", async () => {
     signIn("male");

@@ -1,3 +1,6 @@
+import { getSessionUser } from "@/lib/auth";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { unreadBadgeCount } from "@mahol/core";
 import { Mark } from "@mahol/ui";
 import { Bell, Compass, Plus, Ticket, User } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -6,6 +9,8 @@ import type { ReactNode } from "react";
 import { LanguageSwitcher } from "./_components/language-switcher";
 import { ShellNav, type ShellNavItem } from "./_components/shell-nav";
 import { DesktopTopBar } from "./_components/desktop-top-bar";
+import { PushSync } from "./_components/push-sync";
+import { countUnread } from "./notifications/_lib/load";
 
 /**
  * App shell (docs/design.md §2.7.2). Mobile: a 560px column with a slim header (mark + language),
@@ -17,6 +22,14 @@ import { DesktopTopBar } from "./_components/desktop-top-bar";
 export default async function ShellLayout({ children }: { children: ReactNode }) {
   const t = await getTranslations("shell");
   const brand = (await getTranslations("brand"))("name");
+  // The badge on the Notifications item. A failed count never breaks a page (it reads as 0).
+  const user = await getSessionUser();
+  const unread = user
+    ? unreadBadgeCount(await countUnread(await createSupabaseServerClient(), user.id))
+    : 0;
+  const unreadLabel = (await getTranslations("notifications.list"))("navBadge", {
+    count: "{count}",
+  });
 
   const items: ShellNavItem[] = [
     {
@@ -66,7 +79,7 @@ export default async function ShellLayout({ children }: { children: ReactNode })
         </Link>
         <LanguageSwitcher />
       </header>
-      <DesktopTopBar />
+      <DesktopTopBar unread={unread} unreadLabel={unreadLabel} />
       <main
         id="main"
         tabIndex={-1}
@@ -74,7 +87,14 @@ export default async function ShellLayout({ children }: { children: ReactNode })
       >
         {children}
       </main>
-      <ShellNav label={t("nav.label")} items={items} className="lg:hidden" />
+      <ShellNav
+        label={t("nav.label")}
+        items={items}
+        className="lg:hidden"
+        unread={unread}
+        unreadLabel={unreadLabel}
+      />
+      <PushSync />
     </div>
   );
 }

@@ -7,6 +7,14 @@ const dbError = (
   sqlState: string | null = null,
 ) => new MaholDbError(code, code, sqlState, null);
 
+describe("planFailureFromDb: crews", () => {
+  it("treats a crew the host is not in like a plan that is not theirs", () => {
+    expect(planFailureFromDb(dbError("crew_not_found"))).toEqual(
+      planFailureFromDb(dbError("host_not_allowed")),
+    );
+  });
+});
+
 describe("planFailureFromDb", () => {
   it("puts guard errors on the field the host can fix", () => {
     expect(planFailureFromDb(dbError("starts_in_past"))).toEqual({

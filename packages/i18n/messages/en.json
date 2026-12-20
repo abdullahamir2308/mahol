@@ -1427,5 +1427,250 @@
         "emptyCities": "No live cities."
       }
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "settingsLink": "Notification settings",
+    "list": {
+      "label": "Your notifications",
+      "unread": "Unread",
+      "unreadCount": "{count, plural, one {# unread notification} other {# unread notifications}}",
+      "navBadge": "{count} unread",
+      "markAllRead": "Mark all as read",
+      "markAllReadDone": "All marked as read",
+      "markFailed": "Couldn't update your notifications. Try again.",
+      "loadMore": "Show older",
+      "loadingMore": "Loading older notifications",
+      "loadFailed": "Couldn't load older notifications. Try again.",
+      "emptyTitle": "Nothing new",
+      "emptyDescription": "Requests, reminders and plan updates will show up here.",
+      "emptyAction": "Find a plan",
+      "unknownTitle": "New activity",
+      "unknownBody": "Open to see what's new."
+    },
+    "settings": {
+      "title": "Notification settings",
+      "back": "Back to notifications",
+      "intro": "Choose how we keep you in the loop.",
+      "push": {
+        "title": "Notifications on this device",
+        "description": "Get a notification when a request needs an answer, a plan is about to start or something changes.",
+        "switchLabel": "Notifications on this device",
+        "stateOn": "On for this device",
+        "stateOff": "Off",
+        "checking": "Checking this device",
+        "denied": "Notifications are blocked for this site. Allow them in your browser settings, then come back.",
+        "unsupported": "This device can't show notifications. Everything still appears in your list here.",
+        "enabled": "Notifications are on",
+        "disabled": "Notifications are off",
+        "dismissed": "No problem. You can turn them on any time.",
+        "notSignedIn": "Sign in again to turn on notifications.",
+        "error": "Couldn't change notifications on this device. Try again."
+      },
+      "categories": {
+        "title": "What to tell me about",
+        "chat": {
+          "title": "Chat",
+          "description": "New messages in your plan groups."
+        },
+        "reminders": {
+          "title": "Reminders",
+          "description": "Before a plan starts, asking you to confirm, and asking you to rate it."
+        },
+        "requests": {
+          "title": "Requests",
+          "description": "Join requests, approvals and waitlist updates."
+        },
+        "social": {
+          "title": "Crews and followers",
+          "description": "Crew invitations and new followers."
+        }
+      },
+      "always": "Plan changes and cancellations, verification results and safety updates always come through.",
+      "quietHours": "Quiet hours: we hold notifications between 11 pm and 8 am. Starting-soon reminders and confirm requests still arrive on plan day.",
+      "saved": "Saved",
+      "saveFailed": "Couldn't save. Try again."
+    }
+  },
+  "after": {
+    "errors": {
+      "not_authenticated": "Please sign in again to continue.",
+      "invalid_input": "That didn't work. Please reload the page and try again.",
+      "plan_not_found": "This plan isn't available anymore.",
+      "membership_not_found": "You're not going to this plan.",
+      "plan_not_joinable": "This plan isn't open anymore.",
+      "plan_started": "This plan has already started.",
+      "plan_not_started": "You can mark attendance once the plan starts.",
+      "attendance_closed": "Attendance closed 14 days after the plan ended.",
+      "invalid_state": "That isn't possible for this plan right now.",
+      "member_not_found": "One of those people isn't an approved member of this plan.",
+      "not_eligible": "Only people who came to the plan can do that.",
+      "not_allowed": "You can't do that for this plan.",
+      "generic": "Something went wrong. Please try again."
+    },
+    "entry": {
+      "hostMark": {
+        "title": "Mark who came",
+        "description": "It takes a minute and keeps reliability fair for everyone.",
+        "cta": "Mark attendance"
+      },
+      "hostAfter": {
+        "title": "How did it go?",
+        "description": "Mark who came, see how people rated it and start a crew.",
+        "cta": "Open after the plan"
+      },
+      "memberRate": {
+        "title": "How was it?",
+        "description": "Rate the plan and follow the people you met.",
+        "cta": "Rate this plan"
+      },
+      "myPlans": "After the plan"
+    },
+    "confirm": {
+      "title": "Are you still coming?",
+      "description": "Confirm so the host knows who to expect. It starts {when}.",
+      "yes": "Yes, I'm coming",
+      "confirming": "Confirming",
+      "cant": "Can't make it",
+      "confirmedTitle": "You're confirmed",
+      "confirmedDescription": "See you there. Let the host know if that changes.",
+      "toastConfirmed": "Thanks, you're confirmed.",
+      "cantTitle": "Can't make it?",
+      "cantDescription": "Your spot goes to the next person on the waitlist.",
+      "lateWarning": "This plan starts in less than 2 hours. Cancelling this late lowers your reliability a little.",
+      "reasonLabel": "Reason",
+      "reasonHint": "Optional. The host can read it.",
+      "keep": "Keep my spot",
+      "confirmCant": "Yes, I can't make it",
+      "toastCancelled": "The host knows. Thanks for telling them.",
+      "toastCancelledLate": "The host knows. This counted as a late cancellation."
+    },
+    "page": {
+      "title": "After the plan",
+      "back": "Back to the plan",
+      "viewPlan": "View plan",
+      "notStartedTitle": "This plan hasn't started yet",
+      "notStartedDescription": "Come back once it starts to mark who came and rate it.",
+      "closedTitle": "This plan is closed",
+      "closedDescription": "Attendance and ratings close 14 days after a plan ends.",
+      "cancelledTitle": "This plan was cancelled",
+      "cancelledDescription": "There's nothing to mark or rate for a cancelled plan."
+    },
+    "attendance": {
+      "title": "Who came?",
+      "description": "Mark everyone who showed up. People who come reliably earn a badge, so this keeps things fair.",
+      "came": "Came",
+      "noShow": "Didn't come",
+      "markAllCame": "Everyone came",
+      "save": "Save attendance",
+      "saving": "Saving",
+      "saved": "Attendance saved.",
+      "summary": "{came} came, {missed} didn't, {open} not marked",
+      "empty": "Nobody joined this plan.",
+      "nothingToSave": "Mark at least one person first.",
+      "private": "Private profile"
+    },
+    "rate": {
+      "title": "Rate this plan",
+      "description": "Your rating helps the host. The host sees the average and comments, never your name.",
+      "scoreLabel": "Your rating",
+      "star": "{score, plural, one {# star} other {# stars}}",
+      "commentLabel": "Anything to add?",
+      "commentHint": "Optional. The host reads it without your name.",
+      "submit": "Send rating",
+      "update": "Update rating",
+      "sending": "Sending",
+      "saved": "Thanks for rating.",
+      "yours": "You rated this {score} out of 5.",
+      "notOpenTitle": "Ratings open when the plan ends",
+      "notOpenDescription": "Come back after it's over to say how it went.",
+      "notEligibleTitle": "Ratings are for people who came",
+      "notEligibleDescription": "The host marked that you didn't make it to this plan.",
+      "pickScore": "Choose a rating from 1 to 5."
+    },
+    "summary": {
+      "title": "How people rated it",
+      "count": "{count, plural, =0 {No ratings yet} one {# rating} other {# ratings}}",
+      "average": "{score} out of 5 on average",
+      "commentsTitle": "Comments"
+    },
+    "people": {
+      "title": "People you met",
+      "description": "Follow people you'd like to see again. They'll be told you followed them.",
+      "none": "There's no one else to follow from this plan.",
+      "host": "Host"
+    },
+    "follow": {
+      "follow": "Follow",
+      "following": "Following",
+      "followLabel": "Follow {name}",
+      "followingLabel": "Following {name}. Tap to unfollow.",
+      "toastFollowed": "You're following {name}.",
+      "toastUnfollowed": "You unfollowed {name}.",
+      "notAllowed": "You can follow people you've joined a plan or a crew with."
+    },
+    "crew": {
+      "title": "Play again with this group?",
+      "description": "Make a crew from the people at this plan. Plan the next one together, and they're invited first.",
+      "create": "Create a crew",
+      "nameLabel": "Crew name",
+      "nameHint": "Optional. We'll use the plan's title.",
+      "dialogTitle": "Start a crew",
+      "creating": "Creating",
+      "confirm": "Create crew",
+      "cancel": "Not now",
+      "openTitle": "Your group has a crew",
+      "openDescription": "Open it to see who's in and plan the next one.",
+      "open": "Open the crew",
+      "notEligible": "Crews are for people who came to the plan."
+    },
+    "reliability": {
+      "band": {
+        "new": "New",
+        "reliable": "Reliable",
+        "very_reliable": "Very reliable"
+      },
+      "bandLabel": "Reliability: {band}",
+      "own": "Your reliability: {score} out of 100",
+      "ownNew": "Your reliability: New",
+      "othersSee": "Others see: {band}",
+      "othersSeeNone": "Others don't see a badge yet.",
+      "ownHint": "Others only see a badge, never your number. Showing up raises it; no-shows and cancelling under 2 hours before lower it."
+    }
+  },
+  "crews": {
+    "title": "Crews",
+    "listDescription": "Groups you've played with. Plan the next one together.",
+    "emptyTitle": "No crews yet",
+    "emptyDescription": "After a plan, choose \"Play again with this group\" to start one.",
+    "emptyAction": "See my plans",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "open": "Open crew",
+    "page": {
+      "back": "All crews",
+      "membersTitle": "Members",
+      "you": "You",
+      "owner": "Owner",
+      "private": "Private profile",
+      "upcomingTitle": "Upcoming plans",
+      "noUpcoming": "No plans yet. Host the next one for this crew.",
+      "createNext": "Create next plan for this crew",
+      "createNextHint": "Crew members are invited first, as soon as you publish.",
+      "startedFrom": "Started from {plan}",
+      "leave": "Leave crew",
+      "leaveTitle": "Leave this crew?",
+      "leaveDescription": "You'll stop hearing about this crew's plans. Plans you've already joined stay as they are.",
+      "leaveKeep": "Stay",
+      "leaveDone": "You left the crew."
+    },
+    "create": {
+      "banner": "Next plan for {crew}",
+      "note": "Crew members get an invitation first, as soon as you publish."
+    },
+    "errors": {
+      "not_authenticated": "Please sign in again to continue.",
+      "invalid_input": "That didn't work. Please reload the page and try again.",
+      "generic": "Something went wrong. Please try again."
+    }
   }
 }
