@@ -226,6 +226,14 @@ export const otpRequestBodySchema = z.object({
 });
 export type OtpRequestBody = z.infer<typeof otpRequestBodySchema>;
 
+/**
+ * The same body when the server has accepted the staging smoke bypass (apps/web/lib/auth-smoke.ts):
+ * the Turnstile token may be absent, because automated smoke runs can't solve the widget.
+ */
+export const otpSmokeRequestBodySchema = otpRequestBodySchema.extend({
+  turnstileToken: z.string().max(TURNSTILE_TOKEN_MAX).optional(),
+});
+
 export interface RateLimitRule {
   /** Key prefix and the name admins use in `app_settings.rate_limits` to override `limit`. */
   name: string;

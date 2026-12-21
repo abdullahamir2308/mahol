@@ -3,6 +3,7 @@
  *
  *   1. body shape (zod)                           400 invalid_phone / captcha_failed
  *   2. Cloudflare Turnstile siteverify            403 captcha_failed (503 if Cloudflare is down)
+ *      (skipped only for the staging smoke bypass, lib/auth-smoke.ts)
  *   3. phone from an enabled country (database)   400 invalid_phone
  *   4. per-IP, then per-phone limits (Postgres)   429 rate_limited + Retry-After
  *   5. Supabase Auth signInWithOtp                200 / mapped Auth error
@@ -15,6 +16,7 @@ import {
   findPhoneCountry,
   OTP_RATE_LIMITS,
   otpRequestBodySchema,
+  otpSmokeRequestBodySchema,
   type PhoneCountry,
 } from "@mahol/core";
 import { authErrorCode, type AuthErrorCode } from "./auth-errors";
@@ -43,6 +45,11 @@ export interface OtpDeps {
     required: boolean;
   };
   ip: string | null;
+  /**
+   * True only when the route accepted the staging smoke header (lib/auth-smoke.ts): Turnstile is
+   * skipped and the token may be absent. Everything after Turnstile still runs.
+   */
+  captchaBypassed?: boolean;
   allowSignup: () => Promise<boolean>;
   sendOtp: (args: {
     phone: string;
@@ -77,23 +84,29 @@ function statusFor(code: AuthErrorCode): 400 | 403 | 429 | 500 | 502 {
 }
 
 export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<OtpOutcome> {
-  const parsed = otpRequestBodySchema.safeParse(raw);
+  const bypass = deps.captchaBypassed === true;
+  const parsed = (bypass ? otpSmokeRequestBodySchema : otpRequestBodySchema).safeParse(raw);
   if (!parsed.success) {
     const captcha = parsed.error.issues.some((i) => i.path[0] === "turnstileToken");
     return fail(400, captcha ? "captcha_failed" : "invalid_phone");
   }
   const { phone, turnstileToken, locale = "en" } = parsed.data;
 
-  if (!deps.verifyCaptcha) {
-    deps.log("auth.otp.captcha_unconfigured", {});
-    return fail(503, "unavailable");
-  }
-  const captcha = await deps.verifyCaptcha(turnstileToken);
-  if (!captcha.ok) {
-    deps.log("auth.otp.captcha_failed", { reason: captcha.reason, codes: captcha.codes });
-    return captcha.reason === "unavailable"
-      ? fail(503, "unavailable")
-      : fail(403, "captcha_failed");
+  if (bypass) {
+    // No phone, no secret in the log line.
+    deps.log("otp.turnstile_bypassed", {});
+  } else {
+    if (!deps.verifyCaptcha) {
+      deps.log("auth.otp.captcha_unconfigured", {});
+      return fail(503, "unavailable");
+    }
+    const captcha = await deps.verifyCaptcha(turnstileToken ?? "");
+    if (!captcha.ok) {
+      deps.log("auth.otp.captcha_failed", { reason: captcha.reason, codes: captcha.codes });
+      return captcha.reason === "unavailable"
+        ? fail(503, "unavailable")
+        : fail(403, "captcha_failed");
+    }
   }
 
   const countries = await deps.countries();

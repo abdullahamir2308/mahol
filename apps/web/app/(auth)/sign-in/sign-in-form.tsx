@@ -108,9 +108,11 @@ export function SignInForm({
       setError("network");
       return false;
     }
-    // Turnstile first (W2.5): the server refuses to text a code without a valid token.
+    // Turnstile first (W2.5): the server refuses to text a code without a valid token. A widget that
+    // gave no token is refused here. With no widget at all (no site key) the request goes without a
+    // token and the server decides: captcha_failed, except an accepted staging smoke run.
     const token = await captcha.getToken(captcha.failed ? 4_000 : 15_000);
-    if (!token) {
+    if (!token && turnstile.siteKey) {
       captcha.consume();
       setError("captcha_failed");
       return false;
