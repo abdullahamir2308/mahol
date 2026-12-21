@@ -69,7 +69,9 @@ export default async function VerificationsPage({
                   data-status={item.status}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-card-title">{item.applicant?.name ?? tc("unknownPerson")}</p>
+                    <p className="text-card-title">
+                      <bdi>{item.applicant?.name ?? tc("unknownPerson")}</bdi>
+                    </p>
                     <span className="text-meta text-muted">
                       {t("submitted", { age: tc(age.key, age.values) })}
                     </span>

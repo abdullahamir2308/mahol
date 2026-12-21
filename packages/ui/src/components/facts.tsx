@@ -34,12 +34,14 @@ export function DateTile({ date, size = "md", className }: DateTileProps) {
         className,
       )}
     >
-      <span className="text-xs leading-none font-medium tracking-wide text-muted uppercase">
+      {/* Urdu month names carry marks above and below the line: they get a normal line box (rtl:leading-snug
+          reads 1.7 in Urdu) and the day number, which is only digits, uses the UI font so it fits a tight box. */}
+      <span className="text-xs leading-none font-medium tracking-wide text-muted uppercase rtl:leading-snug">
         {month}
       </span>
       <span
         className={cn(
-          "leading-none font-bold",
+          "leading-none font-bold rtl:font-sans",
           size === "sm" ? "text-lg" : "text-xl",
           size === "lg" && "mt-0.5",
         )}

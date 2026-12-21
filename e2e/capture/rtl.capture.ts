@@ -32,6 +32,32 @@ import { hoursFromNow, seedNotification, seedPlan, seededUserId } from "../specs
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "../../docs/qa/phase-2/rtl");
 const IMG = join(OUT, "img");
+const SCRATCH = process.env.RTL_SCRATCH;
+// sharp ships with apps/web (next/image); used here only to shrink the saved PNGs.
+const sharp = createRequire(join(HERE, "../../apps/web/package.json"))("sharp") as (
+  input: Buffer,
+) => { png(options: object): { toBuffer(): Promise<Buffer> } };
+/** Checked and reviewed like every other screen, but a second state of a route that already has a screenshot. */
+const SECONDARY = new Set([
+  "sign-in-error",
+  "plan-restricted",
+  "plan-not-found",
+  "share-unavailable",
+  "discover-filtered",
+  "discover-city-sheet",
+  "plan-other",
+  "plan-host",
+  "plans-going",
+  "plans-past",
+  "after-member",
+  "create-when",
+  "create-spots",
+  "create-audience",
+  "create-review",
+  "chat-message-sheet",
+  "chat-locked",
+  "report-sheet",
+]);
 const AXE = createRequire(join(HERE, "../../packages/ui/package.json")).resolve(
   "axe-core/axe.min.js",
 );
@@ -437,7 +463,7 @@ const SCREENS: Screen[] = [
   {
     id: "create-when",
     group: "Create",
-    route: () => "/create",
+    route: (c) => `/plans/${c.hostPlan}/edit`,
     user: 1,
     tall: true,
     prepare: async (page) => advanceCreate(page, 1),
@@ -445,21 +471,21 @@ const SCREENS: Screen[] = [
   {
     id: "create-spots",
     group: "Create",
-    route: () => "/create",
+    route: (c) => `/plans/${c.hostPlan}/edit`,
     user: 1,
     prepare: async (page) => advanceCreate(page, 2),
   },
   {
     id: "create-audience",
     group: "Create",
-    route: () => "/create",
+    route: (c) => `/plans/${c.hostPlan}/edit`,
     user: 1,
     prepare: async (page) => advanceCreate(page, 3),
   },
   {
     id: "create-review",
     group: "Create",
-    route: () => "/create",
+    route: (c) => `/plans/${c.hostPlan}/edit`,
     user: 1,
     tall: true,
     prepare: async (page) => advanceCreate(page, 4),
@@ -539,54 +565,13 @@ const SCREENS: Screen[] = [
   { id: "admin-settings", group: "Admin", route: () => "/admin/settings", user: 3, tall: true },
 ];
 
-/** Fills the create stepper just enough to move forward `steps` times. */
+/** Presses "Next" `steps` times (the edit page opens a finished plan, so every step is valid). */
 async function advanceCreate(page: Page, steps: number): Promise<void> {
-  const next = page.getByRole("button", { name: /^(Next|اگلا)/ });
-  if (steps >= 1) {
-    await page
-      .locator("#plan-category button, [role=radiogroup] button")
-      .first()
-      .click()
-      .catch(() => undefined);
-    await page.locator("#plan-title, input[name=title]").first().fill("RTL preview plan");
+  const next = page.getByRole("button", { name: /^(Next|آگے)/ });
+  for (let i = 0; i < steps; i++) {
     await next.click();
+    await page.waitForTimeout(300);
   }
-  if (steps >= 2) {
-    const city = page.locator("select").first();
-    await city.selectOption({ index: 1 });
-    await page
-      .locator('input[type="datetime-local"]')
-      .first()
-      .fill(futureLocal(5))
-      .catch(() => undefined);
-    await page
-      .locator("#plan-area, input[name=areaName]")
-      .first()
-      .fill("F-7 Markaz")
-      .catch(() => undefined);
-    await page
-      .locator("#plan-meeting, input[name=meetingPoint], textarea[name=meetingPoint]")
-      .first()
-      .fill("Gate 2")
-      .catch(() => undefined);
-    await next.click();
-  }
-  if (steps >= 3) await next.click();
-  if (steps >= 4) {
-    await page
-      .locator('input[type="radio"]')
-      .last()
-      .check({ force: true })
-      .catch(() => undefined);
-    await next.click();
-  }
-  await page.waitForTimeout(300);
-}
-
-function futureLocal(days: number): string {
-  const d = new Date(Date.now() + days * 86_400_000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T18:00`;
 }
 
 /** Runs inside the page. Returns findings only, never throws. */
@@ -614,6 +599,7 @@ function inspectPage(urdu: boolean): Array<Finding> {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
     if (rect.width <= 1 || rect.height <= 1) continue; // sr-only
+    if (el.classList.contains("sr-only")) continue; // the skip link: visually hidden until focused
     const text = (el.textContent ?? "").trim();
     // Text that spills out of a fixed-height box (clipped when the box hides overflow, overlapping when not).
     if (
@@ -669,6 +655,7 @@ let ctx!: Ctx;
 
 test.beforeAll(async () => {
   mkdirSync(IMG, { recursive: true });
+  if (SCRATCH) mkdirSync(SCRATCH, { recursive: true });
   ctx = await seed();
 });
 
@@ -701,74 +688,106 @@ for (const locale of ["en", "ur"] as const) {
     for (const screen of SCREENS) {
       test(`${screen.id} (${locale})`, async ({ browser, baseURL }) => {
         test.setTimeout(90_000);
-        const context = await browser.newContext({
-          ...MOBILE,
-          locale: locale === "ur" ? "ur-PK" : "en-US",
-          baseURL: baseURL!,
-        });
-        const page = await context.newPage();
-        const consoleErrors: string[] = [];
-        page.on("pageerror", (e) => consoleErrors.push(e.message));
-        page.on("console", (m) => {
-          if (m.type() === "error" && !IGNORED_CONSOLE.test(m.text())) consoleErrors.push(m.text());
-        });
-        await open(context, locale, screen.user, baseURL!);
-        const route = screen.route(ctx);
-        const response = await page.goto(route, { waitUntil: "load" });
-        await page.evaluate(() => document.fonts.ready);
-        await screen.prepare?.(page, locale, ctx);
-        await page.waitForTimeout(700);
-
-        const findings: Finding[] = [];
-        const status = response?.status() ?? 0;
-        if (status >= 500) findings.push({ kind: "status", detail: `HTTP ${status}` });
-        const html = await page.evaluate(() => ({
-          lang: document.documentElement.lang,
-          dir: document.documentElement.dir,
-        }));
-        if (html.lang !== locale || html.dir !== (locale === "ur" ? "rtl" : "ltr"))
-          findings.push({ kind: "status", detail: `html lang=${html.lang} dir=${html.dir}` });
-
-        findings.push(...(await page.evaluate(inspectPage, locale === "ur")));
-
-        await page.addScriptTag({ path: AXE });
-        const axe = await page.evaluate(async () => {
-          const r = await (
-            window as unknown as {
-              axe: {
-                run: (
-                  c: Document,
-                  o: object,
-                ) => Promise<{
-                  violations: Array<{ id: string; impact: string; nodes: Array<{ html: string }> }>;
-                }>;
-              };
-            }
-          ).axe.run(document, { resultTypes: ["violations"] });
-          return r.violations.map((v) => ({
-            id: v.id,
-            impact: v.impact,
-            html: v.nodes[0]?.html.slice(0, 100) ?? "",
-            count: v.nodes.length,
-          }));
-        });
-        for (const v of axe)
-          findings.push({ kind: "axe", detail: `${v.impact} ${v.id} x${v.count}: ${v.html}` });
-        for (const e of consoleErrors) findings.push({ kind: "console", detail: e.slice(0, 160) });
-
-        const image = `img/${screen.id}-${locale}.png`;
-        if (screen.tall) {
-          const height = await page.evaluate(() => document.documentElement.scrollHeight);
-          await page.screenshot({
-            path: join(OUT, image),
-            fullPage: true,
-            clip: { x: 0, y: 0, width: MOBILE.viewport.width, height: Math.min(height, 1800) },
+        let context: BrowserContext | undefined;
+        try {
+          context = await browser.newContext({
+            ...MOBILE,
+            locale: locale === "ur" ? "ur-PK" : "en-US",
+            baseURL: baseURL!,
           });
-        } else {
-          await page.screenshot({ path: join(OUT, image) });
+          const page = await context.newPage();
+          const consoleErrors: string[] = [];
+          page.on("pageerror", (e) => consoleErrors.push(e.message));
+          page.on("console", (m) => {
+            if (m.type() === "error" && !IGNORED_CONSOLE.test(m.text()))
+              consoleErrors.push(m.text());
+          });
+          await open(context, locale, screen.user, baseURL!);
+          const route = screen.route(ctx);
+          const response = await page.goto(route, { waitUntil: "load" });
+          await page.evaluate(() => document.fonts.ready);
+          await screen.prepare?.(page, locale, ctx);
+          await page.waitForTimeout(700);
+
+          const findings: Finding[] = [];
+          const status = response?.status() ?? 0;
+          if (status >= 500) findings.push({ kind: "status", detail: `HTTP ${status}` });
+          const html = await page.evaluate(() => ({
+            lang: document.documentElement.lang,
+            dir: document.documentElement.dir,
+          }));
+          if (html.lang !== locale || html.dir !== (locale === "ur" ? "rtl" : "ltr"))
+            findings.push({ kind: "status", detail: `html lang=${html.lang} dir=${html.dir}` });
+
+          findings.push(...(await page.evaluate(inspectPage, locale === "ur")));
+
+          await page.addScriptTag({ path: AXE });
+          const axe = await page.evaluate(async () => {
+            const r = await (
+              window as unknown as {
+                axe: {
+                  run: (
+                    c: Document,
+                    o: object,
+                  ) => Promise<{
+                    violations: Array<{
+                      id: string;
+                      impact: string;
+                      nodes: Array<{ html: string }>;
+                    }>;
+                  }>;
+                };
+              }
+            ).axe.run(document, { resultTypes: ["violations"] });
+            return r.violations.map((v) => ({
+              id: v.id,
+              impact: v.impact,
+              html: v.nodes[0]?.html.slice(0, 100) ?? "",
+              count: v.nodes.length,
+            }));
+          });
+          for (const v of axe)
+            findings.push({ kind: "axe", detail: `${v.impact} ${v.id} x${v.count}: ${v.html}` });
+          for (const e of consoleErrors)
+            findings.push({ kind: "console", detail: e.slice(0, 160) });
+
+          const image = `img/${screen.id}-${locale}.png`;
+          let raw: Buffer;
+          if (screen.tall) {
+            const height = await page.evaluate(() => document.documentElement.scrollHeight);
+            raw = await page.screenshot({
+              fullPage: true,
+              clip: { x: 0, y: 0, width: MOBILE.viewport.width, height: Math.min(height, 1400) },
+            });
+          } else {
+            raw = await page.screenshot();
+          }
+          // Every screen is written to the scratch folder for review; only the main screens (one per route) go
+          // into the repo, as palette PNGs to keep the folder small.
+          if (SCRATCH) writeFileSync(join(SCRATCH, `${screen.id}-${locale}.png`), raw);
+          if (!SECONDARY.has(screen.id)) {
+            writeFileSync(
+              join(OUT, image),
+              await sharp(raw)
+                .png({ palette: true, quality: 70, effort: 10, compressionLevel: 9 })
+                .toBuffer(),
+            );
+          }
+          results.push({ id: screen.id, group: screen.group, route, locale, findings, image });
+        } catch (error) {
+          results.push({
+            id: screen.id,
+            group: screen.group,
+            route: screen.route(ctx),
+            locale,
+            findings: [
+              { kind: "status", detail: `capture failed: ${String(error).slice(0, 200)}` },
+            ],
+            image: "",
+          });
+        } finally {
+          await context?.close();
         }
-        results.push({ id: screen.id, group: screen.group, route, locale, findings, image });
-        await context.close();
       });
     }
   });
