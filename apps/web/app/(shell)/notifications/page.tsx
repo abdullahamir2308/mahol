@@ -34,7 +34,7 @@ export default async function NotificationsPage() {
         <Link
           href="/settings/notifications"
           aria-label={t("settingsLink")}
-          className={buttonClassName({ variant: "ghost", className: "size-11 shrink-0 p-0" })}
+          className={buttonClassName({ variant: "ghost", size: "icon" })}
         >
           <Settings aria-hidden="true" className="size-6" />
         </Link>

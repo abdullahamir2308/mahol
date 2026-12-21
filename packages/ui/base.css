@@ -16,6 +16,19 @@
   :lang(ur) {
     font-family: var(--font-urdu);
     line-height: 1.75;
+    /* Tailwind's own text sizes carry Latin line heights (text-sm is 1.43), which set an element's line-height
+       directly and beat the rule above. Naskh needs room for its marks, so every size and leading keyword
+       reads at least 1.7 inside Urdu text (`leading-none` boxes are handled where they are used). */
+    --text-xs--line-height: 1.75;
+    --text-sm--line-height: 1.75;
+    --text-base--line-height: 1.75;
+    --text-lg--line-height: 1.75;
+    --text-xl--line-height: 1.75;
+    --text-2xl--line-height: 1.7;
+    --text-3xl--line-height: 1.7;
+    --leading-tight: 1.7;
+    --leading-snug: 1.7;
+    --leading-normal: 1.75;
   }
 
   /* Keep Latin brand/number runs on the UI font inside Urdu text. Must stay after :lang(ur). */

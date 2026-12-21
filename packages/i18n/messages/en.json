@@ -37,8 +37,7 @@
   },
   "brand": {
     "name": "Mahol",
-    "tagline": "find your people, find your plan",
-    "logoAlt": "{brand} logo"
+    "tagline": "find your people, find your plan"
   },
   "create": {
     "title": "Host a plan",
@@ -197,14 +196,12 @@
     "heading": "Plans in <picker>{city}</picker>",
     "filters": {
       "label": "Filter plans",
-      "city": "City",
       "categories": "Categories",
       "when": "When",
       "weekend": "This weekend",
       "nextWeek": "Next week",
       "date": "Or pick a day",
       "dateHint": "Plans starting on this day",
-      "clear": "Clear filters",
       "updating": "Updating plans",
       "anyTime": "Any time",
       "pickDay": "Pick a day",
@@ -396,7 +393,6 @@
     "copyFailedHint": "Press and hold the link to copy it.",
     "more": "More ways to share",
     "message": "{title}, {when}. Join me on {brand}: {url}",
-    "genericMessage": "Join me on {brand}: {url}",
     "og": {
       "spotsLeft": "{count, plural, one {# spot left} other {# spots left}}",
       "full": "This plan is full",
@@ -469,41 +465,6 @@
       "account": "Account"
     }
   },
-  "pages": {
-    "home": {
-      "title": "Plans with open spots near you",
-      "description": "Join people who like the same things. Pick a plan, ask for a spot, show up.",
-      "cta": "Browse plans"
-    },
-    "discover": {
-      "title": "Discover",
-      "emptyTitle": "No plans here yet",
-      "emptyDescription": "Plans in your city will show up here soon. Be the first to host one.",
-      "cta": "Host the first plan"
-    },
-    "plans": {
-      "title": "My plans",
-      "emptyTitle": "You have no plans yet",
-      "emptyDescription": "Plans you host or join will be listed here.",
-      "cta": "Host a plan"
-    },
-    "create": {
-      "title": "Host a plan",
-      "emptyTitle": "Plan builder coming soon",
-      "emptyDescription": "Soon you will be able to create a plan in a few steps."
-    },
-    "notifications": {
-      "title": "Notifications",
-      "emptyTitle": "Nothing new",
-      "emptyDescription": "Requests, approvals and reminders will show up here.",
-      "emptyAction": "Find a plan"
-    },
-    "profile": {
-      "title": "Profile",
-      "emptyTitle": "Your profile is coming soon",
-      "emptyDescription": "You will be able to edit your name, city and interests here."
-    }
-  },
   "plan": {
     "meta": {
       "description": "{category} on {when} in {place}. {spots, plural, =0 {Full} one {# spot left} other {# spots left}}.",
@@ -515,7 +476,6 @@
     "labels": {
       "when": "Date and time",
       "where": "Area",
-      "cost": "Cost",
       "host": "Host",
       "going": "Who's going",
       "about": "About this plan",
@@ -634,7 +594,6 @@
     "interests": "Your interests",
     "noInterests": "You haven't picked any interests yet.",
     "myPlans": "My plans",
-    "reliability": "Reliability: {score}%",
     "city": "Lives in {city}",
     "errors": {
       "bio_too_long": "Use 500 characters or fewer.",
@@ -889,7 +848,6 @@
     "costSplit": {
       "title": "Cost per person",
       "totalLabel": "Total cost (PKR)",
-      "peopleLabel": "People sharing",
       "split": "{total} shared by {people, plural, one {# person} other {# people}}",
       "free": "Free, nothing to split",
       "invalid": "Add at least one person to split the cost",
@@ -1064,10 +1022,6 @@
       "plan": "Plan",
       "message": "Chat message"
     },
-    "gender": {
-      "male": "Man",
-      "female": "Woman"
-    },
     "common": {
       "cancel": "Cancel",
       "confirm": "Confirm",
@@ -1086,8 +1040,7 @@
         "minutes": "{minutes} min",
         "hours": "{hours} h {minutes} min",
         "days": "{days} d {hours} h"
-      },
-      "ago": "{age} ago"
+      }
     },
     "errors": {
       "not_authenticated": "Please sign in again to continue.",
@@ -1439,7 +1392,6 @@
         "creating": "Creating",
         "creatingProgress": "Creating plans: {done} of {total} done",
         "hiddenHost": "Private profile, phone ending {last4}",
-        "stoppedRateLimit": "Stopped early: you reached today's limit.",
         "nothingToCreate": "Fix the rows with problems, then check the file again.",
         "created": "{count, plural, one {# plan created} other {# plans created}}.",
         "createdNone": "No plans were created.",
@@ -1664,7 +1616,6 @@
     "people": {
       "title": "People you met",
       "description": "Follow people you'd like to see again. They'll be told you followed them.",
-      "none": "There's no one else to follow from this plan.",
       "host": "Host"
     },
     "follow": {

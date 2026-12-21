@@ -282,10 +282,12 @@ function PersonLine({
             href={`/u/${userId}`}
             className="truncate text-body font-semibold text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
           >
-            {name}
+            <bdi>{name}</bdi>
           </Link>
         ) : (
-          <span className="truncate text-body font-semibold text-ink">{name}</span>
+          <span className="truncate text-body font-semibold text-ink">
+            <bdi>{name}</bdi>
+          </span>
         )}
         {detail ? <span className="text-meta text-muted">{detail}</span> : null}
       </div>

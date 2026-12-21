@@ -163,7 +163,7 @@ export default async function SafetySettingsPage({
 
       <Card
         id="account-heading"
-        icon={<LogOut className="size-5" />}
+        icon={<LogOut className="size-5 rtl:-scale-x-100" />}
         title={t("account.heading")}
         description={t("account.signOutHint")}
       >

@@ -17,12 +17,14 @@ import {
   perPersonCost,
   requiredAudienceForCategory,
   stepOfField,
+  type PlanErrors,
+} from "./plans";
+import {
   validatePlan,
   validatePlanStep,
   type ExistingPlan,
-  type PlanErrors,
   type PlanRuleContext,
-} from "./plans";
+} from "./plans-validation";
 
 const NOW = Date.parse("2026-12-12T08:00:00.000Z"); // 13:00 in Karachi
 const CATEGORY = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";

@@ -64,6 +64,8 @@ function renderRawHtml(): string {
   html { background: ${color.canvas}; color: ${color.ink}; }
   body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px;
          font-family: "Outfit", "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif; line-height: 1.6; }
+  /* Naskh needs the room (design.md 2.7.3: line-height at least 1.7 for Urdu). */
+  section[lang="ur"] { line-height: 1.8; }
   main { max-width: 22rem; text-align: center; display: grid; gap: 16px; justify-items: center; }
   h1 { margin: 0; font-size: 1.5rem; }
   p { margin: 0; color: ${color.muted}; font-size: 1rem; }

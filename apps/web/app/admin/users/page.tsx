@@ -93,7 +93,9 @@ export default async function UsersPage({
               <li key={row.id}>
                 <Card data-testid="user-row" data-user-id={row.id}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-card-title">{name}</p>
+                    <p className="text-card-title">
+                      <bdi>{name}</bdi>
+                    </p>
                     <Badge tone="neutral">{ta(`roles.${row.role}`)}</Badge>
                     <Badge tone={row.status === "active" ? "outline" : "accent"}>
                       {ta(`statuses.${row.status}`)}

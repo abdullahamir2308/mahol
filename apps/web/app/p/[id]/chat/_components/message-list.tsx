@@ -251,13 +251,10 @@ function RowGroup({
   return (
     <>
       {showDay ? (
-        <li role="separator" aria-label={label} className="mt-4 mb-1 flex justify-center">
-          <span
-            aria-hidden="true"
-            className="rounded-pill bg-sand px-3 py-1 text-caption text-muted"
-          >
-            {label}
-          </span>
+        // A plain list item: `role="separator"` on an <li> breaks the list (axe "list"), and the day is
+        // useful to a screen reader as text.
+        <li className="mt-4 mb-1 flex justify-center">
+          <span className="rounded-pill bg-sand px-3 py-1 text-caption text-muted">{label}</span>
         </li>
       ) : null}
       {children}

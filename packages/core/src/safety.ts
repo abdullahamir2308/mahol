@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { uuidSchema } from "./ids";
+import type { VerificationSubmitInput } from "./safety-schemas";
 
 /**
  * Safety, privacy and verification rules (W2.5, docs/design.md S14-S16, §2.5 flows 4-6). Pure: the
@@ -12,12 +11,6 @@ import { uuidSchema } from "./ids";
 /** `public.photo_visibility`: who may see a profile photo. */
 export const PHOTO_VISIBILITY = ["everyone", "members", "women", "nobody"] as const;
 export type PhotoVisibility = (typeof PHOTO_VISIBILITY)[number];
-
-export const privacySettingsSchema = z.object({
-  hideFromMen: z.boolean({ error: "invalid_input" }),
-  photoVisibility: z.enum(PHOTO_VISIBILITY, { error: "invalid_input" }),
-});
-export type PrivacySettingsInput = z.infer<typeof privacySettingsSchema>;
 
 /**
  * "Hide my profile from men" only means something for women (hide_from_men hides a profile from
@@ -62,28 +55,6 @@ export const REPORT_REASONS_BY_TARGET: Record<ReportTargetType, readonly ReportR
 
 export const REPORT_DETAILS_MAX = 1000;
 
-export const reportInputSchema = z
-  .object({
-    targetType: z.enum(REPORT_TARGETS, { error: "invalid_input" }),
-    targetId: uuidSchema,
-    reason: z.enum(REPORT_REASON_CODES, { error: "invalid_reason" }),
-    details: z
-      .string()
-      .trim()
-      .max(REPORT_DETAILS_MAX, { error: "details_too_long" })
-      .nullish()
-      .transform((value) => value || null),
-    /** Also block the reported person (user targets only). */
-    alsoBlock: z.boolean().optional().default(false),
-  })
-  .refine((input) => !input.alsoBlock || input.targetType === "user", {
-    error: "invalid_input",
-    path: ["alsoBlock"],
-  });
-export type ReportInput = z.input<typeof reportInputSchema>;
-
-export const blockInputSchema = z.object({ userId: uuidSchema });
-
 /**
  * An open report for the same target is returned again instead of a new one. A row created more
  * than `graceMs` before the answer arrived therefore means "you already reported this".
@@ -97,9 +68,6 @@ export function isExistingReport(createdAt: string, now: number, graceMs = 15_00
 
 /** 32 random bytes, base64url, no padding (DECISIONS 2026-12-19). */
 export const FAMILY_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-export const familyLinkInputSchema = z.object({ planId: uuidSchema });
-export const revokeFamilyLinkSchema = z.object({ linkId: uuidSchema });
 
 export function isFamilyToken(value: string): boolean {
   return FAMILY_TOKEN_PATTERN.test(value);
@@ -140,22 +108,6 @@ export function verificationObjectName(
   if (!VERIFICATION_OBJECT_PATTERN.test(name)) throw new Error("invalid verification object name");
   return name;
 }
-
-function pathFor(kind: VerificationKind) {
-  return z
-    .string()
-    .regex(VERIFICATION_OBJECT_PATTERN, { error: "invalid_path" })
-    .refine((path) => path.endsWith(`-${kind}.jpg`) || path.endsWith(`-${kind}.webp`), {
-      error: "invalid_path",
-    });
-}
-
-export const verificationSubmitSchema = z.object({
-  cnicFront: pathFor("front"),
-  cnicBack: pathFor("back"),
-  selfie: pathFor("selfie"),
-});
-export type VerificationSubmitInput = z.infer<typeof verificationSubmitSchema>;
 
 /** True when every path sits in the user's own folder (the RPC checks this too). */
 export function verificationPathsOwnedBy(input: VerificationSubmitInput, userId: string): boolean {
@@ -214,25 +166,6 @@ export function verificationState(
 
 /** Cloudflare caps Turnstile response tokens at 2048 characters. */
 export const TURNSTILE_TOKEN_MAX = 2048;
-
-/** Body of POST /auth/otp. The phone is checked against the enabled countries on the server. */
-export const otpRequestBodySchema = z.object({
-  phone: z.string({ error: "invalid_phone" }).trim().min(8).max(20),
-  turnstileToken: z
-    .string({ error: "captcha_failed" })
-    .min(1, { error: "captcha_failed" })
-    .max(TURNSTILE_TOKEN_MAX, { error: "captcha_failed" }),
-  locale: z.enum(["en", "ur"]).optional(),
-});
-export type OtpRequestBody = z.infer<typeof otpRequestBodySchema>;
-
-/**
- * The same body when the server has accepted the staging smoke bypass (apps/web/lib/auth-smoke.ts):
- * the Turnstile token may be absent, because automated smoke runs can't solve the widget.
- */
-export const otpSmokeRequestBodySchema = otpRequestBodySchema.extend({
-  turnstileToken: z.string().max(TURNSTILE_TOKEN_MAX).optional(),
-});
 
 export interface RateLimitRule {
   /** Key prefix and the name admins use in `app_settings.rate_limits` to override `limit`. */

@@ -58,8 +58,8 @@ export function BlockedList({ people }: { people: BlockedListItem[] }) {
               </span>
             )}
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-body font-medium text-ink" dir="auto">
-                {person.name ?? t("person")}
+              <span className="truncate text-body font-medium text-ink">
+                <bdi>{person.name ?? t("person")}</bdi>
               </span>
               <span className="text-meta text-muted">{person.since}</span>
             </div>

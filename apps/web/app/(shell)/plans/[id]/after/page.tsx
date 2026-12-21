@@ -234,7 +234,7 @@ export default async function AfterPlanPage({ params }: { params: Promise<{ id: 
                         <Avatar person={{ name: person.name }} />
                         <span className="flex min-w-0 flex-col">
                           <span className="truncate text-body font-semibold underline decoration-line underline-offset-4">
-                            {person.name}
+                            <bdi>{person.name}</bdi>
                           </span>
                           {person.isHost ? (
                             <span className="text-meta text-muted">{t("people.host")}</span>
