@@ -26,7 +26,7 @@ import { hoursFromNow, seedNotification, seedPlan, seededUserId } from "../specs
  *
  * Needs a production build against the local stack with the demo seed (public_signup on). It seeds its own
  * plans ("RTL ...") and removes them at the end. Besides the screenshots, every page is checked for
- * horizontal overflow, text clipped by a fixed-height box, Urdu line-height below 1.7, and axe violations
+ * horizontal overflow, text clipped by a fixed-height box, squeezed icons, Urdu line-height below 1.7, and axe violations
  * (colour contrast on).
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -89,7 +89,7 @@ interface Ctx {
 }
 
 interface Finding {
-  kind: "overflow-x" | "clipped" | "line-height" | "axe" | "console" | "status";
+  kind: "overflow-x" | "clipped" | "icon" | "line-height" | "axe" | "console" | "status";
   detail: string;
 }
 interface Result {
@@ -534,7 +534,7 @@ const SCREENS: Screen[] = [
     note: "report a plan",
     prepare: async (page) => {
       await page
-        .getByRole("button", { name: /(Safety options|حفاظتی)/ })
+        .getByRole("button", { name: /(Safety options|حفاظت کے اختیارات)/ })
         .first()
         .click();
       await page.waitForTimeout(300);
@@ -621,7 +621,22 @@ function inspectPage(urdu: boolean): Array<Finding> {
         });
       }
     }
-    // A single-line, ellipsised element that is cut.
+    // A square icon squeezed out of shape (a flex item shrunk by padding: the notifications gear once rendered
+    // 4px wide and 24px high inside a 44px link).
+    if (
+      el.tagName.toLowerCase() === "svg" &&
+      /^0 0 (\d+) \1$/.test(el.getAttribute("viewBox") ?? "") &&
+      Math.min(rect.width, rect.height) < Math.max(rect.width, rect.height) * 0.75
+    ) {
+      const key = `icon:${name(el)}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        found.push({
+          kind: "icon",
+          detail: `${name(el)} renders ${Math.round(rect.width)}x${Math.round(rect.height)}px, expected a square`,
+        });
+      }
+    }
     // Direct Urdu text below the required line height.
     if (urdu) {
       const own = Array.from(el.childNodes)

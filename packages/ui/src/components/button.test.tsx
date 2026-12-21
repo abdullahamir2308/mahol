@@ -156,4 +156,12 @@ describe("buttonClassName", () => {
     expect(cls).toContain("w-full");
     expect(cls).toContain("mt-4");
   });
+
+  it("icon size is a square 44px target with no horizontal padding (an icon-only link must not squeeze its icon)", () => {
+    const cls = buttonClassName({ variant: "ghost", size: "icon" }).split(" ");
+    expect(cls).toEqual(expect.arrayContaining(["size-11", "shrink-0", "p-0"]));
+    // px-5 / min-h-11 would leave the 24px icon about 4px of room inside the 44px box.
+    expect(cls).not.toContain("px-5");
+    expect(cls).not.toContain("py-2");
+  });
 });

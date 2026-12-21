@@ -393,7 +393,6 @@
     "copyFailedHint": "Press and hold the link to copy it.",
     "more": "More ways to share",
     "message": "{title}, {when}. Join me on {brand}: {url}",
-    "genericMessage": "Join me on {brand}: {url}",
     "og": {
       "spotsLeft": "{count, plural, one {# spot left} other {# spots left}}",
       "full": "This plan is full",

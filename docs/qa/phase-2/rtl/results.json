@@ -36,12 +36,7 @@
     "group": "Public",
     "route": "/p/99ae6406-371b-4a52-9a19-69da778044c2",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-public-en.png"
   },
   {
@@ -49,12 +44,7 @@
     "group": "Public",
     "route": "/p/2234358d-7aef-45ec-af03-9353e3fcd7ad",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-restricted-en.png"
   },
   {
@@ -62,18 +52,13 @@
     "group": "Public",
     "route": "/p/00000000-0000-4000-8000-000000000000",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-not-found-en.png"
   },
   {
     "id": "share-family",
     "group": "Public",
-    "route": "/share/l-Gsztkvpf9AaAGC9CBXteNxG72i-rULTAMlso0Dgro",
+    "route": "/share/mDFMwcWn5pvKZEs6H0Xcuvkgg3l3OZwUP5AQfYL5Jgs",
     "locale": "en",
     "findings": [],
     "image": "img/share-family-en.png"
@@ -107,12 +92,7 @@
     "group": "Browse",
     "route": "/discover",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/discover-en.png"
   },
   {
@@ -120,12 +100,7 @@
     "group": "Browse",
     "route": "/discover?when=weekend&category=hiking",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/discover-filtered-en.png"
   },
   {
@@ -133,51 +108,31 @@
     "group": "Browse",
     "route": "/discover",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/discover-city-sheet-en.png"
   },
   {
     "id": "plan-member",
     "group": "Plan",
-    "route": "/p/29de403e-5801-4a20-8ada-bcf77ca0ee1d",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-member-en.png"
   },
   {
     "id": "plan-other",
     "group": "Plan",
-    "route": "/p/9ce3ef70-fd68-48ed-b22e-1489223e6fa1",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-other-en.png"
   },
   {
     "id": "plan-host",
     "group": "Plan",
-    "route": "/p/adf216ed-20f1-4d8a-a139-5397ad91d076",
+    "route": "/p/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-host-en.png"
   },
   {
@@ -185,12 +140,7 @@
     "group": "My plans",
     "route": "/plans?tab=hosting",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plans-hosting-en.png"
   },
   {
@@ -198,12 +148,7 @@
     "group": "My plans",
     "route": "/plans?tab=going",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plans-going-en.png"
   },
   {
@@ -211,51 +156,31 @@
     "group": "My plans",
     "route": "/plans?tab=past",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/plans-past-en.png"
   },
   {
     "id": "requests",
     "group": "My plans",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/requests",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/requests",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/requests-en.png"
   },
   {
     "id": "after-host",
     "group": "After the plan",
-    "route": "/plans/b9760de9-bf4a-4370-aa88-f48db6528ad8/after",
+    "route": "/plans/c3ea6a6f-8c0e-4aaf-b56b-9bf9e5c0a3fe/after",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/after-host-en.png"
   },
   {
     "id": "after-member",
     "group": "After the plan",
-    "route": "/plans/57537c69-edd7-4da7-9afd-241f5554961b/after",
+    "route": "/plans/36fa1980-933b-4f2b-93da-2086904fc436/after",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/after-member-en.png"
   },
   {
@@ -263,103 +188,63 @@
     "group": "Create",
     "route": "/create",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-what-en.png"
   },
   {
     "id": "create-when",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-when-en.png"
   },
   {
     "id": "create-spots",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-spots-en.png"
   },
   {
     "id": "create-audience",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-audience-en.png"
   },
   {
     "id": "create-review",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-review-en.png"
   },
   {
     "id": "chat",
     "group": "Chat",
-    "route": "/p/29de403e-5801-4a20-8ada-bcf77ca0ee1d/chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/chat-en.png"
   },
   {
     "id": "chat-message-sheet",
     "group": "Chat",
-    "route": "/p/29de403e-5801-4a20-8ada-bcf77ca0ee1d/chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/chat-message-sheet-en.png"
   },
   {
     "id": "chat-locked",
     "group": "Chat",
-    "route": "/p/9ce3ef70-fd68-48ed-b22e-1489223e6fa1/chat",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509/chat",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/chat-locked-en.png"
   },
   {
@@ -367,12 +252,7 @@
     "group": "Notifications",
     "route": "/notifications",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/notifications-en.png"
   },
   {
@@ -380,12 +260,7 @@
     "group": "Notifications",
     "route": "/settings/notifications",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/notification-settings-en.png"
   },
   {
@@ -393,25 +268,15 @@
     "group": "Crews",
     "route": "/crews",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/crews-en.png"
   },
   {
     "id": "crew",
     "group": "Crews",
-    "route": "/crews/c9570076-745e-4c99-ac41-01ff7ba3d3ae",
+    "route": "/crews/c6782b70-0d14-40f6-a8ef-56f1c8cb8179",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/crew-en.png"
   },
   {
@@ -419,12 +284,7 @@
     "group": "Profile",
     "route": "/profile",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/profile-en.png"
   },
   {
@@ -432,12 +292,7 @@
     "group": "Profile",
     "route": "/u/00000000-0000-4000-8000-000000000006",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/profile-public-en.png"
   },
   {
@@ -445,12 +300,7 @@
     "group": "Safety",
     "route": "/settings/safety",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/safety-en.png"
   },
   {
@@ -458,25 +308,15 @@
     "group": "Safety",
     "route": "/verify",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/verify-en.png"
   },
   {
     "id": "report-sheet",
     "group": "Safety",
-    "route": "/p/9ce3ef70-fd68-48ed-b22e-1489223e6fa1",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/report-sheet-en.png"
   },
   {
@@ -484,12 +324,7 @@
     "group": "Admin",
     "route": "/admin",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-en.png"
   },
   {
@@ -497,12 +332,7 @@
     "group": "Admin",
     "route": "/admin/reports",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-reports-en.png"
   },
   {
@@ -510,12 +340,7 @@
     "group": "Admin",
     "route": "/admin/verifications",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-verifications-en.png"
   },
   {
@@ -523,12 +348,7 @@
     "group": "Admin",
     "route": "/admin/users",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-users-en.png"
   },
   {
@@ -536,12 +356,7 @@
     "group": "Admin",
     "route": "/admin/plans",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-plans-en.png"
   },
   {
@@ -549,12 +364,7 @@
     "group": "Admin",
     "route": "/admin/ambassador",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-ambassador-en.png"
   },
   {
@@ -562,12 +372,7 @@
     "group": "Admin",
     "route": "/admin/ambassador/weekend",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-weekend-en.png"
   },
   {
@@ -575,12 +380,7 @@
     "group": "Admin",
     "route": "/admin/ambassador/bulk",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-bulk-en.png"
   },
   {
@@ -588,12 +388,7 @@
     "group": "Admin",
     "route": "/admin/audit",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-audit-en.png"
   },
   {
@@ -601,12 +396,7 @@
     "group": "Admin",
     "route": "/admin/settings",
     "locale": "en",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
-      }
-    ],
+    "findings": [],
     "image": "img/admin-settings-en.png"
   },
   {
@@ -614,20 +404,7 @@
     "group": "Public",
     "route": "/",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-lg content 24px in a 18px box (visible): \"22\""
-      }
-    ],
+    "findings": [],
     "image": "img/landing-ur.png"
   },
   {
@@ -659,24 +436,7 @@
     "group": "Public",
     "route": "/p/99ae6406-371b-4a52-9a19-69da778044c2",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"22\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-public-ur.png"
   },
   {
@@ -684,12 +444,7 @@
     "group": "Public",
     "route": "/p/2234358d-7aef-45ec-af03-9353e3fcd7ad",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-restricted-ur.png"
   },
   {
@@ -697,33 +452,15 @@
     "group": "Public",
     "route": "/p/00000000-0000-4000-8000-000000000000",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-not-found-ur.png"
   },
   {
     "id": "share-family",
     "group": "Public",
-    "route": "/share/l-Gsztkvpf9AaAGC9CBXteNxG72i-rULTAMlso0Dgro",
+    "route": "/share/mDFMwcWn5pvKZEs6H0Xcuvkgg3l3OZwUP5AQfYL5Jgs",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"24\""
-      }
-    ],
+    "findings": [],
     "image": "img/share-family-ur.png"
   },
   {
@@ -739,20 +476,7 @@
     "group": "Public",
     "route": "/offline.html",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "line-height",
-        "detail": "h1. has line-height 1.60: \"آپ آف لائن ہیں\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "p. has line-height 1.60: \"اپنا انٹرنیٹ چیک کریں اور دوبا\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "button. has line-height 1.60: \"دوبارہ کوشش کریں\""
-      }
-    ],
+    "findings": [],
     "image": "img/offline-ur.png"
   },
   {
@@ -768,24 +492,7 @@
     "group": "Browse",
     "route": "/discover",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-lg content 24px in a 18px box (visible): \"31\""
-      }
-    ],
+    "findings": [],
     "image": "img/discover-ur.png"
   },
   {
@@ -793,12 +500,7 @@
     "group": "Browse",
     "route": "/discover?when=weekend&category=hiking",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/discover-filtered-ur.png"
   },
   {
@@ -806,99 +508,31 @@
     "group": "Browse",
     "route": "/discover",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-lg content 24px in a 18px box (visible): \"31\""
-      }
-    ],
+    "findings": [],
     "image": "img/discover-city-sheet-ur.png"
   },
   {
     "id": "plan-member",
     "group": "Plan",
-    "route": "/p/29de403e-5801-4a20-8ada-bcf77ca0ee1d",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"24\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-member-ur.png"
   },
   {
     "id": "plan-other",
     "group": "Plan",
-    "route": "/p/9ce3ef70-fd68-48ed-b22e-1489223e6fa1",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"23\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-other-ur.png"
   },
   {
     "id": "plan-host",
     "group": "Plan",
-    "route": "/p/adf216ed-20f1-4d8a-a139-5397ad91d076",
+    "route": "/p/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"25\""
-      }
-    ],
+    "findings": [],
     "image": "img/plan-host-ur.png"
   },
   {
@@ -906,24 +540,7 @@
     "group": "My plans",
     "route": "/plans?tab=hosting",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"25\""
-      }
-    ],
+    "findings": [],
     "image": "img/plans-hosting-ur.png"
   },
   {
@@ -931,24 +548,7 @@
     "group": "My plans",
     "route": "/plans?tab=going",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"23\""
-      }
-    ],
+    "findings": [],
     "image": "img/plans-going-ur.png"
   },
   {
@@ -956,63 +556,31 @@
     "group": "My plans",
     "route": "/plans?tab=past",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
-      },
-      {
-        "kind": "line-height",
-        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
-      },
-      {
-        "kind": "clipped",
-        "detail": "span.leading-none.font-bold.text-xl content 27px in a 20px box (visible): \"21\""
-      }
-    ],
+    "findings": [],
     "image": "img/plans-past-ur.png"
   },
   {
     "id": "requests",
     "group": "My plans",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/requests",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/requests",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/requests-ur.png"
   },
   {
     "id": "after-host",
     "group": "After the plan",
-    "route": "/plans/b9760de9-bf4a-4370-aa88-f48db6528ad8/after",
+    "route": "/plans/c3ea6a6f-8c0e-4aaf-b56b-9bf9e5c0a3fe/after",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/after-host-ur.png"
   },
   {
     "id": "after-member",
     "group": "After the plan",
-    "route": "/plans/57537c69-edd7-4da7-9afd-241f5554961b/after",
+    "route": "/plans/36fa1980-933b-4f2b-93da-2086904fc436/after",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/after-member-ur.png"
   },
   {
@@ -1020,103 +588,63 @@
     "group": "Create",
     "route": "/create",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-what-ur.png"
   },
   {
     "id": "create-when",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-when-ur.png"
   },
   {
     "id": "create-spots",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-spots-ur.png"
   },
   {
     "id": "create-audience",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-audience-ur.png"
   },
   {
     "id": "create-review",
     "group": "Create",
-    "route": "/plans/adf216ed-20f1-4d8a-a139-5397ad91d076/edit",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/create-review-ur.png"
   },
   {
     "id": "chat",
     "group": "Chat",
-    "route": "/p/29de403e-5801-4a20-8ada-bcf77ca0ee1d/chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/chat-ur.png"
   },
   {
     "id": "chat-message-sheet",
     "group": "Chat",
-    "route": "/p/29de403e-5801-4a20-8ada-bcf77ca0ee1d/chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/chat-message-sheet-ur.png"
   },
   {
     "id": "chat-locked",
     "group": "Chat",
-    "route": "/p/9ce3ef70-fd68-48ed-b22e-1489223e6fa1/chat",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509/chat",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/chat-locked-ur.png"
   },
   {
@@ -1124,12 +652,7 @@
     "group": "Notifications",
     "route": "/notifications",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/notifications-ur.png"
   },
   {
@@ -1137,12 +660,7 @@
     "group": "Notifications",
     "route": "/settings/notifications",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/notification-settings-ur.png"
   },
   {
@@ -1150,25 +668,15 @@
     "group": "Crews",
     "route": "/crews",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/crews-ur.png"
   },
   {
     "id": "crew",
     "group": "Crews",
-    "route": "/crews/c9570076-745e-4c99-ac41-01ff7ba3d3ae",
+    "route": "/crews/c6782b70-0d14-40f6-a8ef-56f1c8cb8179",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/crew-ur.png"
   },
   {
@@ -1176,12 +684,7 @@
     "group": "Profile",
     "route": "/profile",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/profile-ur.png"
   },
   {
@@ -1189,12 +692,7 @@
     "group": "Profile",
     "route": "/u/00000000-0000-4000-8000-000000000006",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/profile-public-ur.png"
   },
   {
@@ -1202,12 +700,7 @@
     "group": "Safety",
     "route": "/settings/safety",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/safety-ur.png"
   },
   {
@@ -1215,12 +708,95 @@
     "group": "Safety",
     "route": "/verify",
     "locale": "ur",
-    "findings": [
-      {
-        "kind": "clipped",
-        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
-      }
-    ],
+    "findings": [],
     "image": "img/verify-ur.png"
+  },
+  {
+    "id": "report-sheet",
+    "group": "Safety",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/report-sheet-ur.png"
+  },
+  {
+    "id": "admin",
+    "group": "Admin",
+    "route": "/admin",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-ur.png"
+  },
+  {
+    "id": "admin-reports",
+    "group": "Admin",
+    "route": "/admin/reports",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-reports-ur.png"
+  },
+  {
+    "id": "admin-verifications",
+    "group": "Admin",
+    "route": "/admin/verifications",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-verifications-ur.png"
+  },
+  {
+    "id": "admin-users",
+    "group": "Admin",
+    "route": "/admin/users",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-users-ur.png"
+  },
+  {
+    "id": "admin-plans",
+    "group": "Admin",
+    "route": "/admin/plans",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-plans-ur.png"
+  },
+  {
+    "id": "admin-ambassador",
+    "group": "Admin",
+    "route": "/admin/ambassador",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-ambassador-ur.png"
+  },
+  {
+    "id": "admin-weekend",
+    "group": "Admin",
+    "route": "/admin/ambassador/weekend",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-weekend-ur.png"
+  },
+  {
+    "id": "admin-bulk",
+    "group": "Admin",
+    "route": "/admin/ambassador/bulk",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-bulk-ur.png"
+  },
+  {
+    "id": "admin-audit",
+    "group": "Admin",
+    "route": "/admin/audit",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-audit-ur.png"
+  },
+  {
+    "id": "admin-settings",
+    "group": "Admin",
+    "route": "/admin/settings",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-settings-ur.png"
   }
 ]

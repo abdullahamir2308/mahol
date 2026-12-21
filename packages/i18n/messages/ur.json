@@ -393,7 +393,6 @@
     "copyFailedHint": "لنک کو دبائے رکھیں تاکہ اسے کاپی کر سکیں۔",
     "more": "شیئر کرنے کے مزید طریقے",
     "message": "{title}، {when}۔ {brand} پر میرے ساتھ شامل ہوں: {url}",
-    "genericMessage": "{brand} پر میرے ساتھ شامل ہوں: {url}",
     "og": {
       "spotsLeft": "{count, plural, one {# جگہ باقی} other {# جگہیں باقی}}",
       "full": "یہ پلان بھر چکا ہے",
