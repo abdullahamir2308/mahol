@@ -1,11 +1,5 @@
-import {
-  canHostAudience,
-  PLAN_AUDIENCES,
-  validatePlan,
-  type PlanAudienceChoice,
-  type PlanRuleContext,
-  type PlanValidation,
-} from "../plans";
+import { canHostAudience, PLAN_AUDIENCES, type PlanAudienceChoice } from "../plans";
+import { validatePlan, type PlanRuleContext, type PlanValidation } from "../plans-validation";
 import type { Gender } from "../schemas/profile-basics";
 
 /**

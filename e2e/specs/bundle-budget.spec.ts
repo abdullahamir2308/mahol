@@ -23,9 +23,10 @@ import {
  * docs/design.md §2.7.4 (decision D-13, docs/DECISIONS.md); change all three together.
  *
  *   - HARD budgets, a product limit: `/` (the shell) 150 KB; `/sign-in`, `/discover` and `/p/[id]` 170 KB.
- *   - RATCHET, for signed-in routes that are still above their target (`/plans`, `/profile`, `/create`, `/p/[id]/chat`; `/onboarding`
- *     is not measured here): the size measured in W1.8 plus a little headroom. A ratchet only stops growth. Lower it
- *     as work lands, never raise it without a note in docs/qa/phase-1/defects.md. The target is 200 KB or less by Phase 2.
+ *   - RATCHET, for signed-in routes (`/plans`, `/profile`, `/create`, `/p/[id]/chat`, and the Phase 2 pages; `/onboarding`
+ *     is not measured here): the size measured in W2.7 plus a little headroom. A ratchet only stops growth. Lower it
+ *     as work lands, never raise it without a note in docs/qa/phase-2/rtl/index.md. All of them are at or below the
+ *     200 KB Phase 2 target (D-13).
  *
  * Next 16 (app router) and React DOM alone are about 118 KB gzip, which is why the shell is not lower.
  */
@@ -45,11 +46,16 @@ const LIMITS = [
   { route: "/sign-in", limit: 170, kind: "hard", signedIn: false },
   { route: "/p/:plan", limit: 170, kind: "hard", signedIn: false },
   { route: "/discover", limit: 170, kind: "hard", signedIn: true },
-  { route: "/plans", limit: 181, kind: "ratchet", signedIn: true },
-  { route: "/profile", limit: 194, kind: "ratchet", signedIn: true },
-  { route: "/create", limit: 238, kind: "ratchet", signedIn: true },
+  { route: "/plans", limit: 177, kind: "ratchet", signedIn: true }, // W2.7: measured 175.7
+  { route: "/profile", limit: 189, kind: "ratchet", signedIn: true }, // W2.7: measured 187.8
+  { route: "/create", limit: 190, kind: "ratchet", signedIn: true }, // W2.7: measured 188.3 (was 231): rules, share sheet lazy
   // The chat room's own code is lazy-loaded (Supabase client, report sheet); the first page is server-rendered.
   { route: "/p/:plan/chat", limit: 195, kind: "ratchet", signedIn: true }, // W2.3: measured 192.2
+  // Phase 2 routes, measured in W2.7 so they cannot grow back.
+  { route: "/notifications", limit: 156, kind: "ratchet", signedIn: true }, // measured 153.9
+  { route: "/crews", limit: 146, kind: "ratchet", signedIn: true }, // measured 143.5
+  { route: "/settings/safety", limit: 173, kind: "ratchet", signedIn: true }, // measured 170.9 (was 201)
+  { route: "/verify", limit: 157, kind: "ratchet", signedIn: true }, // measured 154.1 (was 253): supabase-js loads on submit
 ] as const;
 
 /** A plan the measured user (user 1) is an approved member of, so the chat route renders the room. */

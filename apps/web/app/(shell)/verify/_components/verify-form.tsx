@@ -1,6 +1,5 @@
 "use client";
 
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { VERIFICATION_KINDS, verificationObjectName, type VerificationKind } from "@mahol/core";
 import { Button, cn } from "@mahol/ui";
 import { Camera, CircleCheck, IdCard, ShieldCheck } from "lucide-react";
@@ -76,9 +75,11 @@ export function VerifyForm({ userId }: { userId: string }) {
     setError(null);
     setPhase("uploading");
     setProgress(0);
-    const supabase = createSupabaseBrowserClient();
     const paths = {} as Record<VerificationKind, string>;
     try {
+      // Loaded when the photos are sent: supabase-js is about 65 KB gzipped and /verify is mostly reading.
+      const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
+      const supabase = createSupabaseBrowserClient();
       let done = 0;
       for (const kind of VERIFICATION_KINDS) {
         const slot = slots[kind];

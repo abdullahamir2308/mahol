@@ -8,8 +8,6 @@ import {
   firstStepWithErrors,
   isAudienceLocked,
   requiredAudienceForCategory,
-  validatePlan,
-  validatePlanStep,
   type ExistingPlan,
   type Gender,
   type PlanErrors,
@@ -19,25 +17,25 @@ import {
   type PlanStep,
 } from "@mahol/core";
 import { TIME_ZONE } from "@mahol/i18n";
-import {
-  Button,
-  buttonClassName,
-  ProgressDots,
-  Sheet,
-  useToast,
-  type SelectOption,
-} from "@mahol/ui";
+import { Button, ProgressDots, useToast, type SelectOption } from "@mahol/ui";
 import { useFormatter, useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { ShareActions } from "@/app/p/[id]/_components/share-actions";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ComponentProps,
+  type FormEvent,
+} from "react";
+import dynamic from "next/dynamic";
 import { savePlanAction, type SavePlanResult } from "../actions";
 import type { PlanFormErrorCode } from "../_lib/errors";
 import { toRuleInput, type PlanFormValues } from "../_lib/form";
 import type { SharePayload } from "../_lib/share-payload";
 import { useCover, type StoredCover } from "../_lib/use-cover";
 import { PlanPreview, type PreviewInput } from "./plan-preview";
+import type { ShareSheet as ShareSheetType } from "./share-sheet";
 import { ReviewStep } from "./review-step";
 import { StepAudience, StepSpots, StepWhat, StepWhen, type StepProps } from "./steps";
 
@@ -69,6 +67,20 @@ export interface PlanFormProps {
 type Intent = "draft" | "publish";
 
 const STEP_FOCUS_PREFIX = "plan-";
+
+/**
+ * The rules (zod) are about 30 KB gzipped and only run on "Next" and on save, so they load as their own chunk
+ * right after the form shows. The server checks everything again (docs/DECISIONS.md D-13: /create budget).
+ */
+let rulesPromise: ReturnType<typeof importRules> | undefined;
+const importRules = () => import("../_lib/rules");
+const loadRules = () => (rulesPromise ??= importRules());
+
+/** After publishing: the Radix dialog and the share buttons are only needed then. */
+const ShareSheet = dynamic<ComponentProps<typeof ShareSheetType>>(
+  () => import("./share-sheet").then((m) => m.ShareSheet),
+  { ssr: false },
+);
 
 /** S6: the five-step create and edit form. Validates each step with the shared plan rules. */
 export function PlanForm(props: PlanFormProps) {
@@ -125,6 +137,11 @@ export function PlanForm(props: PlanFormProps) {
     document.getElementById(`${STEP_FOCUS_PREFIX}${focusRequest.field}`)?.focus();
   }, [focusRequest]);
 
+  // Fetch the rules while the host fills in the first step.
+  useEffect(() => {
+    void loadRules();
+  }, []);
+
   function set<K extends keyof PlanFormValues>(key: K, value: PlanFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
     setErrors((e) => ({ ...e, [key === "costTotal" ? "costPerPersonPkr" : key]: undefined }));
@@ -158,7 +175,8 @@ export function PlanForm(props: PlanFormProps) {
     if (first) setFocusRequest({ field: first, nonce: Date.now() });
   }
 
-  function next() {
+  async function next() {
+    const { validatePlanStep } = await loadRules();
     const found = validatePlanStep(toRuleInput({ ...values }), context(), step, "publish");
     if (Object.keys(found).length > 0) {
       setErrors(found);
@@ -179,11 +197,17 @@ export function PlanForm(props: PlanFormProps) {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Enter inside a field moves on; saving and publishing are explicit buttons on the last step.
-    if (step !== "review") next();
+    if (step !== "review") void next();
   }
 
-  function submit(intent: Intent) {
-    if (pending) return;
+  const submitting = useRef(false);
+
+  async function submit(intent: Intent) {
+    if (pending || submitting.current) return;
+    submitting.current = true;
+    const { validatePlan } = await loadRules().finally(() => {
+      submitting.current = false;
+    });
     const mode = intent === "publish" || live ? "publish" : "draft";
     const checked = validatePlan(toRuleInput({ ...values }), context(), mode);
     if (!checked.ok) {
@@ -400,12 +424,12 @@ export function PlanForm(props: PlanFormProps) {
                     variant="secondary"
                     loading={busy === "draft"}
                     disabled={pending}
-                    onClick={() => submit("draft")}
+                    onClick={() => void submit("draft")}
                   >
                     {t("review.saveDraft")}
                   </Button>
                 ) : null}
-                <Button type="button" onClick={next} disabled={pending}>
+                <Button type="button" onClick={() => void next()} disabled={pending}>
                   {t("stepper.next")}
                 </Button>
               </div>
@@ -416,7 +440,7 @@ export function PlanForm(props: PlanFormProps) {
                     type="button"
                     loading={busy === "publish" || busy === "draft"}
                     disabled={pending}
-                    onClick={() => submit("draft")}
+                    onClick={() => void submit("draft")}
                   >
                     {t("review.saveChanges")}
                   </Button>
@@ -427,7 +451,7 @@ export function PlanForm(props: PlanFormProps) {
                       variant="secondary"
                       loading={busy === "draft"}
                       disabled={pending}
-                      onClick={() => submit("draft")}
+                      onClick={() => void submit("draft")}
                     >
                       {t("review.saveDraft")}
                     </Button>
@@ -435,7 +459,7 @@ export function PlanForm(props: PlanFormProps) {
                       type="button"
                       loading={busy === "publish"}
                       disabled={pending}
-                      onClick={() => submit("publish")}
+                      onClick={() => void submit("publish")}
                     >
                       {t("review.publish")}
                     </Button>
@@ -462,65 +486,5 @@ export function PlanForm(props: PlanFormProps) {
         />
       ) : null}
     </>
-  );
-}
-
-/** Shown right after publishing: WhatsApp first, then copy link (design.md §2.5 flow 2). */
-function ShareSheet({
-  planId,
-  share,
-  preview,
-  onClose,
-}: {
-  planId: string;
-  share: SharePayload;
-  preview: PreviewInput;
-  onClose: () => void;
-}) {
-  const t = useTranslations("create.share");
-  const tShare = useTranslations("share");
-
-  return (
-    <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      title={t("title")}
-      description={t("description")}
-    >
-      <div className="flex flex-col gap-5">
-        <PlanPreview input={preview} compact />
-        <ShareActions
-          url={share.url}
-          title={share.title}
-          message={share.message}
-          whatsappHref={share.whatsappHref}
-          labels={{
-            title: tShare("title"),
-            whatsapp: tShare("whatsapp"),
-            copy: tShare("copy"),
-            copied: tShare("copied"),
-            copyFailed: tShare("copyFailed"),
-            copyFailedHint: tShare("copyFailedHint"),
-            more: tShare("more"),
-          }}
-        />
-        <div className="flex flex-col gap-3 border-t border-line pt-4">
-          <Link href={`/p/${planId}`} className={buttonClassName({ variant: "secondary" })}>
-            {t("view")}
-          </Link>
-          <Link
-            href={`/plans/${planId}/requests`}
-            className={buttonClassName({ variant: "secondary" })}
-          >
-            {t("requests")}
-          </Link>
-          <Link href="/plans" className={buttonClassName({ variant: "ghost" })}>
-            {t("done")}
-          </Link>
-        </div>
-      </div>
-    </Sheet>
   );
 }

@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { coverChoiceSchema, createCoverUploadSchema, setPlanCoverSchema } from "./cover-schemas";
 import {
   autoCoverIndex,
   coverBasePath,
-  coverChoiceSchema,
   coverCropRect,
   coverObjectName,
   coverFormatOf,
-  createCoverUploadSchema,
   isCoverPathOf,
   newCoverKey,
   parseCoverPreset,
-  setPlanCoverSchema,
 } from "./covers";
 
 const PLAN = "b1e894ce-effd-48cd-b472-14a9ee37cbb2";
