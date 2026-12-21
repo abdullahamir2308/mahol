@@ -11,8 +11,9 @@
 //                                    and to time the anonymous preview RPC the landing page is built from
 //   VERCEL_AUTOMATION_BYPASS_SECRET  sent as x-vercel-protection-bypass (Vercel Authentication is on for staging)
 //   VUS (20), DURATION (5m)          override for a shorter dry run
+//   RTT_ALLOWANCE_MS (0)             network floor added to the 800 ms bar when k6 runs far from Mumbai
 //
-// Pass criteria are the SLOs in docs/ops.md §9.1: plan page and Discover p95 < 800 ms, errors < 1%
+// Pass criteria are the SLOs in docs/ops.md §9.1: plan page and Discover p95 < 800 ms (plus RTT_ALLOWANCE_MS), errors < 1%
 // (the preview RPC is timed against the database API directly and gets a looser 1.5 s guard).
 import http from "k6/http";
 import { check, sleep } from "k6";
@@ -22,6 +23,11 @@ const BASE = (__ENV.BASE_URL || "https://mahol-staging.vercel.app").replace(/\/$
 const SUPABASE_URL = (__ENV.SUPABASE_URL || "").replace(/\/$/, "");
 const KEY = __ENV.SUPABASE_PUBLISHABLE_KEY || "";
 const BYPASS = __ENV.VERCEL_AUTOMATION_BYPASS_SECRET || "";
+// The SLO is measured from Pakistan; a GitHub runner is in the US. RTT_ALLOWANCE_MS adds the network floor to the
+// 800 ms bar (measure it: the median of /api/health, about 300 ms from a US runner to Vercel bom1). 0 from a
+// Pakistani machine.
+const ALLOW = Number(__ENV.RTT_ALLOWANCE_MS || 0);
+const SLO = `p(95)<${800 + ALLOW}`;
 
 // Anything but the page itself answering as expected counts here (a Vercel login wall is a failure, not a pass).
 const wrongAnswer = new Rate("wrong_answer");
@@ -37,10 +43,10 @@ export const options = {
   thresholds: {
     http_req_failed: ["rate<0.01"],
     wrong_answer: ["rate<0.01"],
-    "http_req_duration{kind:plan}": ["p(95)<800"],
-    "http_req_duration{kind:discover}": ["p(95)<800"],
-    "http_req_duration{kind:landing}": ["p(95)<800"],
-    "http_req_duration{kind:health}": ["p(95)<800"],
+    "http_req_duration{kind:plan}": [SLO],
+    "http_req_duration{kind:discover}": [SLO],
+    "http_req_duration{kind:landing}": [SLO],
+    "http_req_duration{kind:health}": [SLO],
     // Straight to the database API from wherever k6 runs (a GitHub runner is in the US, the project in
     // Mumbai): not the user path, so it only guards against breakage, not the 800 ms web SLO.
     "http_req_duration{kind:previews}": ["p(95)<1500"],

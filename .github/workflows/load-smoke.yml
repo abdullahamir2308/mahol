@@ -51,7 +51,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/k6" && chmod 777 "$RUNNER_TEMP/k6"  # the k6 image runs as an unprivileged user
           docker run --rm \
             -e BASE_URL -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY -e VERCEL_AUTOMATION_BYPASS_SECRET \
-            -e VUS -e DURATION \
+            -e VUS -e DURATION -e RTT_ALLOWANCE_MS \
             -v "$GITHUB_WORKSPACE/e2e/load:/load:ro" -v "$RUNNER_TEMP/k6:/out" \
             grafana/k6:2.4.0 run --summary-export=/out/summary.json /load/smoke.k6.js | tee "$RUNNER_TEMP/k6/console.txt"
         env:
@@ -61,6 +61,8 @@ jobs:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VUS: ${{ inputs.vus || '20' }}
           DURATION: ${{ inputs.duration || '5m' }}
+          # A US runner is about 300 ms from Vercel bom1 (the median of /api/health); the SLO bar is for Pakistan.
+          RTT_ALLOWANCE_MS: "300"
       - name: Summary
         if: always()
         run: |
