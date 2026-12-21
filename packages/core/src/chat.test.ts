@@ -86,7 +86,17 @@ describe("toChatMessage", () => {
       subjectId: null,
       createdAt: "2026-12-20T10:00:00.123456+00:00",
       hidden: false,
+      anonymised: false,
     });
+  });
+
+  it("marks a deleted sender's anonymised message (W2.8), only for user messages", () => {
+    const meta = { anonymised: true };
+    expect(toChatMessage({ ...row, body: "[deleted]", metadata: meta })?.anonymised).toBe(true);
+    expect(toChatMessage({ ...row, metadata: { anonymised: "yes" } })?.anonymised).toBe(false);
+    expect(
+      toChatMessage({ ...row, kind: "system", body: "member_left", metadata: meta })?.anonymised,
+    ).toBe(false);
   });
 
   it("reads the event and the subject of a system message", () => {

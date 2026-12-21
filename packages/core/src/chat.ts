@@ -81,6 +81,11 @@ export interface ChatMessage {
   /** Raw database timestamp (microsecond precision matters for the pagination cursor). */
   createdAt: string;
   hidden: boolean;
+  /**
+   * The sender deleted their account (W2.8): the body is a placeholder (`[deleted]`). Show a localised
+   * "Message deleted" instead, never the body. Absent on messages this device is still sending.
+   */
+  anonymised?: boolean;
 }
 
 /** What Realtime and PostgREST give us for a `messages` row. Unknown columns are ignored. */
@@ -115,6 +120,7 @@ export function toChatMessage(row: unknown): ChatMessage | null {
     subjectId: subject.success ? subject.data : null,
     createdAt: r.created_at,
     hidden: Boolean(r.hidden_at),
+    anonymised: r.kind === "user" && meta.anonymised === true,
   };
 }
 
