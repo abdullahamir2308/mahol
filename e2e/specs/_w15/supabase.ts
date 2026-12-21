@@ -317,6 +317,17 @@ export async function cleanup(admin: Session, planIds: string[], cityId?: string
   if (cityId) await admin.client.from("cities").delete().eq("id", cityId);
 }
 
+/**
+ * Removes a throwaway city (admin). Call it AFTER the people who live in it are gone: profiles.city_id is
+ * ON DELETE RESTRICT, so deleting it earlier fails and leaves the city behind on a persistent local stack,
+ * where it later breaks the pgTAP `cities` assertions. Fails loudly instead of leaking.
+ */
+export async function removeCity(admin: Session, cityId: string | undefined) {
+  if (!cityId) return;
+  const { error } = await admin.client.from("cities").delete().eq("id", cityId);
+  if (error) throw new Error(`could not remove the test city: ${error.message}`);
+}
+
 /** The first live city with this slug (the demo seed has islamabad, lahore and peshawar). */
 export async function cityBySlug(client: SupabaseClient, slug: string): Promise<TestCity> {
   const { data, error } = await client

@@ -22,6 +22,7 @@ import {
   daysFromNow,
   liveCategories,
   loginInBrowser,
+  removeCity,
   signIn,
   SKIP_REASON,
   SUPABASE_ENABLED,
@@ -63,12 +64,7 @@ test.afterAll(async () => {
   await cleanupAfter({ planIds }); // plans, and the crews made from them
   await removePersons(...people);
   await removePeople(...staff);
-  // The city goes last: profiles.city_id is ON DELETE RESTRICT, so it can only go once nobody lives in it.
-  // (Deleting it first fails silently and leaves a city behind that later breaks pgTAP on a shared stack.)
-  if (admin && city) {
-    const { error } = await admin.client.from("cities").delete().eq("id", city.id);
-    if (error) throw new Error(`could not remove the test city: ${error.message}`);
-  }
+  if (admin) await removeCity(admin, city?.id); // last: nobody may live in it any more
 });
 
 async function newPerson(gender: "female" | "male", firstName: string): Promise<Person> {
