@@ -438,6 +438,9 @@ jobs:
           # runtime through `vercel deploy --env` only, and are never echoed.
           LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           LIMITER_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
+          # Staging-only Turnstile bypass for the smoke run (apps/web/lib/auth-smoke.ts). Runtime only,
+          # same mapping as above; release.yml never passes it, and the app ignores it unless APP_ENV=staging.
+          SMOKE_SECRET: ${{ secrets.SMOKE_BYPASS_SECRET }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
           vercel pull --yes --environment=production
@@ -450,6 +453,11 @@ jobs:
             echo "::warning title=OTP limiter not configured::Add the SUPABASE_SECRET_KEY secret to the staging environment; until then /auth/otp answers 503 on staging."
           fi
           if [ -n "$LIMITER_PEPPER" ]; then runtime+=(--env RATE_LIMIT_PEPPER="$LIMITER_PEPPER"); fi
+          if [ "${#SMOKE_SECRET}" -ge 32 ]; then
+            runtime+=(--env SMOKE_BYPASS_SECRET="$SMOKE_SECRET")
+          else
+            echo "::notice title=Smoke sign-in skipped::secret SMOKE_BYPASS_SECRET (32+ characters) is not set in the staging environment, so the smoke tests that sign in are skipped."
+          fi
           url="$(vercel deploy --prebuilt --prod "${runtime[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
@@ -465,6 +473,9 @@ jobs:
         env:
           E2E_BASE_URL: ${{ steps.web.outputs.url }}
           E2E_EXPECT_COMMIT: ${{ env.SHA }}
+          # Sent as x-mahol-smoke on /sign-in and /auth/otp of the deployment only (e2e/fixtures/auth.ts).
+          # Empty or absent: the sign-in smoke tests skip themselves.
+          SMOKE_BYPASS_SECRET: ${{ secrets.SMOKE_BYPASS_SECRET }}
 
       # The Sentry release (= SHA) is created and finalized by the build plugin above, with deploy
       # environment staging. TODO(observability): add a PostHog annotation (needs a PostHog personal API

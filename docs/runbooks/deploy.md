@@ -60,6 +60,7 @@ Production needs every credential; unlike staging it fails instead of skipping. 
 | `SUPABASE_SECRET_KEY` | GitHub Environment secret, passed at deploy with `vercel deploy --env` | secret in `staging` (a warning when missing; OTP then answers 503) | secret in `production`, or the Vercel project env; `release.yml` fails without either |
 | `RATE_LIMIT_PEPPER` | GitHub Environment secret, passed the same way | optional | optional (recommended) |
 | `APP_ENV` | set by the workflow at deploy (`--env`) | `staging` | `production` |
+| `SMOKE_BYPASS_SECRET` | GitHub Environment secret (32+ characters), passed at deploy with `vercel deploy --env` and to the smoke tests | secret in `staging`; without it the sign-in smoke tests skip (notice) | never set, never passed; the app ignores it unless `APP_ENV=staging` |
 
 `RATE_LIMIT_PEPPER` is the HMAC key for limiter keys. Without it, a pepper is derived from `SUPABASE_SECRET_KEY`, so rotating that key resets the counters (harmless). The workflows map the secrets to runtime-only names, so `next build` never sees the service-role key. `release.yml` checks the names with `vercel env ls` before building. Add the values with each CLI's own prompt (`gh secret set SUPABASE_SECRET_KEY --env staging`, `vercel env add TURNSTILE_SECRET_KEY production`), never in chat. Use a Turnstile widget whose hostnames list only that environment's domain. Limits and fail modes: `docs/DECISIONS.md` (2026-12-20).
 

@@ -1,6 +1,7 @@
 import { handleOtpRequest, otpLimitChecks } from "@/lib/auth-otp";
 import { SIGNUP_GATE_DISTINCT_ID } from "@/lib/auth-paths";
 import { isLocalEnv } from "@/lib/auth-env";
+import { SMOKE_HEADER, smokeBypassAllowed } from "@/lib/auth-smoke";
 import { turnstileSecret, verifyTurnstile } from "@/lib/auth-turnstile";
 import { isFeatureEnabled } from "@/lib/flags";
 import { logger, withRequestContext } from "@/lib/log";
@@ -88,6 +89,8 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
       required: limiterRequired(),
     },
     ip,
+    // Staging smoke runs only (APP_ENV=staging + secret header); production ignores the header.
+    captchaBypassed: smokeBypassAllowed(request.headers.get(SMOKE_HEADER)),
     allowSignup: () =>
       isFeatureEnabled("public_signup", SIGNUP_GATE_DISTINCT_ID, { sendEvents: false }),
     sendOtp: ({ phone, shouldCreateUser, locale }) =>

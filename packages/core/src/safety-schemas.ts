@@ -73,3 +73,11 @@ export const otpRequestBodySchema = z.object({
   locale: z.enum(["en", "ur"]).optional(),
 });
 export type OtpRequestBody = z.infer<typeof otpRequestBodySchema>;
+
+/**
+ * The same body when the server has accepted the staging smoke bypass (apps/web/lib/auth-smoke.ts):
+ * the Turnstile token may be absent, because automated smoke runs can't solve the widget.
+ */
+export const otpSmokeRequestBodySchema = otpRequestBodySchema.extend({
+  turnstileToken: z.string().max(TURNSTILE_TOKEN_MAX).optional(),
+});

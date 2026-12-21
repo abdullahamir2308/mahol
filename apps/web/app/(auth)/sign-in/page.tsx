@@ -2,9 +2,11 @@ import { pickMessages } from "@mahol/i18n";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "../../../lib/auth";
 import { continuePath, safeNextPath } from "../../../lib/auth-paths";
+import { SMOKE_HEADER, smokeBypassAllowed } from "../../../lib/auth-smoke";
 import { turnstileSiteKey } from "../../../lib/auth-turnstile";
 import { loadPhoneCountries } from "../../../lib/phone-countries";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
@@ -32,12 +34,16 @@ export default async function SignInPage({
 
   // Which countries can sign in is database config (allowed_phone_countries); Pakistan if unknown.
   // The `public_signup` gate is evaluated by POST /auth/otp (W2.5), not here.
-  const [messages, locale, countries, tTurnstile] = await Promise.all([
+  const [messages, locale, countries, tTurnstile, requestHeaders] = await Promise.all([
     getMessages(),
     getLocale(),
     createSupabaseServerClient().then(loadPhoneCountries),
     getTranslations("safety.turnstile"),
+    headers(),
   ]);
+  // Staging smoke run (lib/auth-smoke.ts): no widget; the form posts without a token and the route
+  // checks the same header again. Only a null site key reaches the browser, never the secret.
+  const smoke = smokeBypassAllowed(requestHeaders.get(SMOKE_HEADER));
   return (
     <AuthFrame>
       <NextIntlClientProvider messages={pickMessages(messages, ["ui", "auth", "brand"])}>
@@ -46,7 +52,7 @@ export default async function SignInPage({
           locale={locale}
           countries={countries}
           turnstile={{
-            siteKey: turnstileSiteKey(),
+            siteKey: smoke ? null : turnstileSiteKey(),
             label: tTurnstile("label"),
             failed: tTurnstile("failed"),
           }}

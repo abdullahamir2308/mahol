@@ -172,6 +172,77 @@ describe("handleOtpRequest", () => {
   });
 });
 
+describe("handleOtpRequest with the staging smoke bypass (route decides via lib/auth-smoke.ts)", () => {
+  const NO_TOKEN = { phone: PHONE, locale: "en" };
+
+  it("skips only Turnstile, logs one line without the phone, and still checks the limits", async () => {
+    const d = deps({ captchaBypassed: true, verifyCaptcha: null });
+    expect(await handleOtpRequest(NO_TOKEN, d)).toEqual({ status: 200, body: { ok: true } });
+    expect(d.limits.check).toHaveBeenCalledWith({ ip: "203.0.113.9", phone: PHONE });
+    expect(d.sendOtp).toHaveBeenCalledWith({ phone: PHONE, shouldCreateUser: true, locale: "en" });
+    const log = d.log as ReturnType<typeof vi.fn>;
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("otp.turnstile_bypassed", {});
+    expect(JSON.stringify(log.mock.calls)).not.toContain(PHONE);
+  });
+
+  it("does not call siteverify even when a token is sent", async () => {
+    const d = deps({ captchaBypassed: true });
+    expect((await handleOtpRequest(BODY, d)).status).toBe(200);
+    expect(d.verifyCaptcha).not.toHaveBeenCalled();
+  });
+
+  it("still refuses over-limit requests with 429", async () => {
+    const d = deps({
+      captchaBypassed: true,
+      limits: {
+        check: vi.fn(async () => ({
+          allowed: false as const,
+          rule: "otp_phone",
+          retryAfterSeconds: 120,
+        })),
+        required: true,
+      },
+    });
+    expect(await handleOtpRequest(NO_TOKEN, d)).toEqual({
+      status: 429,
+      body: { ok: false, error: "rate_limited", retryAfter: 120 },
+    });
+    expect(d.sendOtp).not.toHaveBeenCalled();
+  });
+
+  it("still requires the limiter where it is required", async () => {
+    const d = deps({ captchaBypassed: true, limits: { check: null, required: true } });
+    expect((await handleOtpRequest(NO_TOKEN, d)).status).toBe(503);
+    expect(d.sendOtp).not.toHaveBeenCalled();
+  });
+
+  it("still applies the sign-up gate and the country check", async () => {
+    const closed = deps({ captchaBypassed: true, allowSignup: async () => false });
+    await handleOtpRequest(NO_TOKEN, closed);
+    expect(closed.sendOtp).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldCreateUser: false }),
+    );
+    const foreign = deps({ captchaBypassed: true });
+    expect(await handleOtpRequest({ phone: "+15551234567" }, foreign)).toMatchObject({
+      status: 400,
+      body: { error: "invalid_phone" },
+    });
+    expect(foreign.sendOtp).not.toHaveBeenCalled();
+  });
+
+  it("without the bypass, a missing token is still refused before anything else", async () => {
+    const d = deps({ captchaBypassed: false });
+    expect(await handleOtpRequest(NO_TOKEN, d)).toMatchObject({
+      status: 400,
+      body: { error: "captcha_failed" },
+    });
+    expect(d.verifyCaptcha).not.toHaveBeenCalled();
+    expect(d.limits.check).not.toHaveBeenCalled();
+    expect(d.sendOtp).not.toHaveBeenCalled();
+  });
+});
+
 describe("otpLimitChecks", () => {
   it("checks IP (when known), then the phone per hour and per day", () => {
     expect(otpLimitChecks("203.0.113.9", PHONE).map((c) => c.rule.name)).toEqual([

@@ -17,6 +17,7 @@ import {
 } from "./safety";
 import {
   otpRequestBodySchema,
+  otpSmokeRequestBodySchema,
   privacySettingsSchema,
   reportInputSchema,
   verificationSubmitSchema,
@@ -239,6 +240,20 @@ describe("OTP request body", () => {
         locale: "fr",
       }).success,
     ).toBe(false);
+  });
+
+  it("lets only the smoke-bypass body omit the token (phone still checked)", () => {
+    const phone = "+923001234567";
+    expect(otpSmokeRequestBodySchema.safeParse({ phone }).success).toBe(true);
+    expect(otpSmokeRequestBodySchema.safeParse({ phone, turnstileToken: "" }).success).toBe(true);
+    expect(otpSmokeRequestBodySchema.safeParse({ phone: "+92" }).success).toBe(false);
+    expect(
+      otpSmokeRequestBodySchema.safeParse({
+        phone,
+        turnstileToken: "x".repeat(TURNSTILE_TOKEN_MAX + 1),
+      }).success,
+    ).toBe(false);
+    expect(otpRequestBodySchema.safeParse({ phone }).success).toBe(false);
   });
 
   it("keeps the limits sane", () => {

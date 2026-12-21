@@ -2009,6 +2009,14 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "delete_my_account": {
+                Args: Record<PropertyKey, never>;
+                Returns: Json;
+            };
+            "export_my_data": {
+                Args: Record<PropertyKey, never>;
+                Returns: Json;
+            };
             "get_plan_rating_summary": {
                 Args: {
                     "p_plan_id": string;

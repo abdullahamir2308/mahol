@@ -328,3 +328,61 @@ export async function hideMessage(
   });
   if (error) throw toMaholDbError(error);
 }
+
+// ------------------------------------------------------------------------------------------------
+// Data rights (W2.8, supabase/migrations/20261221100200_w28_security_fixes.sql)
+// ------------------------------------------------------------------------------------------------
+
+export interface DeleteMyAccountResult {
+  /** True when the account was already soft-deleted (or is gone): the call changed nothing. */
+  alreadyDeleted: boolean;
+  deletedAt: string | null;
+  membershipsCancelled: number;
+  plansCancelled: number;
+  familyLinksRevoked: number;
+  pushSubscriptionsRemoved: number;
+  messagesAnonymised: number;
+}
+
+/**
+ * Soft-deletes the signed-in user's own account: leaves plans that haven't ended (no reliability
+ * penalty), cancels hosted plans that haven't started, revokes family links, removes push
+ * subscriptions and anonymises their chat messages. Idempotent.
+ *
+ * Call it with the USER's session. When it resolves, the server (never the browser) must call
+ * `auth.admin.deleteUser(userId)` with the service role, then sign the user out. The auth delete
+ * cascades the profile and its rows; a retry of this function after a failed auth delete is safe.
+ */
+export async function deleteMyAccount(client: MaholClient): Promise<DeleteMyAccountResult> {
+  const raw = unwrap(await client.rpc("delete_my_account")) as Record<string, unknown>;
+  const num = (key: string): number => (typeof raw[key] === "number" ? (raw[key] as number) : 0);
+  return {
+    alreadyDeleted: raw.already_deleted === true,
+    deletedAt: typeof raw.deleted_at === "string" ? raw.deleted_at : null,
+    membershipsCancelled: num("memberships_cancelled"),
+    plansCancelled: num("plans_cancelled"),
+    familyLinksRevoked: num("family_links_revoked"),
+    pushSubscriptionsRemoved: num("push_subscriptions_removed"),
+    messagesAnonymised: num("messages_anonymised"),
+  };
+}
+
+/** The document export_my_data() returns (snake_case, as stored). */
+export interface MyDataExport {
+  exported_at: string;
+  profile: Record<string, unknown> & { id: string; phone: string | null; interests: string[] };
+  memberships: Record<string, unknown>[];
+  messages: { id: string; plan_id: string; body: string; created_at: string; hidden: boolean }[];
+  ratings: { plan_id: string; score: number; comment: string | null; created_at: string }[];
+  follows: { following: { user_id: string; created_at: string }[]; followers_count: number };
+  blocks: { user_id: string; created_at: string }[];
+  reports: Record<string, unknown>[];
+}
+
+/**
+ * The signed-in user's own data (profile, memberships, messages, ratings, follows, blocks they made,
+ * reports they filed) as one JSON document for a download. `account_inactive` after deletion.
+ */
+export async function exportMyData(client: MaholClient): Promise<MyDataExport> {
+  return unwrap(await client.rpc("export_my_data")) as unknown as MyDataExport;
+}

@@ -10,6 +10,7 @@ import {
   deleteUserByPhone,
   enterCodeViaUi,
   findUserIdByPhone,
+  openSignIn,
   requestCodeViaUi,
   signInAs,
   signInFreshWithApi,
@@ -196,7 +197,7 @@ test.describe("auth and onboarding", () => {
   test("a wrong code shows a human-readable error, with the resend timer running", async ({
     page,
   }) => {
-    await page.goto(signInUrl());
+    await openSignIn(page);
     await requestCodeViaUi(page, TEST_USERS[4].national);
     // Resend is disabled while the countdown runs (m:ss).
     const resend = page.locator("#main form button", { hasText: /\d:\d\d/ });

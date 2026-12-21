@@ -22,7 +22,9 @@ The Supabase CLI is the `supabase` devDependency here (no global install needed)
 whole table) and `ADD CONSTRAINT … NOT VALID` before any `ALTER POLICY` / `CREATE OR REPLACE` on
 the same table, or in their own migration, and `VALIDATE` in a separate one. Each migration is one
 transaction, so a scan that runs after an `ACCESS EXCLUSIVE` lock is taken holds that lock for the
-whole scan.
+whole scan. New indexes on large tables (messages, notifications, plan_members, audit_log): `CREATE INDEX
+CONCURRENTLY` in a migration of its own (it can't run inside a transaction), never mixed with other
+statements (W2.8 review, L2).
 
 ### CI (wired by W1.1)
 
@@ -186,9 +188,28 @@ Every read path below applies audience, `hide_from_men` and blocks (both directi
 - `create_family_link(plan)` returns the token once (`/f/<token>`); `resolve_family_link(token)`
   (anon) returns safe fields or nothing; `revoke_family_link(id)`.
 - Host verification: upload to `host-verifications/<uid>/<random>-{front,back,selfie}.{jpg,webp}`
-  with the user's session, then `submit_host_verification`. Moderators read via signed URLs.
+  with the user's session, then `submit_host_verification`. Storage reads (W2.8): the owner, and a
+  moderator only for the three files of a PENDING request they opened through
+  `admin_view_verification(id)` in the last five minutes (the RPC writes the `verification.view`
+  audit row and the grant). So: call the RPC with the moderator's own session first, then sign the
+  returned paths (300 s). Target (follow-up): sign server-side with a service-role client after the
+  RPC, then a contract migration drops the moderator branch of `host_verifications_select_own_or_viewed`.
 - Moderation (moderators; admins for roles/staff): `moderate_report`, `hide_message`,
   `decide_host_verification`, `set_user_status`, `set_user_role`; all write `audit_log`.
+- Data rights (W2.8): `delete_my_account()` (`deleteMyAccount`) with the user's own session
+  leaves plans that haven't ended (normal cancel path, no late-cancel penalty), cancels hosted plans
+  that haven't started (members get `plan_cancelled`), revokes family links, deletes push
+  subscriptions, anonymises their chat messages (body `[deleted]`, metadata `{"anonymised": true}`;
+  render a localised "message deleted") and soft-deletes the profile. Idempotent
+  (`alreadyDeleted`). Then the server calls `auth.admin.deleteUser(uid)` with the service role and
+  signs the user out; if that fails, retrying both steps is safe. `export_my_data()`
+  (`exportMyData`) returns the caller's own profile (with phone), memberships, messages, ratings,
+  people they follow (followers as a count), blocks they made and reports they filed;
+  `account_inactive` after deletion.
+- Chat: messages from banned or suspended senders are hidden from members (moderators still see
+  them under review); deleted senders' anonymised rows stay. `create_crew_from_plan` skips
+  `hide_from_men` members when the creator isn't a woman. `get_plan_rating_summary` leaves out
+  comments across a block between the rater and the viewer or the host.
 - Account deletion is `auth.admin.deleteUser` (server-side only). The cascade's AFTER triggers
   run as `supabase_auth_admin`, which can't execute `private.*` helpers: an invoker trigger on any
   table below `profiles` must not call one for non-API roles (see `audit_api_write`). Covered by
