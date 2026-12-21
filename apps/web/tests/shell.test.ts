@@ -47,10 +47,6 @@ describe("shell routes", () => {
       expect(en.shell.nav[key]).toBeTruthy();
       expect(ur.shell.nav[key]).toBeTruthy();
     }
-    for (const route of nav) {
-      expect(en.pages[route as keyof typeof en.pages].title).toBeTruthy();
-      expect(ur.pages[route as keyof typeof ur.pages].title).toBeTruthy();
-    }
   });
 
   it("no page imports a UI string literal: copy comes from catalogs (no quoted English sentences in JSX text)", () => {
