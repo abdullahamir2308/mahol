@@ -55,7 +55,10 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [
           ...ENFORCED_SECURITY_HEADERS,
-          { key: CSP_REPORT_ONLY, value: buildCsp({ dev: process.env.NODE_ENV === "development" }) },
+          {
+            key: CSP_REPORT_ONLY,
+            value: buildCsp({ dev: process.env.NODE_ENV === "development" }),
+          },
         ],
       },
       {

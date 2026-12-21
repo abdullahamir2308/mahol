@@ -133,7 +133,9 @@ describe("proxy", () => {
   it("leaves the CSP to next.config.ts (static, no per-request nonce)", async () => {
     for (const response of [await proxy(request("/")), await proxy(request("/plans"))]) {
       expect(response.headers.get("content-security-policy-report-only")).toBeNull();
-      expect(response.headers.get("x-middleware-request-content-security-policy-report-only")).toBeNull();
+      expect(
+        response.headers.get("x-middleware-request-content-security-policy-report-only"),
+      ).toBeNull();
     }
   });
 

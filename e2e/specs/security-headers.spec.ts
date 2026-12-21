@@ -27,8 +27,7 @@ test.describe("headers", () => {
     expect(h["permissions-policy"]).toContain("geolocation=()");
     expect(h["permissions-policy"]).toContain("microphone=()");
     const csp = h["content-security-policy-report-only"] ?? "";
-    const directive = (name: string) =>
-      csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
+    const directive = (name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
     expect(directive("default-src")).toBe("default-src 'self'");
     expect(directive("script-src")).toContain("'self'");
     expect(directive("script-src")).toContain("https://challenges.cloudflare.com");
