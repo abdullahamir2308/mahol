@@ -169,14 +169,24 @@ describe("Phase 2 RPC wrappers", () => {
               avatar_path: "a/1.webp",
               blocked_at: "2026-12-20T10:00:00Z",
             },
-            { blocked_id: OTHER, display_name: null, avatar_path: null, blocked_at: "2026-12-19T10:00:00Z" },
+            {
+              blocked_id: OTHER,
+              display_name: null,
+              avatar_path: null,
+              blocked_at: "2026-12-19T10:00:00Z",
+            },
           ],
           error: null,
         },
       ],
     });
     expect(await listMyBlocks(client)).toEqual([
-      { userId: USER, displayName: "Ayesha R.", avatarPath: "a/1.webp", blockedAt: "2026-12-20T10:00:00Z" },
+      {
+        userId: USER,
+        displayName: "Ayesha R.",
+        avatarPath: "a/1.webp",
+        blockedAt: "2026-12-20T10:00:00Z",
+      },
       { userId: OTHER, displayName: null, avatarPath: null, blockedAt: "2026-12-19T10:00:00Z" },
     ]);
     expect(rpcCalls[0]?.fn).toBe("list_my_blocks");
@@ -184,7 +194,9 @@ describe("Phase 2 RPC wrappers", () => {
 
   it("listMyBlocks surfaces not_authenticated", async () => {
     const { client } = createFakeClient({
-      "rpc:list_my_blocks": [{ data: null, error: { message: "not_authenticated", code: "42501" } }],
+      "rpc:list_my_blocks": [
+        { data: null, error: { message: "not_authenticated", code: "42501" } },
+      ],
     });
     await expect(listMyBlocks(client)).rejects.toMatchObject({ code: "not_authenticated" });
   });

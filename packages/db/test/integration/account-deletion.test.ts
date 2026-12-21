@@ -87,7 +87,9 @@ describe("auth.admin.deleteUser", () => {
   it("deletes a host with plans, chat, follows, blocks, reports and push subscriptions", async () => {
     const { error } = await authAdmin.auth.admin.deleteUser(host);
     expect(error).toBeNull();
-    const [row] = await sql<{ profiles: number; plans: number; members: number; follows: number; messages: number }[]>`
+    const [row] = await sql<
+      { profiles: number; plans: number; members: number; follows: number; messages: number }[]
+    >`
       select (select count(*)::int from public.profiles where id = ${host}) as profiles,
              (select count(*)::int from public.plans where host_id = ${host}) as plans,
              (select count(*)::int from public.plan_members where user_id = ${host}) as members,

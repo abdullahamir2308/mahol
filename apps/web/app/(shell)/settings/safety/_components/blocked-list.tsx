@@ -1,24 +1,19 @@
 "use client";
 
 import { unblockUserAction } from "@/components/safety/actions";
-import { Button, Dialog, useToast } from "@mahol/ui";
+import { Avatar, Button, Dialog, useToast } from "@mahol/ui";
 import { UserX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-
-export interface BlockedPerson {
-  userId: string;
-  /** Already formatted ("Blocked on 20 Dec 2026"). */
-  since: string;
-}
+import type { BlockedListItem } from "../_lib/blocked";
 
 /**
- * S14 blocked people, each with Unblock (confirmed). Names aren't shown: get_public_profiles hides
- * blocked people from both sides, so the list identifies rows by date (follow-up: a definer
- * `list_my_blocks()` that returns the first name to the blocker).
+ * S14 blocked people, each with Unblock (confirmed). Names come from `list_my_blocks()` (first
+ * name + last initial); when the privacy rules hide one (hide_from_men, banned or deleted
+ * accounts) the row says "Blocked person" and can still be unblocked.
  */
-export function BlockedList({ people }: { people: BlockedPerson[] }) {
+export function BlockedList({ people }: { people: BlockedListItem[] }) {
   const t = useTranslations("safety.blocked");
   const { toast } = useToast();
   const router = useRouter();
@@ -52,14 +47,20 @@ export function BlockedList({ people }: { people: BlockedPerson[] }) {
       <ul className="flex flex-col divide-y divide-line" data-testid="blocked-list">
         {people.map((person) => (
           <li key={person.userId} className="flex items-center gap-3 py-3">
-            <span
-              aria-hidden="true"
-              className="flex size-10 shrink-0 items-center justify-center rounded-pill bg-sand"
-            >
-              <UserX className="size-5 text-muted" />
-            </span>
+            {person.name ? (
+              <Avatar person={{ name: person.name }} />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex size-9 shrink-0 items-center justify-center rounded-pill bg-sand"
+              >
+                <UserX className="size-5 text-muted" />
+              </span>
+            )}
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body font-medium text-ink">{t("person")}</span>
+              <span className="truncate text-body font-medium text-ink" dir="auto">
+                {person.name ?? t("person")}
+              </span>
               <span className="text-meta text-muted">{person.since}</span>
             </div>
             <Button variant="secondary" onClick={() => setTarget(person.userId)}>
