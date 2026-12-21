@@ -18,7 +18,7 @@ export const Default: Story = () => (
       </Button>
     </Group>
     <Group title="Large, full width, with icons">
-      <Button size="lg" fullWidth endIcon={<ArrowRight className="size-5" />}>
+      <Button size="lg" fullWidth endIcon={<ArrowRight className="size-5 rtl:rotate-180" />}>
         Continue
       </Button>
       <Button variant="secondary" startIcon={<Share2 className="size-5" />}>
