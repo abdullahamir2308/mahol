@@ -116,6 +116,30 @@ export async function unblockUser(client: MaholClient, userId: string): Promise<
   return unwrap(await client.rpc("unblock_user", { p_user_id: userId }));
 }
 
+export interface BlockedPerson {
+  userId: string;
+  /** First name + last initial ("Ayesha R."); null when privacy rules hide it from the caller. */
+  displayName: string | null;
+  /** Storage path of the photo when photo_visibility lets the caller see it; otherwise null. */
+  avatarPath: string | null;
+  blockedAt: string;
+}
+
+/**
+ * The caller's own blocks, newest first (at most 500). Only the blocker sees them; names and
+ * photos follow the public_profiles rules (null for hide_from_men profiles when the caller isn't a
+ * woman, and for banned, suspended or deleted accounts), but the row is always there to unblock.
+ */
+export async function listMyBlocks(client: MaholClient): Promise<BlockedPerson[]> {
+  const rows = unwrap(await client.rpc("list_my_blocks"));
+  return rows.map((row) => ({
+    userId: row.blocked_id,
+    displayName: (row.display_name as string | null) ?? null,
+    avatarPath: (row.avatar_path as string | null) ?? null,
+    blockedAt: row.blocked_at,
+  }));
+}
+
 export async function reportContent(
   client: MaholClient,
   target: { type: ReportTarget; id: string },

@@ -2100,6 +2100,15 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "list_my_blocks": {
+                Args: Record<PropertyKey, never>;
+                Returns: {
+                    "avatar_path": string;
+                    "blocked_at": string;
+                    "blocked_id": string;
+                    "display_name": string;
+                }[];
+            };
             "list_phone_countries": {
                 Args: Record<PropertyKey, never>;
                 Returns: {
