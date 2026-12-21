@@ -1,18 +1,15 @@
 "use client";
 
-import { cleanUpPushBeforeSignOut } from "@/app/(auth)/_components/sign-out-button";
-import { resetAnalytics } from "@/lib/analytics";
 import { matchesDeleteConfirmation } from "@mahol/core";
-import { Button, buttonClassName, Dialog, Input } from "@mahol/ui";
-import { CircleCheck } from "lucide-react";
+import { Button, Dialog, Input } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useState, useTransition, type FormEvent } from "react";
 import { deleteAccountAction } from "../actions";
 
 /**
  * S18 "Delete account" (W2.8): a confirmation dialog where the person types the word shown in their
- * language. The server action deletes the account and signs this device out; afterwards this browser
- * forgets its push subscription and analytics identity, and the page says it's done.
+ * language. The server action deletes the account, signs this device out and redirects to
+ * /auth/account-deleted, which says it's done and makes this browser forget push and analytics.
  */
 export function DeleteAccount() {
   const t = useTranslations("safety.data.delete");
@@ -20,7 +17,6 @@ export function DeleteAccount() {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
   const [pending, startTransition] = useTransition();
   const matches = matchesDeleteConfirmation(typed, [word]);
 
@@ -34,40 +30,13 @@ export function DeleteAccount() {
     setError(null);
     startTransition(async () => {
       try {
+        // Resolves only with an error: on success the action redirects.
         const result = await deleteAccountAction({ confirmation: typed });
-        if (result.status === "error") {
-          setError(result.message);
-          return;
-        }
-        resetAnalytics();
-        // Server rows are already gone; this unsubscribes the browser itself (best effort, bounded).
-        await cleanUpPushBeforeSignOut();
-        setOpen(false);
-        setDone(true);
+        if (result?.status === "error") setError(result.message);
       } catch {
         setError(t("errors.failed"));
       }
     });
-  }
-
-  if (done) {
-    return (
-      <div
-        role="status"
-        data-testid="account-deleted"
-        className="flex flex-col items-start gap-3 rounded-input bg-sand p-4"
-      >
-        <span className="flex items-center gap-2 text-heading">
-          <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-accent-text" />
-          {t("done.title")}
-        </span>
-        <p className="text-body text-muted">{t("done.description")}</p>
-        {/* A full page load: nothing of the signed-in app stays in memory. */}
-        <a href="/" className={buttonClassName({ variant: "secondary" })}>
-          {t("done.home")}
-        </a>
-      </div>
-    );
   }
 
   return (

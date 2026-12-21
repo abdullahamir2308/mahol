@@ -31,6 +31,11 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ delete: (name: string) => mocks.deleted.push(name) }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`REDIRECT ${path}`);
+  },
+}));
 vi.mock("next-intl/server", () => ({
   // Echoes the key (and the word) so tests can tell the messages apart.
   getTranslations:
@@ -64,11 +69,13 @@ describe("deleteAccountAction", () => {
       });
     }
     expect(mocks.deleteAccount).not.toHaveBeenCalled();
-    expect(await deleteAccountAction({ confirmation: " حذف " })).toEqual({ status: "ok" });
+    await expect(deleteAccountAction({ confirmation: " حذف " })).rejects.toThrow("REDIRECT");
   });
 
-  it("deletes the signed-in user's account, then signs this device out and clears the app cookies", async () => {
-    expect(await deleteAccountAction({ confirmation: "DELETE" })).toEqual({ status: "ok" });
+  it("deletes the signed-in user's account, signs this device out, clears the app cookies, then redirects", async () => {
+    await expect(deleteAccountAction({ confirmation: "DELETE" })).rejects.toThrow(
+      "REDIRECT /auth/account-deleted",
+    );
     expect(mocks.deleteAccount).toHaveBeenCalledWith(expect.anything(), ME);
     expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(mocks.deleted.sort()).toEqual(["mahol-onboarded", "mahol-push-device"]);

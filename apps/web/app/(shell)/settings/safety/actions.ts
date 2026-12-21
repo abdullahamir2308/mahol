@@ -20,6 +20,9 @@ import { loadMessages } from "@mahol/i18n/messages";
 import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+
+const ACCOUNT_DELETED_PATH = "/auth/account-deleted";
 
 export type PrivacyResult = { status: "ok" } | { status: "error"; code: string; message: string };
 
@@ -53,19 +56,18 @@ export const updatePrivacyAction = withActionContext(
   },
 );
 
-export type DeleteAccountActionResult =
-  | { status: "ok" }
-  | {
-      status: "error";
-      code: "invalid_input" | "not_authenticated" | "unavailable" | "failed";
-      message: string;
-    };
+export type DeleteAccountActionResult = {
+  status: "error";
+  code: "invalid_input" | "not_authenticated" | "unavailable" | "failed";
+  message: string;
+};
 
 /**
  * S18 "Delete account" (W2.8 M5). The person typed the confirmation word (either language's word is
  * accepted, so switching language mid-way can't trap anyone). Then lib/account/delete.ts runs
  * delete_my_account() with their own session and, only after it succeeded, removes the auth user with
- * the service role. On success this device is signed out. Retrying after any failure is safe.
+ * the service role. On success this device is signed out and sent to /auth/account-deleted (the
+ * action never resolves then). Retrying after any failure is safe.
  */
 export const deleteAccountAction = withActionContext(
   "deleteAccount",
@@ -101,6 +103,7 @@ export const deleteAccountAction = withActionContext(
     const jar = await cookies();
     jar.delete(ONBOARDED_COOKIE);
     jar.delete(PUSH_DEVICE_COOKIE);
-    return { status: "ok" };
+    // A public page: this one needs a session, which is gone now.
+    redirect(ACCOUNT_DELETED_PATH);
   },
 );

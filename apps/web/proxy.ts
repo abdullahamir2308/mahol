@@ -9,6 +9,7 @@ import {
 } from "./lib/auth-paths";
 import { isProfileOnboarded, ONBOARDING_COLUMNS, onboardedCookieOptions } from "./lib/auth-profile";
 import { REQUEST_ID_HEADER, resolveRequestId } from "./lib/log/context";
+import { buildCsp, createNonce, CSP_REPORT_ONLY } from "./lib/security/headers";
 import { updateSession } from "./lib/supabase/proxy";
 
 /**
@@ -20,6 +21,8 @@ import { updateSession } from "./lib/supabase/proxy";
  *  4. Signed-in users who haven't finished onboarding go to /onboarding?next=<path>.
  *  5. Every response (redirects too) carries an `x-request-id`, also forwarded to the app
  *     (docs/runbooks/oncall.md, "Request ids").
+ *  6. Every response carries the Content-Security-Policy (report-only for now, W2.8 M1) with a fresh
+ *     nonce; the same header on the forwarded request lets Next.js put the nonce on its scripts.
  * The database (RLS) remains the real access control; this only routes people.
  */
 export async function proxy(request: NextRequest) {
@@ -27,13 +30,16 @@ export async function proxy(request: NextRequest) {
   const here = `${pathname}${search}`;
   const requestId = resolveRequestId(request.headers.get(REQUEST_ID_HEADER));
   const session = await updateSession(request);
+  const csp = buildCsp({ nonce: createNonce(), dev: process.env.NODE_ENV === "development" });
 
   // Built after updateSession so refreshed auth cookies are forwarded to Server Components.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(PATHNAME_HEADER, here);
   requestHeaders.set(REQUEST_ID_HEADER, requestId); // handlers and server actions log with it
+  requestHeaders.set(CSP_REPORT_ONLY, csp); // Next.js reads the nonce from here
   const finish = <T extends NextResponse>(response: T): T => {
     response.headers.set(REQUEST_ID_HEADER, requestId); // the browser and support can quote it
+    response.headers.set(CSP_REPORT_ONLY, csp);
     return session.applyTo(response);
   };
   const pass = () => finish(NextResponse.next({ request: { headers: requestHeaders } }));

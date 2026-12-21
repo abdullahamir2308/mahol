@@ -1,0 +1,144 @@
+/**
+ * Security headers (W2.8 M1; docs/DECISIONS.md 2026-12-12 promised a strict CSP in Phase 2).
+ *
+ *  - Enforced on every route (next.config.ts `headers()`): no framing (`X-Frame-Options: DENY` and
+ *    `frame-ancestors 'none'`), `nosniff`, `strict-origin-when-cross-origin` (the S15 share page keeps
+ *    `no-referrer`), and a Permissions-Policy that turns powerful features off (camera stays allowed
+ *    for our own pages on /verify only).
+ *  - The full Content-Security-Policy runs in REPORT-ONLY mode first (set per request by proxy.ts with
+ *    a fresh nonce; Next.js puts the nonce on its own scripts). Violations show in the browser console
+ *    and, when Sentry is configured, in Sentry. Switch to enforcing once staging is clean.
+ *
+ * Pure functions, no Next.js imports, so next.config.ts, the proxy and the tests share them.
+ */
+
+type Env = Record<string, string | undefined>;
+
+export const CSP_REPORT_ONLY = "Content-Security-Policy-Report-Only";
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
+/** `https://host[:port]` of a URL, or null when it isn't one. */
+function originOf(value: string | undefined): string | null {
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The ws(s) twin of an http(s) origin (Supabase Realtime). */
+const wsOrigin = (origin: string) => origin.replace(/^http/, "ws");
+
+/** Sentry's CSP report endpoint for a DSN (`https://KEY@HOST/PROJECT`), or null. */
+export function sentryReportUri(dsn: string | undefined): string | null {
+  if (!dsn?.trim()) return null;
+  try {
+    const url = new URL(dsn.trim());
+    const project = url.pathname.replace(/^\/+|\/+$/g, "");
+    if (url.protocol !== "https:" || !url.username || !/^\d+$/.test(project)) return null;
+    return `https://${url.host}/api/${project}/security/?sentry_key=${url.username}`;
+  } catch {
+    return null;
+  }
+}
+
+/** PostHog's ingest host and its static-assets twin (`us.i.posthog.com` -> `us-assets.i.posthog.com`). */
+function posthogOrigins(host: string | undefined, key: string | undefined): string[] {
+  if (!key?.trim()) return [];
+  const origin = originOf(host) ?? "https://us.i.posthog.com";
+  const region = /^https:\/\/([a-z]+)\.i\.posthog\.com$/.exec(origin)?.[1];
+  return region ? [origin, `https://${region}-assets.i.posthog.com`] : [origin];
+}
+
+export interface CspInput {
+  /** Base64 nonce for this response. */
+  nonce: string;
+  /** `next dev` needs eval for React's dev tooling. */
+  dev?: boolean;
+  env?: Env;
+}
+
+/** The Content-Security-Policy (sent report-only for now) for one HTML response. */
+export function buildCsp({ nonce, dev = false, env = process.env }: CspInput): string {
+  const supabase = originOf(env.NEXT_PUBLIC_SUPABASE_URL);
+  const sentry = originOf(env.NEXT_PUBLIC_SENTRY_DSN?.replace(/\/\/[^@/]*@/, "//"));
+  const report = sentryReportUri(env.NEXT_PUBLIC_SENTRY_DSN);
+  const connect = [
+    "'self'",
+    ...(supabase ? [supabase, wsOrigin(supabase)] : []),
+    ...(sentry ? [sentry] : []),
+    ...posthogOrigins(env.NEXT_PUBLIC_POSTHOG_HOST, env.NEXT_PUBLIC_POSTHOG_KEY),
+    TURNSTILE_ORIGIN,
+  ];
+  const directives: [string, ...string[]][] = [
+    ["default-src", "'self'"],
+    // strict-dynamic: scripts our nonced scripts load (Turnstile, PostHog extensions) are allowed;
+    // host sources are only a fallback for browsers without strict-dynamic.
+    [
+      "script-src",
+      "'self'",
+      `'nonce-${nonce}'`,
+      "'strict-dynamic'",
+      TURNSTILE_ORIGIN,
+      ...(dev ? ["'unsafe-eval'"] : []),
+    ],
+    // React renders style="" attributes; no stylesheet comes from anywhere else.
+    ["style-src", "'self'", "'unsafe-inline'"],
+    ["img-src", "'self'", "data:", "blob:", ...(supabase ? [supabase] : [])],
+    ["font-src", "'self'", "data:"],
+    ["connect-src", ...connect],
+    ["frame-src", TURNSTILE_ORIGIN],
+    ["worker-src", "'self'"],
+    ["manifest-src", "'self'"],
+    ["object-src", "'none'"],
+    ["base-uri", "'none'"],
+    ["form-action", "'self'"],
+    ["frame-ancestors", "'none'"],
+    ...(report ? ([["report-uri", report]] as [string, ...string[]][]) : []),
+  ];
+  return directives.map((d) => d.join(" ")).join("; ");
+}
+
+/** A fresh base64 nonce (128 random bits). */
+export function createNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+const OFF = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+
+export const PERMISSIONS_POLICY = OFF;
+/** /verify takes the CNIC and selfie photos (file inputs with `capture`; camera for our origin only). */
+export const PERMISSIONS_POLICY_VERIFY = OFF.replace("camera=()", "camera=(self)");
+
+/** Headers enforced on every route; later entries in next.config.ts may override per path. */
+export const ENFORCED_SECURITY_HEADERS: { key: string; value: string }[] = [
+  { key: "X-Frame-Options", value: "DENY" },
+  // Enforced on its own so framing is blocked even while the full policy is report-only.
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
+];
+
+/**
+ * L6: staging and production must know their public origin (share links, Open Graph, the OTP route's
+ * allowed hosts); falling back to the request's Host header there is not acceptable. Returns the
+ * problem, or null when fine. "Deployed" = a Vercel production build (staging's Vercel project deploys
+ * to its production target too) or an explicit staging/production app env.
+ */
+export function siteUrlProblem(env: Env = process.env): string | null {
+  const appEnv = (env.APP_ENV || env.NEXT_PUBLIC_APP_ENV || "").trim().toLowerCase();
+  const deployed =
+    env.VERCEL_ENV === "production" || appEnv === "staging" || appEnv === "production";
+  if (!deployed) return null;
+  const raw = env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!raw) return "NEXT_PUBLIC_SITE_URL is not set (required on staging and production).";
+  const origin = originOf(raw);
+  if (!origin || !origin.startsWith("https://")) {
+    return `NEXT_PUBLIC_SITE_URL must be an https:// URL on staging and production (got "${raw}").`;
+  }
+  return null;
+}
