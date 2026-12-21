@@ -5,9 +5,11 @@
  *    `frame-ancestors 'none'`), `nosniff`, `strict-origin-when-cross-origin` (the S15 share page keeps
  *    `no-referrer`), and a Permissions-Policy that turns powerful features off (camera stays allowed
  *    for our own pages on /verify only).
- *  - The full Content-Security-Policy runs in REPORT-ONLY mode first (set per request by proxy.ts with
- *    a fresh nonce; Next.js puts the nonce on its own scripts). Violations show in the browser console
- *    and, when Sentry is configured, in Sentry. Switch to enforcing once staging is clean.
+ *  - The full Content-Security-Policy runs in REPORT-ONLY mode first. It is static (the same string for
+ *    every response, set by next.config.ts `headers()`) and has no nonce: a nonce must be fresh per
+ *    request, which forces dynamic rendering and breaks prerendered/CDN-cached pages (a nonce baked in
+ *    at build time blocks every script on them; docs/DECISIONS.md 2026-12-22). Violations show in the
+ *    browser console and, when Sentry is configured, in Sentry. Switch to enforcing once staging is clean.
  *
  * Pure functions, no Next.js imports, so next.config.ts, the proxy and the tests share them.
  */
@@ -53,35 +55,36 @@ function posthogOrigins(host: string | undefined, key: string | undefined): stri
 }
 
 export interface CspInput {
-  /** Base64 nonce for this response. */
-  nonce: string;
   /** `next dev` needs eval for React's dev tooling. */
   dev?: boolean;
   env?: Env;
 }
 
-/** The Content-Security-Policy (sent report-only for now) for one HTML response. */
-export function buildCsp({ nonce, dev = false, env = process.env }: CspInput): string {
+/** The Content-Security-Policy (sent report-only for now); identical for every response. */
+export function buildCsp({ dev = false, env = process.env }: CspInput = {}): string {
   const supabase = originOf(env.NEXT_PUBLIC_SUPABASE_URL);
   const sentry = originOf(env.NEXT_PUBLIC_SENTRY_DSN?.replace(/\/\/[^@/]*@/, "//"));
   const report = sentryReportUri(env.NEXT_PUBLIC_SENTRY_DSN);
+  const posthog = posthogOrigins(env.NEXT_PUBLIC_POSTHOG_HOST, env.NEXT_PUBLIC_POSTHOG_KEY);
   const connect = [
     "'self'",
     ...(supabase ? [supabase, wsOrigin(supabase)] : []),
     ...(sentry ? [sentry] : []),
-    ...posthogOrigins(env.NEXT_PUBLIC_POSTHOG_HOST, env.NEXT_PUBLIC_POSTHOG_KEY),
+    ...posthog,
     TURNSTILE_ORIGIN,
   ];
   const directives: [string, ...string[]][] = [
     ["default-src", "'self'"],
-    // strict-dynamic: scripts our nonced scripts load (Turnstile, PostHog extensions) are allowed;
-    // host sources are only a fallback for browsers without strict-dynamic.
+    // 'unsafe-inline' is for Next.js's inline bootstrap scripts: their content differs per page, so
+    // hashes don't hold, and a nonce would force dynamic rendering. Remote scripts stay limited to the
+    // hosts below (PostHog loads its extensions from its assets host); object-src, base-uri,
+    // form-action and frame-ancestors stay strict.
     [
       "script-src",
       "'self'",
-      `'nonce-${nonce}'`,
-      "'strict-dynamic'",
+      "'unsafe-inline'",
       TURNSTILE_ORIGIN,
+      ...posthog.filter((origin) => origin.includes("-assets.")),
       ...(dev ? ["'unsafe-eval'"] : []),
     ],
     // React renders style="" attributes; no stylesheet comes from anywhere else.
@@ -93,18 +96,12 @@ export function buildCsp({ nonce, dev = false, env = process.env }: CspInput): s
     ["worker-src", "'self'"],
     ["manifest-src", "'self'"],
     ["object-src", "'none'"],
-    ["base-uri", "'none'"],
+    ["base-uri", "'self'"],
     ["form-action", "'self'"],
     ["frame-ancestors", "'none'"],
     ...(report ? ([["report-uri", report]] as [string, ...string[]][]) : []),
   ];
   return directives.map((d) => d.join(" ")).join("; ");
-}
-
-/** A fresh base64 nonce (128 random bits). */
-export function createNonce(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return btoa(String.fromCharCode(...bytes));
 }
 
 const OFF = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
