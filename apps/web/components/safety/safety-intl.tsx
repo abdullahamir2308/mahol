@@ -3,7 +3,7 @@ import { getMessages } from "next-intl/server";
 import type { ReactNode } from "react";
 
 type Messages = Awaited<ReturnType<typeof getMessages>>;
-export type SafetySection = "report" | "block" | "menu" | "blocked" | "visibility";
+export type SafetySection = "report" | "block" | "menu" | "blocked" | "visibility" | "data";
 
 /** Just the catalog parts the safety islands need: `ui` (sheets) and the chosen `safety.*` sections. */
 export function pickSafetyMessages(

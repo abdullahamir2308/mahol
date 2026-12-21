@@ -5,16 +5,18 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { canHideFromMen, verificationState, type PhotoVisibility } from "@mahol/core";
 import { listMyBlocks, toMaholDbError } from "@mahol/db";
 import { TIME_ZONE } from "@mahol/i18n";
-import { Badge, ToastProvider } from "@mahol/ui";
-import { BadgeCheck, ChevronRight, EyeOff, LogOut, ShieldBan } from "lucide-react";
+import { Badge, buttonClassName, ToastProvider } from "@mahol/ui";
+import { BadgeCheck, ChevronRight, Download, EyeOff, LogOut, ShieldBan, UserX } from "lucide-react";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getFormatter, getMessages, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BlockedList } from "./_components/blocked-list";
+import { DeleteAccount } from "./_components/delete-account";
 import { PrivacyForm } from "./_components/privacy-form";
 import { toBlockedListItems } from "./_lib/blocked";
+import { EXPORT_PATH } from "./_lib/export";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("safety"))("title"), robots: { index: false } };
@@ -59,10 +61,16 @@ function Card({
 
 /**
  * S14 Safety and privacy (W2.5): who can see you (hide from men for women, photo visibility),
- * blocked people with unblock, the host verification status (S16), and sign-out for this device
- * (which also turns push off). Every rule here is enforced by the database, not by this page.
+ * blocked people with unblock, the host verification status (S16), sign-out for this device
+ * (which also turns push off), and the S18 data rights: download my data, delete my account (W2.8).
+ * Every rule here is enforced by the database, not by this page.
  */
-export default async function SafetySettingsPage() {
+export default async function SafetySettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ export?: string | string[] }>;
+}) {
+  const exportFailed = (await searchParams).export === "failed";
   const { user, profile } = await requireOnboardedUser("/settings/safety");
   const supabase = await createSupabaseServerClient();
   const [t, tAuth, messages, format, blocks, verificationRes] = await Promise.all([
@@ -160,6 +168,35 @@ export default async function SafetySettingsPage() {
         description={t("account.signOutHint")}
       >
         <SignOutButton label={tAuth("signOut")} className="self-start" />
+      </Card>
+
+      <Card
+        id="data-heading"
+        icon={<UserX className="size-5" />}
+        title={t("data.heading")}
+        description={t("data.description")}
+      >
+        <div className="flex flex-col gap-2">
+          {exportFailed ? (
+            <p role="alert" className="text-meta font-medium text-accent-text">
+              {t("data.downloadFailed")}
+            </p>
+          ) : null}
+          {/* A plain link: the browser downloads the JSON file (works before hydration). */}
+          <a
+            href={EXPORT_PATH}
+            download
+            className={buttonClassName({ variant: "secondary", className: "self-start" })}
+            data-testid="download-my-data"
+          >
+            <Download aria-hidden="true" className="size-4" />
+            {t("data.download")}
+          </a>
+          <p className="text-meta text-muted">{t("data.downloadHint")}</p>
+        </div>
+        <NextIntlClientProvider messages={pickSafetyMessages(messages, ["data"]) as never}>
+          <DeleteAccount />
+        </NextIntlClientProvider>
       </Card>
     </div>
   );

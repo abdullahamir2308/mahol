@@ -826,7 +826,8 @@
         "action": "View plan"
       },
       "cancelled": "This plan was cancelled. You can still read the chat."
-    }
+    },
+    "deleted": "Message deleted"
   },
   "offline": {
     "title": "You are offline",
@@ -1856,6 +1857,33 @@
     "turnstile": {
       "label": "Security check",
       "failed": "We couldn't confirm you're a person. Check your connection, wait a moment and try again."
+    },
+    "data": {
+      "heading": "Your data and account",
+      "description": "Download a copy of the data we keep about you, or delete your account.",
+      "download": "Download my data",
+      "downloadHint": "A JSON file with your profile, plans, messages, ratings, follows, blocks and reports.",
+      "downloadFailed": "We couldn't prepare your data. Please try again.",
+      "delete": {
+        "open": "Delete account",
+        "title": "Delete your account?",
+        "description": "This can't be undone. You leave your upcoming plans, plans you host that haven't started are cancelled and their members are told, family links stop working, and your chat messages show as \"Message deleted\".",
+        "word": "delete",
+        "label": "Type {word} to confirm",
+        "keep": "Keep my account",
+        "confirm": "Delete my account",
+        "mismatch": "Type {word} exactly to confirm.",
+        "done": {
+          "title": "Your account is deleted",
+          "description": "You're signed out on this device. Thank you for making plans with us.",
+          "home": "Go to the home page"
+        },
+        "errors": {
+          "not_authenticated": "Your session ended. Sign in again, then try once more.",
+          "unavailable": "Deleting accounts isn't available right now. Please try again later.",
+          "failed": "Something went wrong. Please try again; it's safe to retry."
+        }
+      }
     }
   },
   "verify": {
