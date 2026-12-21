@@ -24,7 +24,7 @@ Legend: ✅ met with evidence, ◐ partly met (what is missing is said), ❌ not
 
 ## Load sanity
 
-`load.md`: k6 smoke, 20 VUs, 5 minutes, read-only, against staging, from a US runner (the secret never leaves GitHub). Three runs, 12,722 requests, 0 errors. p95: plan page 591, 620 and 670 ms; landing 664, 684 and 808 ms; Discover redirect 93, 75 and 72 ms; health about 335 ms (the round trip alone, about 300 ms). Two runs were marked failed by their own thresholds (direct Supabase call p95 1,053 ms; landing 808 ms against 800), so the workflow now guards that call at 1.5 s and adds the 300 ms US-to-Mumbai round trip to the web bar. That makes the check "no regression, no errors", not proof of the SLO: that needs a Pakistan vantage point (item 3 below). Cold-start tails of 6 s were seen after fresh deployments. Not measured: the launch-weekend profile, write paths.
+`load.md`: k6 smoke, 20 VUs, 5 minutes, read-only, against staging, from a US runner (the secret never leaves GitHub). Four runs, 17,039 requests, 0 errors. p95: plan page 591, 620, 670 and 593 ms; landing 664, 684, 808 and 635 ms; Discover redirect 93, 75, 72 and 52 ms; health about 330 ms (the round trip alone, about 300 ms). Two runs were marked failed by their own thresholds (direct Supabase call p95 1,053 ms; landing 808 ms against 800), so the workflow now guards that call at 1.5 s and adds the 300 ms US-to-Mumbai round trip to the web bar (run 4 on the new thresholds: passed). That makes the check "no regression, no errors", not proof of the SLO: that needs a Pakistan vantage point (item 3 below). Cold-start tails of 6 s were seen after fresh deployments. Not measured: the launch-weekend profile, write paths.
 
 ## Defects and findings
 
