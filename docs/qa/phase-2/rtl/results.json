@@ -1,0 +1,106 @@
+[
+  {
+    "id": "landing",
+    "group": "Public",
+    "route": "/",
+    "locale": "en",
+    "findings": [],
+    "image": "img/landing-en.png"
+  },
+  {
+    "id": "sign-in",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "en",
+    "findings": [],
+    "image": "img/sign-in-en.png"
+  },
+  {
+    "id": "discover",
+    "group": "Browse",
+    "route": "/discover",
+    "locale": "en",
+    "findings": [
+      {
+        "kind": "clipped",
+        "detail": "a.sr-only.z-50.rounded-pill content 40px in a 16px box (hidden): \"Skip to content\""
+      }
+    ],
+    "image": "img/discover-en.png"
+  },
+  {
+    "id": "landing",
+    "group": "Public",
+    "route": "/",
+    "locale": "ur",
+    "findings": [
+      {
+        "kind": "line-height",
+        "detail": "a.inline-flex.max-w-full.select-none has line-height 1.56: \"فون سے شامل ہوں\""
+      },
+      {
+        "kind": "clipped",
+        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
+      },
+      {
+        "kind": "line-height",
+        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
+      },
+      {
+        "kind": "clipped",
+        "detail": "span.leading-none.font-bold.text-lg content 24px in a 18px box (visible): \"22\""
+      }
+    ],
+    "image": "img/landing-ur.png"
+  },
+  {
+    "id": "sign-in",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "ur",
+    "findings": [
+      {
+        "kind": "line-height",
+        "detail": "label.text-base.font-medium.text-ink has line-height 1.50: \"موبائل نمبر\""
+      },
+      {
+        "kind": "line-height",
+        "detail": "p#f_R_j5bsnpfbb_-hint.text-sm.text-muted has line-height 1.43: \"پاکستانی موبائل نمبر، شروع کے \""
+      },
+      {
+        "kind": "line-height",
+        "detail": "button.inline-flex.max-w-full.select-none has line-height 1.56: \"کوڈ بھیجیں\""
+      },
+      {
+        "kind": "line-height",
+        "detail": "p.text-sm.text-muted has line-height 1.43: \"آگے بڑھ کر آپ تصدیق کرتے ہیں ک\""
+      }
+    ],
+    "image": "img/sign-in-ur.png"
+  },
+  {
+    "id": "discover",
+    "group": "Browse",
+    "route": "/discover",
+    "locale": "ur",
+    "findings": [
+      {
+        "kind": "clipped",
+        "detail": "a.sr-only.z-50.rounded-pill content 44px in a 16px box (hidden): \"مواد پر جائیں\""
+      },
+      {
+        "kind": "clipped",
+        "detail": "span.text-xs.leading-none.font-medium content 16px in a 12px box (visible): \"دسمبر\""
+      },
+      {
+        "kind": "line-height",
+        "detail": "span.text-xs.leading-none.font-medium has line-height 1.00: \"دسمبر\""
+      },
+      {
+        "kind": "clipped",
+        "detail": "span.leading-none.font-bold.text-lg content 24px in a 18px box (visible): \"31\""
+      }
+    ],
+    "image": "img/discover-ur.png"
+  }
+]
