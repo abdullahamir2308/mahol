@@ -108,6 +108,14 @@ async function clientFor(stored: Stored, phone: string): Promise<Session> {
   };
 }
 
+/** Forgets this process's in-memory sessions (the on-disk cache stays). For the session-cache spec only. */
+export function clearSessionMemory(): void {
+  memory.clear();
+}
+
+/** Where the on-disk session cache lives (shared by every worker and spec file). */
+export const SESSION_CACHE_FILE = CACHE_FILE;
+
 /** Sign in as one of the seeded test users (cached until shortly before the token expires). */
 export async function signIn(user: UserKey): Promise<Session> {
   const phone = USERS[user];
@@ -120,8 +128,14 @@ export async function signIn(user: UserKey): Promise<Session> {
   const stored = readStored()[key];
   if (stored && stored.expiresAt > soon) {
     const session = await clientFor(stored, phone);
-    memory.set(key, session);
-    return session;
+    // A token can look valid (right project, not expired) and still name a user that no longer exists: after
+    // `supabase db reset`, or a recreated test user. The app then bounces every page to /sign-in and specs fail
+    // far from the cause ("waiting for React to hydrate"). Ask Auth once and sign in again if it says no.
+    const alive = await session.client.auth.getUser(stored.accessToken);
+    if (!alive.error) {
+      memory.set(key, session);
+      return session;
+    }
   }
 
   const { url, key: publishableKey } = supabaseConfig();
