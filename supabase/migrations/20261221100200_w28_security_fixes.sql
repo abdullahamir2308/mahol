@@ -262,13 +262,14 @@ end;
 $$;
 
 -- delete_my_account: the caller's own account only. In one transaction:
---   1. lock and soft-delete the profile (deleted_at; bio and photo path cleared). Status is kept, so
---      a ban stays a ban. Every gate already treats deleted_at as inactive.
+--   1. lock the profile row (serialises concurrent calls).
 --   2. leave every plan that hasn't ended through cancel_membership (waitlist promotion, member_left
 --      message, host notice), then clear late_cancel on those rows: no reliability penalty.
 --   3. cancel the caller's hosted plans that haven't started (members get plan_cancelled).
 --   4. revoke the caller's family links and links on their plans; delete push subscriptions.
 --   5. anonymise the caller's user messages (rows kept for thread integrity).
+--   6. soft-delete the profile (deleted_at; bio and photo path cleared). Status is kept, so a ban
+--      stays a ban. Every gate already treats deleted_at as inactive.
 -- Idempotent: a second call (or a call after the auth user is gone) returns already_deleted = true
 -- and changes nothing. The web server action then calls auth.admin.deleteUser(uid) with the service
 -- role; that cascade removes the profile and the rest (messages keep sender_id = NULL).
@@ -298,10 +299,6 @@ begin
   if not found or v_profile.deleted_at is not null then
     return jsonb_build_object('already_deleted', true, 'deleted_at', v_profile.deleted_at);
   end if;
-
-  update public.profiles
-     set deleted_at = v_now, bio = null, avatar_path = null
-   where id = v_uid;
 
   -- Plans in id order, so two deletions sharing plans lock them in the same order.
   for v_row in
@@ -347,6 +344,12 @@ begin
        and msg.metadata is distinct from '{"anonymised": true}'::jsonb
     returning 1)
   select count(*) into v_messages from anonymised;
+
+  -- Last, so the notifications above still go out (enqueue_notification drops plans whose host is
+  -- inactive).
+  update public.profiles
+     set deleted_at = v_now, bio = null, avatar_path = null
+   where id = v_uid;
 
   return jsonb_build_object(
     'already_deleted', false,
