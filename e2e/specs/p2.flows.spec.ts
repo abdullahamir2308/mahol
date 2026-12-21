@@ -17,7 +17,6 @@ import { signInFreshWithApi } from "../fixtures/auth";
 import { adminClient } from "../fixtures/supabase";
 import { hydrated } from "./_w15/hydration";
 import {
-  cleanup as cleanupPlans,
   createCity,
   createPlan,
   daysFromNow,
@@ -62,9 +61,14 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await deleteReports(...reportIds);
   await cleanupAfter({ planIds }); // plans, and the crews made from them
-  if (admin) await cleanupPlans(admin, [], city?.id);
   await removePersons(...people);
   await removePeople(...staff);
+  // The city goes last: profiles.city_id is ON DELETE RESTRICT, so it can only go once nobody lives in it.
+  // (Deleting it first fails silently and leaves a city behind that later breaks pgTAP on a shared stack.)
+  if (admin && city) {
+    const { error } = await admin.client.from("cities").delete().eq("id", city.id);
+    if (error) throw new Error(`could not remove the test city: ${error.message}`);
+  }
 });
 
 async function newPerson(gender: "female" | "male", firstName: string): Promise<Person> {
