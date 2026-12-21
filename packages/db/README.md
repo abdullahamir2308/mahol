@@ -188,11 +188,12 @@ Every read path below applies audience, `hide_from_men` and blocks (both directi
 - `create_family_link(plan)` returns the token once (`/f/<token>`); `resolve_family_link(token)`
   (anon) returns safe fields or nothing; `revoke_family_link(id)`.
 - Host verification: upload to `host-verifications/<uid>/<random>-{front,back,selfie}.{jpg,webp}`
-  with the user's session, then `submit_host_verification`. Only the owner can read the objects
-  (W2.8). Moderators: call `admin_view_verification(id)` with their OWN session (it checks the role
-  and writes the `verification.view` audit row), then, server-side only, sign the three returned
-  paths with a service-role client (`storage.from('host-verifications').createSignedUrl(path, 300)`).
-  Never sign before that RPC succeeded.
+  with the user's session, then `submit_host_verification`. Storage reads (W2.8): the owner, and a
+  moderator only for the three files of a PENDING request they opened through
+  `admin_view_verification(id)` in the last five minutes (the RPC writes the `verification.view`
+  audit row and the grant). So: call the RPC with the moderator's own session first, then sign the
+  returned paths (300 s). Target (follow-up): sign server-side with a service-role client after the
+  RPC, then a contract migration drops the moderator branch of `host_verifications_select_own_or_viewed`.
 - Moderation (moderators; admins for roles/staff): `moderate_report`, `hide_message`,
   `decide_host_verification`, `set_user_status`, `set_user_role`; all write `audit_log`.
 - Data rights (W2.8): `delete_my_account()` (`deleteMyAccount`) with the user's own session

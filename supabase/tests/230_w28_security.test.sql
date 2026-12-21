@@ -2,7 +2,7 @@
 -- senders, crews and hide_from_men, chat notification dedupe, rating comments across blocks, and
 -- the data-rights RPCs delete_my_account / export_my_data.
 begin;
-select plan(59);
+select plan(65);
 update public.app_settings set rate_limits = '{}'::jsonb;
 -- Only rows this file creates (see 145_notifications); pg_cron jobs wait for the rollback.
 lock table public.notifications in exclusive mode;
@@ -28,14 +28,16 @@ from unnest(array['front', 'back', 'selfie']) s;
 select ok(not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
                         and policyname = 'host_verifications_select_own_or_moderator')
           and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
-                        and policyname = 'host_verifications_select_own'),
-  'M2: the moderator read policy on host-verifications is replaced by an owner-only one');
+                        and policyname = 'host_verifications_select_own_or_viewed'),
+  'M2: the blanket moderator read policy on host-verifications is replaced');
 select tests.authenticate_as('w8_mod');
 select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
-  'M2: a moderator cannot list or sign verification objects with their own JWT');
+  'M2: a moderator cannot list or sign verification objects without the audited view');
 select is((select count(*)::int from public.admin_view_verification(
              (select id from public.host_verifications where user_id = tests.user_id('w8_m')))), 1,
-  'M2: the audited admin_view_verification still hands the paths to a moderator');
+  'M2: admin_view_verification hands the paths to a moderator');
+select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 3,
+  'M2: then that moderator reads exactly that request''s three files (to sign them)');
 select tests.authenticate_as('w8_m');
 select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 3,
   'M2: the owner still reads their own files');
@@ -43,8 +45,32 @@ select tests.authenticate_as('w8_f2');
 select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
   'M2: another user reads nothing');
 select tests.clear_authentication();
+select tests.create_user('w8_mod2', 'female', 'moderator');
+select tests.authenticate_as('w8_mod2');
+select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
+  'M2: the grant is per moderator (another moderator who did not open it reads nothing)');
+select tests.clear_authentication();
 select is((select count(*)::int from public.audit_log where action = 'verification.view'
              and actor_id = tests.user_id('w8_mod')), 1, 'M2: the moderator view was audited');
+select is((select count(*)::int from private.verification_view_grants
+            where moderator_id = tests.user_id('w8_mod') and expires_at <= now() + interval '5 minutes'), 1,
+  'M2: the grant lasts five minutes');
+update private.verification_view_grants set expires_at = now() - interval '1 second'
+ where moderator_id = tests.user_id('w8_mod');
+select tests.authenticate_as('w8_mod');
+select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
+  'M2: an expired grant reads nothing');
+select tests.clear_authentication();
+update private.verification_view_grants set expires_at = now() + interval '5 minutes'
+ where moderator_id = tests.user_id('w8_mod');
+update public.host_verifications set status = 'approved', reviewed_by = tests.user_id('w8_mod'), reviewed_at = now()
+ where user_id = tests.user_id('w8_m');
+select tests.authenticate_as('w8_mod');
+select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
+  'M2: a decided request''s files are not readable through the grant');
+select throws_ok($$ select count(*) from private.verification_view_grants $$, '42501', null,
+  'M2: the grants table has no API access');
+select tests.clear_authentication();
 
 -- ======================================== L1 restricted senders ================================
 -- Two member_joined system messages come from add_member, plus the one inserted here.
@@ -311,7 +337,8 @@ select ok(not has_function_privilege('anon', 'public.delete_my_account()', 'exec
   'data rights: EXECUTE for authenticated only');
 select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
              from pg_proc p where p.oid in ('public.delete_my_account()'::regprocedure, 'public.export_my_data()'::regprocedure,
-                                            'private.is_restricted_user(uuid)'::regprocedure)),
+                                            'private.is_restricted_user(uuid)'::regprocedure,
+                                            'private.can_read_verification_object(text)'::regprocedure)),
   'data rights: definer functions pin search_path');
 
 select * from finish();

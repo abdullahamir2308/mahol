@@ -1,13 +1,16 @@
--- contract: replaces the storage policy host_verifications_select_own_or_moderator (moderators lose
--- direct reads of host-verifications objects; they go through admin_view_verification + a server-side
--- signed URL). Everything else here is additive or a same-signature CREATE OR REPLACE.
+-- contract: replaces the storage policy host_verifications_select_own_or_moderator (moderators keep
+-- object reads only for a request they opened through the audited admin_view_verification, for five
+-- minutes). Everything else here is additive or a same-signature CREATE OR REPLACE.
 --
 -- Phase 2 security review fixes, database half (W2.8). Forward-only.
 --
---  M2  storage: moderators can no longer list or sign host-verifications objects with their own JWT
---      (that skipped the audited admin_view_verification). The owner keeps read access (the
---      Storage API reads the row back after an upload). The web signs with the service role, server
---      side, only after admin_view_verification succeeded for the moderator.
+--  M2  storage: moderators can no longer list or sign any host-verifications object with their own
+--      JWT (that skipped the audited admin_view_verification). admin_view_verification now records a
+--      five-minute grant for (moderator, request); the storage policy lets that moderator read only
+--      that request's three files while the grant lasts and the request is pending. The owner keeps
+--      read access (the Storage API reads the row back after an upload). Transitional: once the web
+--      signs with the service role (server side, after the RPC), a contract migration drops the
+--      grant branch so the policy is owner-only.
 --  L1  messages: messages from banned or suspended senders are hidden from members (realtime uses
 --      the same policy). System messages (no sender) and deleted senders' anonymised rows stay.
 --  L3  create_crew_from_plan: a creator who isn't a woman doesn't enrol members with hide_from_men
@@ -23,17 +26,88 @@
 -- INDEX CONCURRENTLY (in its own migration, outside a transaction) for indexes on large tables.
 
 -- =============================================================================================
--- M2. host-verifications storage reads: owner only
+-- M2. host-verifications storage reads: owner, or a moderator inside an audited view
 -- =============================================================================================
+-- One row per (moderator, request) opened through admin_view_verification. No API access at all.
+create table private.verification_view_grants (
+  moderator_id uuid not null references public.profiles (id) on delete cascade,
+  verification_id uuid not null references public.host_verifications (id) on delete cascade,
+  expires_at timestamptz not null,
+  primary key (moderator_id, verification_id)
+);
+create index verification_view_grants_verification_idx on private.verification_view_grants (verification_id);
+
+alter table private.verification_view_grants enable row level security;
+revoke all on private.verification_view_grants from public, anon, authenticated;
+
+-- True when the signed-in moderator opened, within the grant window, the PENDING request that this
+-- object belongs to. Definer: grants and host_verifications are not readable by the caller here.
+create function private.can_read_verification_object(p_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.is_moderator() and exists (
+    select 1
+    from private.verification_view_grants g
+    join public.host_verifications v on v.id = g.verification_id
+    where g.moderator_id = (select auth.uid())
+      and g.expires_at > now()
+      and v.status = 'pending' and v.files_purged_at is null
+      and p_name in (v.cnic_front_path, v.cnic_back_path, v.selfie_path));
+$$;
+
+revoke all on function private.can_read_verification_object(text) from public, anon;
+grant execute on function private.can_read_verification_object(text) to authenticated, service_role;
+
 drop policy host_verifications_select_own_or_moderator on storage.objects;
 
-create policy host_verifications_select_own on storage.objects
+create policy host_verifications_select_own_or_viewed on storage.objects
   for select to authenticated
   using (
     bucket_id = 'host-verifications'
     and (select private.is_active_caller())
-    and split_part(name, '/', 1) = (select auth.uid())::text
+    and (split_part(name, '/', 1) = (select auth.uid())::text
+         or private.can_read_verification_object(name))
   );
+
+-- Same contract as before (audit row first, then the paths), plus the five-minute grant above.
+create or replace function public.admin_view_verification(p_verification_id uuid)
+returns table (front_path text, back_path text, selfie_path text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_caller public.profiles;
+  v_row public.host_verifications;
+begin
+  v_caller := private.require_moderator();
+  if p_verification_id is null then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_verification_id';
+  end if;
+  select * into v_row from public.host_verifications v where v.id = p_verification_id;
+  if not found then
+    raise exception 'verification_not_found' using errcode = 'P0002';
+  end if;
+  if v_row.status <> 'pending' or v_row.files_purged_at is not null
+     or v_row.cnic_front_path is null or v_row.cnic_back_path is null or v_row.selfie_path is null then
+    raise exception 'invalid_state' using errcode = 'P0001';
+  end if;
+
+  perform private.write_audit(v_caller.id, 'verification.view', 'host_verification', v_row.id,
+    jsonb_build_object('applicant_id', v_row.user_id));
+
+  delete from private.verification_view_grants g where g.expires_at < now() - interval '1 day';
+  insert into private.verification_view_grants (moderator_id, verification_id, expires_at)
+  values (v_caller.id, v_row.id, now() + interval '5 minutes')
+  on conflict (moderator_id, verification_id) do update set expires_at = excluded.expires_at;
+
+  return query select v_row.cnic_front_path, v_row.cnic_back_path, v_row.selfie_path;
+end;
+$$;
 
 -- =============================================================================================
 -- L1. Messages from banned or suspended senders are hidden
