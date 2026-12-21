@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { supabaseCoverPatterns } from "./lib/covers/remote-patterns";
+import {
+  ENFORCED_SECURITY_HEADERS,
+  PERMISSIONS_POLICY_VERIFY,
+  siteUrlProblem,
+} from "./lib/security/headers";
 import { withSentry } from "./sentry.build.config";
 
 // Locale comes from a cookie / Accept-Language (no /en or /ur URL prefix), see i18n/request.ts.
@@ -15,6 +20,10 @@ const withNextIntl = createNextIntlPlugin({
     },
   },
 });
+
+// L6 (W2.8): staging and production builds fail here, clearly, without their public origin.
+const siteUrlError = siteUrlProblem();
+if (siteUrlError) throw new Error(`[mahol] ${siteUrlError}`);
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -37,6 +46,17 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        // W2.8 M1: enforced on every route (lib/security/headers.ts). The full CSP is report-only for
+        // now and set per request with a nonce by proxy.ts. Later rules override a key for their path.
+        source: "/:path*",
+        headers: ENFORCED_SECURITY_HEADERS,
+      },
+      {
+        // S16 host verification takes photos: camera allowed for our own origin on this page only.
+        source: "/verify/:path*",
+        headers: [{ key: "Permissions-Policy", value: PERMISSIONS_POLICY_VERIFY }],
+      },
       {
         // The service worker must always be re-fetched so updates roll out, and may control the whole origin.
         source: "/sw.js",

@@ -4,13 +4,16 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * The service-role key is read in exactly one module (lib/rate-limit-server.ts). This guard keeps it
- * there and out of anything a browser could load: no "use client" file may import it or the other
- * server-only helpers, and no other source file may read the key's env var.
+ * The service-role key is read in exactly one module (lib/supabase/service-role.ts). This guard keeps
+ * it there and out of anything a browser could load: no "use client" file may import it or the other
+ * server-only helpers, no other source file may read the key's env var, and only the reviewed server
+ * modules below may build a privileged client.
  */
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKIP = new Set(["node_modules", ".next", "public", "scripts", "tests"]);
-const SERVER_ONLY = /from\s+["'][^"']*(rate-limit-server|auth-turnstile|auth-otp)["']/;
+const SERVER_ONLY =
+  /from\s+["'][^"']*(rate-limit-server|auth-turnstile|auth-otp|service-role|verification-files|account\/delete)["']/;
+const SERVICE_ROLE = "lib/supabase/service-role.ts";
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -36,17 +39,36 @@ describe("service-role key containment", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("only lib/rate-limit-server.ts reads the service-role key", () => {
+  it("only lib/supabase/service-role.ts reads the service-role key", () => {
     const readers = files
       .filter((f) => /process\.env|env\.\w/.test(f.text))
       .filter((f) => /SUPABASE_(SERVICE_ROLE|SECRET)_KEY/.test(f.text))
       .map((f) => f.path);
-    expect(readers).toEqual(["lib/rate-limit-server.ts"]);
+    expect(readers).toEqual([SERVICE_ROLE]);
   });
 
-  it("the limiter module is marked server-only (a client import fails the Next.js build)", () => {
-    const limiter = files.find((f) => f.path === "lib/rate-limit-server.ts");
-    expect(limiter?.text).toMatch(/^import "server-only";$/m);
+  it("the privileged modules are marked server-only (a client import fails the Next.js build)", () => {
+    for (const path of [
+      SERVICE_ROLE,
+      "lib/rate-limit-server.ts",
+      "lib/admin/verification-files.ts",
+      "lib/account/delete.ts",
+    ]) {
+      const file = files.find((f) => f.path === path);
+      expect(file?.text, path).toMatch(/^import "server-only";$/m);
+    }
+  });
+
+  it("only the reviewed server modules build a service-role client", () => {
+    const users = files
+      .filter((f) => f.path !== SERVICE_ROLE && /from\s+["'][^"']*service-role["']/.test(f.text))
+      .map((f) => f.path)
+      .sort();
+    expect(users).toEqual([
+      "lib/account/delete.ts",
+      "lib/admin/verification-files.ts",
+      "lib/rate-limit-server.ts",
+    ]);
   });
 
   it("the limiter is used only by server code (route handlers and server modules)", () => {

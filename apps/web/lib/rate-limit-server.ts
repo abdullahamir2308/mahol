@@ -2,8 +2,8 @@
  * Shared, Postgres-backed rate limits for server code (route handlers and server actions only).
  *
  * `public.check_rate_limit(key, limit, window_seconds)` (W2.1) is callable by the service role
- * only, so anonymous callers can't burn other people's budgets. This module is the ONE place in the
- * web app that reads the service-role key. Never import it from a client component ("use client"),
+ * only, so anonymous callers can't burn other people's budgets. The key itself is read only in
+ * lib/supabase/service-role.ts. Never import this from a client component ("use client"),
  * a shared component, or anything a client component imports: `rate-limit-server.guard.test.ts`
  * fails the build when that happens, and CI scans the client bundles for the key
  * (packages/config/ci/check-client-bundle.mjs).
@@ -16,18 +16,15 @@
 import "server-only";
 import type { Database } from "@mahol/db";
 import type { RateLimitRule } from "@mahol/core";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { isLocalEnv } from "./auth-env";
-import { supabasePublicEnv } from "./supabase/env";
+import { serverSecretKey, serviceRoleClient } from "./supabase/service-role";
+
+export { serverSecretKey };
 
 type Env = Record<string, string | undefined>;
-
-/** The service-role (secret) key, or undefined. New-style `sb_secret_…` keys are preferred. */
-export function serverSecretKey(env: Env = process.env): string | undefined {
-  return env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
-}
 
 /** The limiter is mandatory everywhere except local development and CI (staging included). */
 export function limiterRequired(env: Env = process.env): boolean {
@@ -44,17 +41,6 @@ export function rateLimitPepper(env: Env = process.env): string | null {
   if (configured) return configured;
   const key = serverSecretKey(env);
   return key ? createHmac("sha256", key).update("mahol:rate-limit-pepper:v1").digest("hex") : null;
-}
-
-let adminClient: SupabaseClient<Database> | undefined;
-
-/** Service-role client for the limiter. Server only; no session, nothing persisted. */
-function limiterClient(key: string): SupabaseClient<Database> {
-  adminClient ??= createClient<Database>(supabasePublicEnv().url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { "x-client-info": "mahol-web-limiter" } },
-  });
-  return adminClient;
 }
 
 /** Minimal surface of the limiter, so the logic is unit-tested with a fake. */
@@ -114,9 +100,9 @@ export function supabaseLimiterStore(
  * staging and production, see limiterRequired).
  */
 export function defaultLimiterStore(env: Env = process.env): LimiterStore | null {
-  const key = serverSecretKey(env);
+  const client = serviceRoleClient("limiter", env);
   const pepper = rateLimitPepper(env);
-  return key && pepper ? supabaseLimiterStore(limiterClient(key), pepper) : null;
+  return client && pepper ? supabaseLimiterStore(client, pepper) : null;
 }
 
 /** A positive integer override (capped like the database's), else the rule's own limit. */

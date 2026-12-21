@@ -6,7 +6,10 @@
 //     measure-bundle.mjs). Errors that happen before it has loaded are buffered and replayed once it
 //     is ready, so nothing is lost.
 //   - Session replay stays off: no replay integration, both replay sample rates are 0.
+import { disableZodJit } from "./lib/security/zod-jitless";
 import type * as SentryModule from "./sentry.lazy.config";
+
+disableZodJit();
 
 type Sentry = typeof SentryModule;
 

@@ -18,11 +18,17 @@ const mocks = vi.hoisted(() => ({
   patchRateLimitOverrides: vi.fn(),
   viewVerification: vi.fn(),
   searchUsers: vi.fn(),
+  /** The service-role client verification files are signed with (null: no key configured). */
+  serviceClient: null as unknown,
 }));
 
-vi.mock("@/lib/log", () => ({ withActionContext: (_name: string, fn: unknown) => fn }));
+vi.mock("@/lib/log", () => ({
+  withActionContext: (_name: string, fn: unknown) => fn,
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/lib/admin/access", () => ({ getAdminActor: async () => mocks.actor }));
+vi.mock("@/lib/supabase/service-role", () => ({ serviceRoleClient: () => mocks.serviceClient }));
 vi.mock("@/lib/admin/rpc", () => ({
   findHosts: mocks.findHosts,
   createPlanForHost: mocks.createPlanForHost,
@@ -56,8 +62,16 @@ function signInAs(role: "moderator" | "ambassador" | "admin", handler: Handler =
   return db;
 }
 
+/** The server's service-role client (verification signing only). */
+function serviceRole(handler: Handler = () => undefined) {
+  const db = chainClient(handler);
+  mocks.serviceClient = db.client;
+  return db;
+}
+
 beforeEach(() => {
   mocks.actor = { ok: false, code: "not_authenticated" };
+  mocks.serviceClient = null;
   for (const fn of Object.values(mocks)) if (vi.isMockFunction(fn)) fn.mockReset();
   mocks.moderateReport.mockResolvedValue({});
   mocks.decideHostVerification.mockResolvedValue({});
@@ -198,16 +212,19 @@ describe("viewVerificationAction", () => {
     expect(mocks.viewVerification).not.toHaveBeenCalled();
   });
 
-  it("writes the audit row first (through the database function), then signs five-minute links", async () => {
-    const { client, calls } = signInAs("moderator", signed);
+  it("writes the audit row first (moderator session), then signs five-minute links with the service role", async () => {
+    const moderator = signInAs("moderator", signed);
+    const service = serviceRole(signed);
     mocks.viewVerification.mockImplementation(async () => {
       // Nothing may be signed before the audited call has answered.
-      expect(calls.some((c) => c.kind === "storage")).toBe(false);
+      expect(service.calls.some((c) => c.kind === "storage")).toBe(false);
       return PATHS;
     });
     const result = await viewVerificationAction({ verificationId: UUID });
-    expect(mocks.viewVerification).toHaveBeenCalledWith(client, UUID);
-    const signing = calls.find((c) => c.kind === "storage")!;
+    expect(mocks.viewVerification).toHaveBeenCalledWith(moderator.client, UUID);
+    // The moderator's session never touches the bucket (it has no read on it any more, W2.8 M2).
+    expect(moderator.calls.some((c) => c.kind === "storage")).toBe(false);
+    const signing = service.calls.find((c) => c.kind === "storage")!;
     expect(signing.name).toBe("host-verifications");
     expect(signing.args).toEqual({ paths: [PATHS.front, PATHS.back, PATHS.selfie], ttl: 300 });
     expect(result).toEqual({
@@ -222,7 +239,8 @@ describe("viewVerificationAction", () => {
   });
 
   it("signs nothing when the database refuses (not pending, files gone, not staff)", async () => {
-    const { calls } = signInAs("moderator", signed);
+    signInAs("moderator", signed);
+    const { calls } = serviceRole(signed);
     mocks.viewVerification.mockRejectedValue(
       new MaholDbError("unknown", "invalid_state", null, null),
     );
@@ -247,8 +265,23 @@ describe("viewVerificationAction", () => {
     expect(calls.some((c) => c.kind === "storage")).toBe(false);
   });
 
+  it("answers a retryable error when no service-role key is configured or signing fails", async () => {
+    signInAs("moderator", signed);
+    mocks.viewVerification.mockResolvedValue(PATHS);
+    expect(await viewVerificationAction({ verificationId: UUID })).toEqual({
+      ok: false,
+      code: "unknown",
+    });
+    serviceRole((call) => (call.kind === "storage" ? { error: { message: "down" } } : undefined));
+    expect(await viewVerificationAction({ verificationId: UUID })).toEqual({
+      ok: false,
+      code: "unknown",
+    });
+  });
+
   it("shows a document that could not be signed as unavailable", async () => {
-    signInAs("moderator", (call) =>
+    signInAs("moderator");
+    serviceRole((call) =>
       call.kind === "storage"
         ? {
             data: [

@@ -184,3 +184,13 @@ export const OTP_RATE_LIMITS = {
   phoneDay: { name: "otp_phone_day", limit: 10, windowSeconds: 86_400 },
   ipHour: { name: "otp_ip", limit: 30, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
+
+// --- Data rights (S18, W2.8) --------------------------------------------------------------------
+
+const normaliseWord = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase("en");
+
+/** True when `typed` is one of the confirmation words (any locale), ignoring case and outer spaces. */
+export function matchesDeleteConfirmation(typed: string, words: readonly string[]): boolean {
+  const value = normaliseWord(typed);
+  return value.length > 0 && words.some((word) => normaliseWord(word) === value);
+}

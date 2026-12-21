@@ -143,11 +143,18 @@ export const Bubble = memo(function Bubble({
             {own ? t("you") : t("from", { name: label })}
             {": "}
           </span>
-          <p dir="auto" className="text-body break-words whitespace-pre-wrap">
-            {item.body}
-          </p>
+          {item.anonymised ? (
+            // The sender deleted their account (W2.8): never show the stored placeholder.
+            <p className="text-body text-muted italic" data-testid="message-deleted">
+              {t("deleted")}
+            </p>
+          ) : (
+            <p dir="auto" className="text-body break-words whitespace-pre-wrap">
+              {item.body}
+            </p>
+          )}
         </div>
-        {!own && canAct ? (
+        {!own && canAct && !item.anonymised ? (
           <button
             type="button"
             aria-label={t("actions.open", { name: label })}
