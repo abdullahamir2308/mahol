@@ -108,6 +108,14 @@ async function clientFor(stored: Stored, phone: string): Promise<Session> {
   };
 }
 
+/** Forgets this process's in-memory sessions (the on-disk cache stays). For the session-cache spec only. */
+export function clearSessionMemory(): void {
+  memory.clear();
+}
+
+/** Where the on-disk session cache lives (shared by every worker and spec file). */
+export const SESSION_CACHE_FILE = CACHE_FILE;
+
 /** Sign in as one of the seeded test users (cached until shortly before the token expires). */
 export async function signIn(user: UserKey): Promise<Session> {
   const phone = USERS[user];
@@ -120,8 +128,14 @@ export async function signIn(user: UserKey): Promise<Session> {
   const stored = readStored()[key];
   if (stored && stored.expiresAt > soon) {
     const session = await clientFor(stored, phone);
-    memory.set(key, session);
-    return session;
+    // A token can look valid (right project, not expired) and still name a user that no longer exists: after
+    // `supabase db reset`, or a recreated test user. The app then bounces every page to /sign-in and specs fail
+    // far from the cause ("waiting for React to hydrate"). Ask Auth once and sign in again if it says no.
+    const alive = await session.client.auth.getUser(stored.accessToken);
+    if (!alive.error) {
+      memory.set(key, session);
+      return session;
+    }
   }
 
   const { url, key: publishableKey } = supabaseConfig();
@@ -301,6 +315,17 @@ export const daysFromNow = (days: number, hour = 0) =>
 export async function cleanup(admin: Session, planIds: string[], cityId?: string) {
   if (planIds.length) await admin.client.from("plans").delete().in("id", planIds);
   if (cityId) await admin.client.from("cities").delete().eq("id", cityId);
+}
+
+/**
+ * Removes a throwaway city (admin). Call it AFTER the people who live in it are gone: profiles.city_id is
+ * ON DELETE RESTRICT, so deleting it earlier fails and leaves the city behind on a persistent local stack,
+ * where it later breaks the pgTAP `cities` assertions. Fails loudly instead of leaking.
+ */
+export async function removeCity(admin: Session, cityId: string | undefined) {
+  if (!cityId) return;
+  const { error } = await admin.client.from("cities").delete().eq("id", cityId);
+  if (error) throw new Error(`could not remove the test city: ${error.message}`);
 }
 
 /** The first live city with this slug (the demo seed has islamabad, lahore and peshawar). */

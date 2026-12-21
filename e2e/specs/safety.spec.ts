@@ -9,6 +9,7 @@ import {
 import { adminClient, localSupabase } from "../fixtures/supabase";
 import {
   cleanup,
+  removeCity,
   createCity,
   createPlan,
   daysFromNow,
@@ -103,8 +104,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (admin) await cleanup(admin, planIds, city?.id);
+  if (admin) await cleanup(admin, planIds);
   for (const user of freshUsers) await deleteFreshUser(user);
+  if (admin) await removeCity(admin, city?.id);
 });
 
 test("hide from men: after she switches it on, a man can't see her profile or name", async ({

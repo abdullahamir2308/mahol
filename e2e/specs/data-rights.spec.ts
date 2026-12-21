@@ -10,6 +10,7 @@ import {
 import { adminClient, localSupabase } from "../fixtures/supabase";
 import {
   cleanup,
+  removeCity,
   createCity,
   createPlan,
   daysFromNow,
@@ -83,12 +84,13 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (admin) await cleanup(admin, planIds, city?.id);
+  if (admin) await cleanup(admin, planIds);
   for (const user of freshUsers) {
     // The deleted person's auth user is already gone.
     const { data } = await adminClient().auth.admin.getUserById(user.id);
     if (data.user) await deleteFreshUser(user);
   }
+  if (admin) await removeCity(admin, city?.id);
 });
 
 test("download my data, then delete the account: typed confirmation, signed out, chat shows 'Message deleted'", async ({

@@ -4,6 +4,7 @@ import { createFreshUser, deleteFreshUser, type FreshUser } from "../fixtures/au
 import { adminClient, localSupabase } from "../fixtures/supabase";
 import {
   cleanup,
+  removeCity,
   createCity,
   createPlan,
   daysFromNow,
@@ -91,8 +92,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (admin) await cleanup(admin, planIds, city?.id);
+  if (admin) await cleanup(admin, planIds);
   await deleteFreshUser(hiddenUser);
+  if (admin) await removeCity(admin, city?.id);
 });
 
 const newPlan = async (over: Partial<Parameters<typeof createPlan>[0]> & { title: string }) => {
