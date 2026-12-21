@@ -5,6 +5,7 @@ import {
   fitWithin,
   isExistingReport,
   isFamilyToken,
+  matchesDeleteConfirmation,
   OTP_RATE_LIMITS,
   REPORT_REASON_CODES,
   REPORT_REASONS_BY_TARGET,
@@ -16,6 +17,7 @@ import {
   VERIFICATION_OBJECT_PATTERN,
 } from "./safety";
 import {
+  deleteAccountInputSchema,
   otpRequestBodySchema,
   otpSmokeRequestBodySchema,
   privacySettingsSchema,
@@ -264,5 +266,25 @@ describe("OTP request body", () => {
       expect(rule.name).toMatch(/^[a-z_]+$/);
     }
     expect(OTP_RATE_LIMITS.phoneDay.limit).toBeGreaterThan(OTP_RATE_LIMITS.phoneHour.limit);
+  });
+});
+
+describe("delete account confirmation", () => {
+  it("accepts the typed word in any of the given locales, ignoring case and outer spaces", () => {
+    expect(matchesDeleteConfirmation("  DELETE ", ["delete", "حذف"])).toBe(true);
+    expect(matchesDeleteConfirmation("حذف", ["delete", "حذف"])).toBe(true);
+    expect(matchesDeleteConfirmation("delet", ["delete", "حذف"])).toBe(false);
+    expect(matchesDeleteConfirmation("   ", ["delete"])).toBe(false);
+  });
+
+  it("the input schema takes exactly one short string", () => {
+    expect(deleteAccountInputSchema.safeParse({ confirmation: "delete" }).success).toBe(true);
+    expect(deleteAccountInputSchema.safeParse({ confirmation: "x".repeat(65) }).success).toBe(
+      false,
+    );
+    expect(deleteAccountInputSchema.safeParse({ confirmation: "delete", extra: 1 }).success).toBe(
+      false,
+    );
+    expect(deleteAccountInputSchema.safeParse(null).success).toBe(false);
   });
 });

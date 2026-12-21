@@ -403,7 +403,9 @@ jobs:
               exit 1 ;;
           esac
           seed_file="$RUNNER_TEMP/staging-seed.sql"
-          { echo "begin;"; cat supabase/seed.sql; printf '\ncommit;\n'; } > "$seed_file"
+          # seed.sql raises the abuse limits for local/CI; staging keeps the defaults (W2.8 L7).
+          { echo "begin;"; cat supabase/seed.sql
+            printf "\nupdate public.app_settings set rate_limits = '{}'::jsonb;\ncommit;\n"; } > "$seed_file"
           db_query --yes --file "$seed_file"
           echo "Seeded staging with supabase/seed.sql" >> "$GITHUB_STEP_SUMMARY"
 
@@ -433,6 +435,9 @@ jobs:
           # the Sentry token: relies on the Vercel CLI passing this environment to `next build`. Fallback:
           # `vercel env add NEXT_PUBLIC_VAPID_PUBLIC_KEY production` (docs/runbooks/notifications.md).
           NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          # L6 (W2.8): the public origin for share links, Open Graph and the OTP route's allowed hosts.
+          # next.config.ts fails a staging/production build without it; checked here first, clearly.
+          NEXT_PUBLIC_SITE_URL: ${{ vars.STAGING_URL }}
           # Runtime-only secrets for the OTP limiter (W2.5, docs/runbooks/deploy.md). Deliberately NOT
           # named SUPABASE_SECRET_KEY here, so `next build` never sees the key; they reach the deployment's
           # runtime through `vercel deploy --env` only, and are never echoed.
@@ -443,6 +448,11 @@ jobs:
           SMOKE_SECRET: ${{ secrets.SMOKE_BYPASS_SECRET }}
         run: |
           vercel() { npx --yes vercel@69.0.0 "$@" --token "$VERCEL_TOKEN"; }
+          case "$NEXT_PUBLIC_SITE_URL" in
+            https://*) ;;
+            *) echo "::error title=STAGING_URL missing::Set the STAGING_URL variable (https://...) in the staging environment; the build needs it as NEXT_PUBLIC_SITE_URL."
+               exit 1 ;;
+          esac
           vercel pull --yes --environment=production
           vercel build --prod
           # APP_ENV=staging makes the OTP route strict: real Turnstile keys and the limiter are required.

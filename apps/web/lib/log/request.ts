@@ -80,6 +80,12 @@ async function incomingRequestId(): Promise<string | undefined> {
  *
  *   export const createPlan = withActionContext("createPlan", async (input: PlanInput) => { ... });
  */
+/** Next.js's redirect() and notFound() errors (identified by their digest). */
+function isNavigationSignal(error: unknown): boolean {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && /^NEXT_(REDIRECT|HTTP_ERROR_FALLBACK)/.test(digest);
+}
+
 export function withActionContext<Args extends unknown[], T>(
   name: string,
   action: (...args: Args) => Promise<T>,
@@ -95,6 +101,11 @@ export function withActionContext<Args extends unknown[], T>(
         logger.info("action", { duration_ms: elapsedMs(startedAt) });
         return result;
       } catch (error) {
+        // redirect() / notFound() throw on purpose: control flow, not a failure.
+        if (isNavigationSignal(error)) {
+          logger.info("action", { duration_ms: elapsedMs(startedAt), outcome: "redirect" });
+          throw error;
+        }
         logger.error("action threw", { duration_ms: elapsedMs(startedAt), error });
         throw error;
       }

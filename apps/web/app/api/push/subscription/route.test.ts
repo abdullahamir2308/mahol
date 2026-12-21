@@ -58,6 +58,10 @@ describe("POST /api/push/subscription", () => {
     expect(await response.json()).toEqual({ status: "saved" });
     expect(mocks.save).toHaveBeenCalledWith(expect.anything(), ME, body, "TestBrowser/1");
     expect(response.headers.get("cache-control")).toBe("no-store");
+    // This browser's endpoint is remembered (httpOnly) so sign-out can delete the row server-side.
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`mahol-push-device=${encodeURIComponent(ENDPOINT)}`);
+    expect(cookie.toLowerCase()).toContain("httponly");
   });
 
   it("answers 401 without a session and writes nothing", async () => {
@@ -99,6 +103,9 @@ describe("DELETE /api/push/subscription", () => {
     const response = await call(DELETE, { endpoint: ENDPOINT });
     expect(response.status).toBe(200);
     expect(mocks.remove).toHaveBeenCalledWith(expect.anything(), ME, ENDPOINT);
+    expect(response.headers.get("set-cookie")).toMatch(
+      /mahol-push-device=;.*(Max-Age=0|Expires=)/i,
+    );
   });
 
   it("needs a session and a valid body", async () => {

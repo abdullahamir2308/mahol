@@ -136,4 +136,12 @@ describe("withActionContext", () => {
     await expect(action()).rejects.toThrow("nope");
     expect(lines[0]).toMatchObject({ level: "error", msg: "action threw" });
   });
+
+  it("passes redirect() through without logging it as an error", async () => {
+    const action = withActionContext("deleteAccount", async () => {
+      throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/x;307;" });
+    });
+    await expect(action()).rejects.toThrow("NEXT_REDIRECT");
+    expect(lines[0]).toMatchObject({ level: "info", msg: "action", outcome: "redirect" });
+  });
 });

@@ -81,3 +81,13 @@ export type OtpRequestBody = z.infer<typeof otpRequestBodySchema>;
 export const otpSmokeRequestBodySchema = otpRequestBodySchema.extend({
   turnstileToken: z.string().max(TURNSTILE_TOKEN_MAX).optional(),
 });
+
+// --- Data rights (S18, W2.8) --------------------------------------------------------------------
+
+/** "Delete account" body: the word the person typed to confirm (shown to them in their language). */
+export const deleteAccountInputSchema = z
+  .object({
+    confirmation: z.string({ error: "invalid_input" }).max(64, { error: "invalid_input" }),
+  })
+  .strict();
+export type DeleteAccountInput = z.infer<typeof deleteAccountInputSchema>;

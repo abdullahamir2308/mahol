@@ -1,10 +1,11 @@
 "use server";
 
 import { getAdminActor } from "@/lib/admin/access";
-import { SIGNED_URL_TTL_SECONDS, VERIFICATION_BUCKET } from "@/lib/admin/constants";
+import { SIGNED_URL_TTL_SECONDS } from "@/lib/admin/constants";
 import { adminErrorKey } from "@/lib/admin/errors";
 import { viewVerification } from "@/lib/admin/rpc";
-import { withActionContext } from "@/lib/log";
+import { SigningUnavailableError, signVerificationFiles } from "@/lib/admin/verification-files";
+import { logger, withActionContext } from "@/lib/log";
 import { uuidSchema, verificationDecisionInputSchema } from "@mahol/core";
 import { decideHostVerification } from "@mahol/db";
 import { revalidatePath } from "next/cache";
@@ -47,7 +48,8 @@ export interface VerificationDocuments {
 /**
  * Opens the documents of ONE pending request. `admin_view_verification` writes the audit row
  * (`verification.view`: who looked at whose documents) and answers with the storage paths; only after
- * that are signed URLs made, five minutes at most, never stored or cached. Nothing is signed for the
+ * that are signed URLs made, server-side with the service role (moderators have no storage read on
+ * the bucket, W2.8 M2), five minutes at most, never stored or cached. Nothing is signed for the
  * list page, so just opening the queue touches no ID document.
  */
 export const viewVerificationAction = withActionContext(
@@ -58,13 +60,15 @@ export const viewVerificationAction = withActionContext(
     const actor = await getAdminActor("verifications");
     if (!actor.ok) return refused(actor.code);
     const { client } = actor.ctx;
+    let paths: Awaited<ReturnType<typeof viewVerification>>;
     try {
-      const paths = await viewVerification(client, parsed.data.verificationId);
-      const signed = await client.storage
-        .from(VERIFICATION_BUCKET)
-        .createSignedUrls([paths.front, paths.back, paths.selfie], SIGNED_URL_TTL_SECONDS);
-      if (signed.error) return { ok: false, code: "unknown" };
-      const urls = signed.data.map((s) => (s.error ? null : s.signedUrl));
+      // The moderator's own session: role check, pending + files present, audit row. Only then sign.
+      paths = await viewVerification(client, parsed.data.verificationId);
+    } catch (error) {
+      return { ok: false, code: adminErrorKey(error) };
+    }
+    try {
+      const urls = await signVerificationFiles([paths.front, paths.back, paths.selfie]);
       return {
         ok: true,
         documents: {
@@ -75,7 +79,11 @@ export const viewVerificationAction = withActionContext(
         },
       };
     } catch (error) {
-      return { ok: false, code: adminErrorKey(error) };
+      // Signing failed after the audited view (no key configured, storage down): log, show a retry.
+      logger.error("admin.verification.sign_failed", {
+        reason: error instanceof SigningUnavailableError ? "no_service_role_key" : "storage_error",
+      });
+      return { ok: false, code: "unknown" };
     }
   },
 );

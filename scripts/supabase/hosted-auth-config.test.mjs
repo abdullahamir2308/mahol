@@ -9,6 +9,7 @@ import {
   BEFORE_USER_CREATED_URI,
   PLACEHOLDER_TWILIO,
   SMS_RATE_LIMIT_MAX,
+  AUTH_PER_IP_RATE_LIMITS,
   desiredPatch,
   diffLines,
   formatTestOtp,
@@ -289,6 +290,8 @@ describe("apply", () => {
     assert.equal(body.hook_send_sms_enabled, false, "a Postgres Send SMS hook is switched off");
     assert.ok(!("hook_send_sms_uri" in body));
     assert.equal(body.rate_limit_sms_sent, SMS_RATE_LIMIT_MAX);
+    assert.equal(body.rate_limit_otp, AUTH_PER_IP_RATE_LIMITS.rate_limit_otp);
+    assert.equal(body.rate_limit_verify, AUTH_PER_IP_RATE_LIMITS.rate_limit_verify);
 
     const second = await invoke(["--env", "staging"], { api });
     assert.equal(second.code, 0);
@@ -325,10 +328,21 @@ describe("desiredPatch", () => {
     hook_before_user_created_enabled: true,
     hook_before_user_created_uri: BEFORE_USER_CREATED_URI,
     rate_limit_sms_sent: 30,
+    rate_limit_otp: 1000,
+    rate_limit_verify: 300,
   };
 
   it("is empty when everything already matches", () => {
     assert.deepEqual(desiredPatch(upToDate, opts), {});
+  });
+
+  it("raises Auth's per-IP sign-in and verify limits (all OTP sends come from our server), keeps higher ones", () => {
+    assert.deepEqual(desiredPatch({ ...upToDate, rate_limit_otp: 30, rate_limit_verify: 30 }, opts), {
+      rate_limit_otp: 1000,
+      rate_limit_verify: 300,
+    });
+    assert.deepEqual(desiredPatch({ ...upToDate, rate_limit_otp: 5000, rate_limit_verify: 900 }, opts), {});
+    assert.equal(desiredPatch({ ...upToDate, rate_limit_otp: undefined }, opts).rate_limit_otp, 1000);
   });
 
   it("leaves a real SMS provider and an HTTP Send SMS hook alone", () => {
