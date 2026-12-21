@@ -1,3 +1,4 @@
+import type * as DbModule from "@mahol/db";
 import { MaholDbError } from "@mahol/db";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +45,7 @@ vi.mock("next-intl/server", () => ({
       key === "word" ? "delete" : values?.word ? `${key}:${String(values.word)}` : key,
 }));
 vi.mock("@mahol/db", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@mahol/db")>()),
+  ...(await importOriginal<typeof DbModule>()),
   exportMyData: mocks.exportMyData,
 }));
 
@@ -61,7 +62,12 @@ beforeEach(() => {
 
 describe("deleteAccountAction", () => {
   it("needs the typed confirmation word (either language's), before anything runs", async () => {
-    for (const input of [{ confirmation: "nope" }, { confirmation: "" }, null, { confirmation: 1 }]) {
+    for (const input of [
+      { confirmation: "nope" },
+      { confirmation: "" },
+      null,
+      { confirmation: 1 },
+    ]) {
       expect(await deleteAccountAction(input)).toEqual({
         status: "error",
         code: "invalid_input",
@@ -109,7 +115,10 @@ describe("GET /settings/safety/export", () => {
   const get = () => GET(new NextRequest("https://mahol.test/settings/safety/export"));
 
   it("returns the caller's own export as a private JSON attachment", async () => {
-    mocks.exportMyData.mockResolvedValue({ exported_at: "2026-12-21T10:00:00Z", profile: { id: ME } });
+    mocks.exportMyData.mockResolvedValue({
+      exported_at: "2026-12-21T10:00:00Z",
+      profile: { id: ME },
+    });
     const response = await get();
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
@@ -121,10 +130,14 @@ describe("GET /settings/safety/export", () => {
   });
 
   it("goes back to settings with a notice when the export fails (e.g. a deleted account)", async () => {
-    mocks.exportMyData.mockRejectedValue(new MaholDbError("account_inactive", "account_inactive", null, null));
+    mocks.exportMyData.mockRejectedValue(
+      new MaholDbError("account_inactive", "account_inactive", null, null),
+    );
     const response = await get();
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("https://mahol.test/settings/safety?export=failed");
+    expect(response.headers.get("location")).toBe(
+      "https://mahol.test/settings/safety?export=failed",
+    );
   });
 
   it("sends a signed-out visitor to sign in", async () => {

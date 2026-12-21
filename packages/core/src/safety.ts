@@ -256,7 +256,9 @@ export const OTP_RATE_LIMITS = {
 
 /** "Delete account" body: the word the person typed to confirm (shown to them in their language). */
 export const deleteAccountInputSchema = z
-  .object({ confirmation: z.string({ error: "invalid_input" }).max(64, { error: "invalid_input" }) })
+  .object({
+    confirmation: z.string({ error: "invalid_input" }).max(64, { error: "invalid_input" }),
+  })
   .strict();
 export type DeleteAccountInput = z.infer<typeof deleteAccountInputSchema>;
 

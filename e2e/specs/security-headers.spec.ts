@@ -51,7 +51,9 @@ test.describe("headers", () => {
     const profile = await request.get("/profile", { maxRedirects: 0 });
     expect(profile.status()).toBe(307);
     expect(profile.headers()["permissions-policy"]).toContain("camera=()");
-    expect(profile.headers()["content-security-policy-report-only"]).toContain("default-src 'self'");
+    expect(profile.headers()["content-security-policy-report-only"]).toContain(
+      "default-src 'self'",
+    );
   });
 });
 

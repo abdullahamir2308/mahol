@@ -33,14 +33,23 @@ describe("buildCsp", () => {
     expect(directive(csp, "report-uri")).toBe(
       "report-uri https://o1.ingest.de.sentry.io/api/42/security/?sentry_key=k3y",
     );
-    for (const d of ["object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'"]) {
+    for (const d of [
+      "object-src 'none'",
+      "base-uri 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+    ]) {
       expect(csp).toContain(d);
     }
     expect(csp).not.toContain("unsafe-eval");
   });
 
   it("leaves out services that aren't configured; dev adds eval only", () => {
-    const local = buildCsp({ nonce: "n", dev: true, env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" } });
+    const local = buildCsp({
+      nonce: "n",
+      dev: true,
+      env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" },
+    });
     expect(directive(local, "connect-src")).toBe(
       "connect-src 'self' http://127.0.0.1:54321 ws://127.0.0.1:54321 https://challenges.cloudflare.com",
     );
@@ -86,8 +95,12 @@ describe("siteUrlProblem (L6)", () => {
   it("requires an https NEXT_PUBLIC_SITE_URL on staging and production builds", () => {
     expect(siteUrlProblem({ VERCEL_ENV: "production" })).toMatch(/not set/);
     expect(siteUrlProblem({ NEXT_PUBLIC_APP_ENV: "staging" })).toMatch(/not set/);
-    expect(siteUrlProblem({ APP_ENV: "production", NEXT_PUBLIC_SITE_URL: "http://x.test" })).toMatch(/https/);
-    expect(siteUrlProblem({ VERCEL_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://mahol.app" })).toBeNull();
+    expect(
+      siteUrlProblem({ APP_ENV: "production", NEXT_PUBLIC_SITE_URL: "http://x.test" }),
+    ).toMatch(/https/);
+    expect(
+      siteUrlProblem({ VERCEL_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://mahol.app" }),
+    ).toBeNull();
   });
 
   it("is not needed locally, in CI or on previews", () => {

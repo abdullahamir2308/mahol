@@ -42,7 +42,11 @@ export async function removeUserFiles(admin: ServiceRoleClient, userId: string):
 
 /** True when GoTrue says the user is already gone (a retry after a successful delete). */
 function isUserGone(error: { status?: number; code?: string; message?: string }): boolean {
-  return error.status === 404 || error.code === "user_not_found" || /not.?found/i.test(error.message ?? "");
+  return (
+    error.status === 404 ||
+    error.code === "user_not_found" ||
+    /not.?found/i.test(error.message ?? "")
+  );
 }
 
 export async function deleteAccount(

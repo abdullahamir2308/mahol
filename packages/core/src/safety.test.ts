@@ -277,8 +277,12 @@ describe("delete account confirmation", () => {
 
   it("the input schema takes exactly one short string", () => {
     expect(deleteAccountInputSchema.safeParse({ confirmation: "delete" }).success).toBe(true);
-    expect(deleteAccountInputSchema.safeParse({ confirmation: "x".repeat(65) }).success).toBe(false);
-    expect(deleteAccountInputSchema.safeParse({ confirmation: "delete", extra: 1 }).success).toBe(false);
+    expect(deleteAccountInputSchema.safeParse({ confirmation: "x".repeat(65) }).success).toBe(
+      false,
+    );
+    expect(deleteAccountInputSchema.safeParse({ confirmation: "delete", extra: 1 }).success).toBe(
+      false,
+    );
     expect(deleteAccountInputSchema.safeParse(null).success).toBe(false);
   });
 });

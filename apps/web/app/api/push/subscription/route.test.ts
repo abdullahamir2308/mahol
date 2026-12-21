@@ -103,7 +103,9 @@ describe("DELETE /api/push/subscription", () => {
     const response = await call(DELETE, { endpoint: ENDPOINT });
     expect(response.status).toBe(200);
     expect(mocks.remove).toHaveBeenCalledWith(expect.anything(), ME, ENDPOINT);
-    expect(response.headers.get("set-cookie")).toMatch(/mahol-push-device=;.*(Max-Age=0|Expires=)/i);
+    expect(response.headers.get("set-cookie")).toMatch(
+      /mahol-push-device=;.*(Max-Age=0|Expires=)/i,
+    );
   });
 
   it("needs a session and a valid body", async () => {

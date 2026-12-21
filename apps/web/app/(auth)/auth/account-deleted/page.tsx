@@ -2,6 +2,7 @@ import { buttonClassName } from "@mahol/ui";
 import { CircleCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import Link from "next/link";
 import { AuthFrame } from "../../_components/auth-frame";
 import { ForgetThisDevice } from "./forget-this-device";
 
@@ -27,10 +28,9 @@ export default async function AccountDeletedPage() {
           {t("title")}
         </h1>
         <p className="text-body text-muted">{t("description")}</p>
-        {/* A full page load: nothing of the signed-in app stays in memory. */}
-        <a href="/" className={buttonClassName({ variant: "secondary" })}>
+        <Link href="/" className={buttonClassName({ variant: "secondary" })}>
           {t("home")}
-        </a>
+        </Link>
       </div>
       <ForgetThisDevice />
     </AuthFrame>

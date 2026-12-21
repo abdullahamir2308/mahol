@@ -1,3 +1,4 @@
+import type * as DbModule from "@mahol/db";
 import { MaholDbError, type MaholClient } from "@mahol/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServiceRoleClient } from "../supabase/service-role";
@@ -7,7 +8,7 @@ const mocks = vi.hoisted(() => ({ deleteMyAccount: vi.fn(), order: [] as string[
 vi.mock("../log", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock("../supabase/service-role", () => ({ serviceRoleClient: () => null }));
 vi.mock("@mahol/db", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@mahol/db")>()),
+  ...(await importOriginal<typeof DbModule>()),
   deleteMyAccount: mocks.deleteMyAccount,
 }));
 
@@ -60,7 +61,10 @@ beforeEach(() => {
 describe("deleteAccount", () => {
   it("runs the user's own RPC first, then removes their files and the auth user (service role)", async () => {
     const { admin, removed, deleteUser } = fakeAdmin({ files: ["a-front.jpg", "a-selfie.jpg"] });
-    expect(await deleteAccount(userClient, UID, admin)).toEqual({ ok: true, alreadyDeleted: false });
+    expect(await deleteAccount(userClient, UID, admin)).toEqual({
+      ok: true,
+      alreadyDeleted: false,
+    });
     expect(mocks.deleteMyAccount).toHaveBeenCalledWith(userClient);
     expect(mocks.order[0]).toBe("delete_my_account");
     expect(mocks.order.at(-1)).toBe(`deleteUser:${UID}`);
@@ -89,8 +93,13 @@ describe("deleteAccount", () => {
 
   it("is retry-safe: an already-deleted account or a user that is already gone still succeeds", async () => {
     mocks.deleteMyAccount.mockResolvedValue({ alreadyDeleted: true });
-    const gone = fakeAdmin({ deleteError: { status: 404, code: "user_not_found", message: "User not found" } });
-    expect(await deleteAccount(userClient, UID, gone.admin)).toEqual({ ok: true, alreadyDeleted: true });
+    const gone = fakeAdmin({
+      deleteError: { status: 404, code: "user_not_found", message: "User not found" },
+    });
+    expect(await deleteAccount(userClient, UID, gone.admin)).toEqual({
+      ok: true,
+      alreadyDeleted: true,
+    });
   });
 
   it("reports a failed auth delete (the person can retry)", async () => {
