@@ -6,20 +6,22 @@ import {
   isExistingReport,
   isFamilyToken,
   OTP_RATE_LIMITS,
-  otpRequestBodySchema,
-  otpSmokeRequestBodySchema,
-  privacySettingsSchema,
   REPORT_REASON_CODES,
   REPORT_REASONS_BY_TARGET,
   REPORT_TARGETS,
-  reportInputSchema,
   TURNSTILE_TOKEN_MAX,
   verificationObjectName,
   verificationPathsOwnedBy,
   verificationState,
-  verificationSubmitSchema,
   VERIFICATION_OBJECT_PATTERN,
 } from "./safety";
+import {
+  otpRequestBodySchema,
+  otpSmokeRequestBodySchema,
+  privacySettingsSchema,
+  reportInputSchema,
+  verificationSubmitSchema,
+} from "./safety-schemas";
 
 const USER = "6f1c1a4e-2b7d-4c1e-9a55-0d2f8f1b9c01";
 const OTHER = "0b9a7c3e-1d2f-4e5a-8b6c-7d8e9f0a1b2c";

@@ -128,12 +128,12 @@ export function AttendanceForm({
                 id={`${ids}-${attendee.userId}`}
                 className="min-w-0 text-body font-semibold text-ink break-words"
               >
-                {name}
+                <bdi>{name}</bdi>
               </span>
               <span
                 role="group"
                 aria-labelledby={`${ids}-${attendee.userId}`}
-                className="inline-flex shrink-0 divide-x divide-line overflow-hidden rounded-pill border border-line rtl:divide-x-reverse"
+                className="inline-flex shrink-0 divide-x divide-line overflow-hidden rounded-pill border border-line"
               >
                 <Segment
                   pressed={mark === true}

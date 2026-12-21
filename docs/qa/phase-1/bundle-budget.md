@@ -3,7 +3,7 @@
 Measured on a production build (`next build && next start`) with `apps/web/scripts/measure-bundle.mjs`: every script
 the route's HTML loads, gzip level 6, KiB (1 KiB = 1024 bytes). Brotli (what Vercel serves) is about 6% smaller.
 Budget (decided 2026-12-13, D-13; same in docs/design.md §2.7.4 and docs/ops.md §8.6), gzip: `/` at most 150 KB; `/sign-in`,
-`/discover` and `/p/[id]` at most 170 KB as hard budgets; signed-in routes stay on the ratchet (cannot grow), target 200 KB by Phase 2.
+`/discover` and `/p/[id]` at most 170 KB as hard budgets; signed-in routes stay on the ratchet (cannot grow), target 200 KB by Phase 2 (reached in W2.7, see `docs/qa/phase-2/rtl/index.md`).
 
 | Route | Before (gz) | After (gz) | After (brotli) | Limit enforced in CI (ratchet) |
 |---|---|---|---|---|

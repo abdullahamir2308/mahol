@@ -2,6 +2,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import { describe, expect, it } from "vitest";
 import en from "../messages/en.json";
 import ur from "../messages/ur.json";
+import review from "../messages/ur.review.json";
 import { loadMessages } from "./messages";
 
 type Tree = { [key: string]: string | Tree };
@@ -88,6 +89,53 @@ describe("catalogs", () => {
 
   it("uses a lowercase tagline as in the logo", () => {
     expect(en.brand.tagline).toBe("find your people, find your plan");
+  });
+
+  it("every Urdu string has a review status in ur.review.json (new keys: pnpm --filter @mahol/i18n review:sync)", () => {
+    const statuses = review.statuses as Record<string, string>;
+    expect(Object.keys(statuses).sort()).toEqual(Object.keys(urFlat).sort());
+    for (const [key, status] of Object.entries(statuses)) {
+      expect(["machine draft", "reviewed"], `review status of ${key}`).toContain(status);
+    }
+  });
+
+  it("no string is left in English inside the Urdu catalog (except names, URLs and CSV tokens)", () => {
+    // A copy-pasted English value would pass the Arabic-script check above if it carried one Urdu word.
+    const latinWords = /[A-Za-z]{4,}/g;
+    // Product words and acronyms that Urdu UI text writes in Latin script, plus the URL scheme.
+    const allowed = new Set([
+      "https",
+      "http",
+      "WhatsApp",
+      "Google",
+      "Maps",
+      "PKR",
+      "CSV",
+      "HEIC",
+      "WebP",
+      "JPEG",
+      "CNIC",
+    ]);
+    // CSV column names and example values are literal tokens the admin types into a file.
+    const csvTokens = new Set([
+      "admin.ambassador.bulk.columnsHint",
+      "admin.ambassador.bulk.errors.city_unknown",
+      "admin.ambassador.bulk.errors.category_unknown",
+    ]);
+    const offenders: string[] = [];
+    for (const [key, value] of Object.entries(urFlat)) {
+      if (csvTokens.has(key) || key === "locale.en") continue;
+      // Strip ICU arguments and rich-text tags: {count, plural, one {#}}, {max, number}, <picker>...</picker>.
+      const text = value
+        .replace(/\{[^{}]*?(?:plural|select)[^{}]*?\{/g, "{")
+        .replace(/\{\w+(?:,\s*\w+)?\}/g, "")
+        .replace(/<\/?\w+>/g, "");
+      const words = (text.match(latinWords) ?? []).filter(
+        (w) => !allowed.has(w) && !/^(one|other|few|many|zero|plural|select)$/.test(w),
+      );
+      if (words.length > 0) offenders.push(`${key}: ${words.join(" ")}`);
+    }
+    expect(offenders).toEqual([]);
   });
 
   it("loadMessages returns the matching catalog", async () => {

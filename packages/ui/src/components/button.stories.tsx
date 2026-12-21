@@ -1,8 +1,9 @@
 import type { Story } from "@ladle/react";
-import { ArrowRight, Plus, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { ArrowRight, Plus, RefreshCw, Settings, Share2, Trash2 } from "lucide-react";
 import { Frame, Group, Urdu } from "../stories/frames";
 import { longEn, longUr } from "../stories/fixtures";
 import { Button } from "./button";
+import { buttonClassName } from "./button-styles";
 import { IconButton } from "./icon-button";
 
 export default { title: "Components/Button" };
@@ -18,7 +19,7 @@ export const Default: Story = () => (
       </Button>
     </Group>
     <Group title="Large, full width, with icons">
-      <Button size="lg" fullWidth endIcon={<ArrowRight className="size-5" />}>
+      <Button size="lg" fullWidth endIcon={<ArrowRight className="size-5 rtl:rotate-180" />}>
         Continue
       </Button>
       <Button variant="secondary" startIcon={<Share2 className="size-5" />}>
@@ -31,6 +32,15 @@ export const Default: Story = () => (
         <IconButton label="Share" variant="secondary" icon={<Share2 className="size-5" />} />
         <IconButton label="Refresh" icon={<RefreshCw className="size-5" />} />
       </div>
+    </Group>
+    <Group title="Icon-only link (buttonClassName size icon: square 44px, icon keeps its 24px)">
+      <a
+        href="#settings"
+        aria-label="Notification settings"
+        className={buttonClassName({ variant: "ghost", size: "icon" })}
+      >
+        <Settings aria-hidden="true" className="size-6" />
+      </a>
     </Group>
   </Frame>
 );

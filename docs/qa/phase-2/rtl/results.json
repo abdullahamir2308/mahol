@@ -1,0 +1,802 @@
+[
+  {
+    "id": "landing",
+    "group": "Public",
+    "route": "/",
+    "locale": "en",
+    "findings": [],
+    "image": "img/landing-en.png"
+  },
+  {
+    "id": "sign-in",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "en",
+    "findings": [],
+    "image": "img/sign-in-en.png"
+  },
+  {
+    "id": "sign-in-code",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "en",
+    "findings": [],
+    "image": "img/sign-in-code-en.png"
+  },
+  {
+    "id": "sign-in-error",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "en",
+    "findings": [],
+    "image": "img/sign-in-error-en.png"
+  },
+  {
+    "id": "plan-public",
+    "group": "Public",
+    "route": "/p/99ae6406-371b-4a52-9a19-69da778044c2",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plan-public-en.png"
+  },
+  {
+    "id": "plan-restricted",
+    "group": "Public",
+    "route": "/p/2234358d-7aef-45ec-af03-9353e3fcd7ad",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plan-restricted-en.png"
+  },
+  {
+    "id": "plan-not-found",
+    "group": "Public",
+    "route": "/p/00000000-0000-4000-8000-000000000000",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plan-not-found-en.png"
+  },
+  {
+    "id": "share-family",
+    "group": "Public",
+    "route": "/share/mDFMwcWn5pvKZEs6H0Xcuvkgg3l3OZwUP5AQfYL5Jgs",
+    "locale": "en",
+    "findings": [],
+    "image": "img/share-family-en.png"
+  },
+  {
+    "id": "share-unavailable",
+    "group": "Public",
+    "route": "/share/not-a-token",
+    "locale": "en",
+    "findings": [],
+    "image": "img/share-unavailable-en.png"
+  },
+  {
+    "id": "offline",
+    "group": "Public",
+    "route": "/offline.html",
+    "locale": "en",
+    "findings": [],
+    "image": "img/offline-en.png"
+  },
+  {
+    "id": "onboarding",
+    "group": "Onboarding",
+    "route": "/onboarding",
+    "locale": "en",
+    "findings": [],
+    "image": "img/onboarding-en.png"
+  },
+  {
+    "id": "discover",
+    "group": "Browse",
+    "route": "/discover",
+    "locale": "en",
+    "findings": [],
+    "image": "img/discover-en.png"
+  },
+  {
+    "id": "discover-filtered",
+    "group": "Browse",
+    "route": "/discover?when=weekend&category=hiking",
+    "locale": "en",
+    "findings": [],
+    "image": "img/discover-filtered-en.png"
+  },
+  {
+    "id": "discover-city-sheet",
+    "group": "Browse",
+    "route": "/discover",
+    "locale": "en",
+    "findings": [],
+    "image": "img/discover-city-sheet-en.png"
+  },
+  {
+    "id": "plan-member",
+    "group": "Plan",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plan-member-en.png"
+  },
+  {
+    "id": "plan-other",
+    "group": "Plan",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plan-other-en.png"
+  },
+  {
+    "id": "plan-host",
+    "group": "Plan",
+    "route": "/p/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plan-host-en.png"
+  },
+  {
+    "id": "plans-hosting",
+    "group": "My plans",
+    "route": "/plans?tab=hosting",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plans-hosting-en.png"
+  },
+  {
+    "id": "plans-going",
+    "group": "My plans",
+    "route": "/plans?tab=going",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plans-going-en.png"
+  },
+  {
+    "id": "plans-past",
+    "group": "My plans",
+    "route": "/plans?tab=past",
+    "locale": "en",
+    "findings": [],
+    "image": "img/plans-past-en.png"
+  },
+  {
+    "id": "requests",
+    "group": "My plans",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/requests",
+    "locale": "en",
+    "findings": [],
+    "image": "img/requests-en.png"
+  },
+  {
+    "id": "after-host",
+    "group": "After the plan",
+    "route": "/plans/c3ea6a6f-8c0e-4aaf-b56b-9bf9e5c0a3fe/after",
+    "locale": "en",
+    "findings": [],
+    "image": "img/after-host-en.png"
+  },
+  {
+    "id": "after-member",
+    "group": "After the plan",
+    "route": "/plans/36fa1980-933b-4f2b-93da-2086904fc436/after",
+    "locale": "en",
+    "findings": [],
+    "image": "img/after-member-en.png"
+  },
+  {
+    "id": "create-what",
+    "group": "Create",
+    "route": "/create",
+    "locale": "en",
+    "findings": [],
+    "image": "img/create-what-en.png"
+  },
+  {
+    "id": "create-when",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "en",
+    "findings": [],
+    "image": "img/create-when-en.png"
+  },
+  {
+    "id": "create-spots",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "en",
+    "findings": [],
+    "image": "img/create-spots-en.png"
+  },
+  {
+    "id": "create-audience",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "en",
+    "findings": [],
+    "image": "img/create-audience-en.png"
+  },
+  {
+    "id": "create-review",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "en",
+    "findings": [],
+    "image": "img/create-review-en.png"
+  },
+  {
+    "id": "chat",
+    "group": "Chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
+    "locale": "en",
+    "findings": [],
+    "image": "img/chat-en.png"
+  },
+  {
+    "id": "chat-message-sheet",
+    "group": "Chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
+    "locale": "en",
+    "findings": [],
+    "image": "img/chat-message-sheet-en.png"
+  },
+  {
+    "id": "chat-locked",
+    "group": "Chat",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509/chat",
+    "locale": "en",
+    "findings": [],
+    "image": "img/chat-locked-en.png"
+  },
+  {
+    "id": "notifications",
+    "group": "Notifications",
+    "route": "/notifications",
+    "locale": "en",
+    "findings": [],
+    "image": "img/notifications-en.png"
+  },
+  {
+    "id": "notification-settings",
+    "group": "Notifications",
+    "route": "/settings/notifications",
+    "locale": "en",
+    "findings": [],
+    "image": "img/notification-settings-en.png"
+  },
+  {
+    "id": "crews",
+    "group": "Crews",
+    "route": "/crews",
+    "locale": "en",
+    "findings": [],
+    "image": "img/crews-en.png"
+  },
+  {
+    "id": "crew",
+    "group": "Crews",
+    "route": "/crews/c6782b70-0d14-40f6-a8ef-56f1c8cb8179",
+    "locale": "en",
+    "findings": [],
+    "image": "img/crew-en.png"
+  },
+  {
+    "id": "profile",
+    "group": "Profile",
+    "route": "/profile",
+    "locale": "en",
+    "findings": [],
+    "image": "img/profile-en.png"
+  },
+  {
+    "id": "profile-public",
+    "group": "Profile",
+    "route": "/u/00000000-0000-4000-8000-000000000006",
+    "locale": "en",
+    "findings": [],
+    "image": "img/profile-public-en.png"
+  },
+  {
+    "id": "safety",
+    "group": "Safety",
+    "route": "/settings/safety",
+    "locale": "en",
+    "findings": [],
+    "image": "img/safety-en.png"
+  },
+  {
+    "id": "verify",
+    "group": "Safety",
+    "route": "/verify",
+    "locale": "en",
+    "findings": [],
+    "image": "img/verify-en.png"
+  },
+  {
+    "id": "report-sheet",
+    "group": "Safety",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
+    "locale": "en",
+    "findings": [],
+    "image": "img/report-sheet-en.png"
+  },
+  {
+    "id": "admin",
+    "group": "Admin",
+    "route": "/admin",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-en.png"
+  },
+  {
+    "id": "admin-reports",
+    "group": "Admin",
+    "route": "/admin/reports",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-reports-en.png"
+  },
+  {
+    "id": "admin-verifications",
+    "group": "Admin",
+    "route": "/admin/verifications",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-verifications-en.png"
+  },
+  {
+    "id": "admin-users",
+    "group": "Admin",
+    "route": "/admin/users",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-users-en.png"
+  },
+  {
+    "id": "admin-plans",
+    "group": "Admin",
+    "route": "/admin/plans",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-plans-en.png"
+  },
+  {
+    "id": "admin-ambassador",
+    "group": "Admin",
+    "route": "/admin/ambassador",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-ambassador-en.png"
+  },
+  {
+    "id": "admin-weekend",
+    "group": "Admin",
+    "route": "/admin/ambassador/weekend",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-weekend-en.png"
+  },
+  {
+    "id": "admin-bulk",
+    "group": "Admin",
+    "route": "/admin/ambassador/bulk",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-bulk-en.png"
+  },
+  {
+    "id": "admin-audit",
+    "group": "Admin",
+    "route": "/admin/audit",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-audit-en.png"
+  },
+  {
+    "id": "admin-settings",
+    "group": "Admin",
+    "route": "/admin/settings",
+    "locale": "en",
+    "findings": [],
+    "image": "img/admin-settings-en.png"
+  },
+  {
+    "id": "landing",
+    "group": "Public",
+    "route": "/",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/landing-ur.png"
+  },
+  {
+    "id": "sign-in",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/sign-in-ur.png"
+  },
+  {
+    "id": "sign-in-code",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/sign-in-code-ur.png"
+  },
+  {
+    "id": "sign-in-error",
+    "group": "Public",
+    "route": "/sign-in",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/sign-in-error-ur.png"
+  },
+  {
+    "id": "plan-public",
+    "group": "Public",
+    "route": "/p/99ae6406-371b-4a52-9a19-69da778044c2",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plan-public-ur.png"
+  },
+  {
+    "id": "plan-restricted",
+    "group": "Public",
+    "route": "/p/2234358d-7aef-45ec-af03-9353e3fcd7ad",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plan-restricted-ur.png"
+  },
+  {
+    "id": "plan-not-found",
+    "group": "Public",
+    "route": "/p/00000000-0000-4000-8000-000000000000",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plan-not-found-ur.png"
+  },
+  {
+    "id": "share-family",
+    "group": "Public",
+    "route": "/share/mDFMwcWn5pvKZEs6H0Xcuvkgg3l3OZwUP5AQfYL5Jgs",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/share-family-ur.png"
+  },
+  {
+    "id": "share-unavailable",
+    "group": "Public",
+    "route": "/share/not-a-token",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/share-unavailable-ur.png"
+  },
+  {
+    "id": "offline",
+    "group": "Public",
+    "route": "/offline.html",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/offline-ur.png"
+  },
+  {
+    "id": "onboarding",
+    "group": "Onboarding",
+    "route": "/onboarding",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/onboarding-ur.png"
+  },
+  {
+    "id": "discover",
+    "group": "Browse",
+    "route": "/discover",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/discover-ur.png"
+  },
+  {
+    "id": "discover-filtered",
+    "group": "Browse",
+    "route": "/discover?when=weekend&category=hiking",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/discover-filtered-ur.png"
+  },
+  {
+    "id": "discover-city-sheet",
+    "group": "Browse",
+    "route": "/discover",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/discover-city-sheet-ur.png"
+  },
+  {
+    "id": "plan-member",
+    "group": "Plan",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plan-member-ur.png"
+  },
+  {
+    "id": "plan-other",
+    "group": "Plan",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plan-other-ur.png"
+  },
+  {
+    "id": "plan-host",
+    "group": "Plan",
+    "route": "/p/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plan-host-ur.png"
+  },
+  {
+    "id": "plans-hosting",
+    "group": "My plans",
+    "route": "/plans?tab=hosting",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plans-hosting-ur.png"
+  },
+  {
+    "id": "plans-going",
+    "group": "My plans",
+    "route": "/plans?tab=going",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plans-going-ur.png"
+  },
+  {
+    "id": "plans-past",
+    "group": "My plans",
+    "route": "/plans?tab=past",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/plans-past-ur.png"
+  },
+  {
+    "id": "requests",
+    "group": "My plans",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/requests",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/requests-ur.png"
+  },
+  {
+    "id": "after-host",
+    "group": "After the plan",
+    "route": "/plans/c3ea6a6f-8c0e-4aaf-b56b-9bf9e5c0a3fe/after",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/after-host-ur.png"
+  },
+  {
+    "id": "after-member",
+    "group": "After the plan",
+    "route": "/plans/36fa1980-933b-4f2b-93da-2086904fc436/after",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/after-member-ur.png"
+  },
+  {
+    "id": "create-what",
+    "group": "Create",
+    "route": "/create",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/create-what-ur.png"
+  },
+  {
+    "id": "create-when",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/create-when-ur.png"
+  },
+  {
+    "id": "create-spots",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/create-spots-ur.png"
+  },
+  {
+    "id": "create-audience",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/create-audience-ur.png"
+  },
+  {
+    "id": "create-review",
+    "group": "Create",
+    "route": "/plans/45f8bd01-8c8a-4c78-8d2f-dfece985e4e1/edit",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/create-review-ur.png"
+  },
+  {
+    "id": "chat",
+    "group": "Chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/chat-ur.png"
+  },
+  {
+    "id": "chat-message-sheet",
+    "group": "Chat",
+    "route": "/p/d1e8ac3e-e63b-4f86-8c6f-de6c8750ae75/chat",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/chat-message-sheet-ur.png"
+  },
+  {
+    "id": "chat-locked",
+    "group": "Chat",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509/chat",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/chat-locked-ur.png"
+  },
+  {
+    "id": "notifications",
+    "group": "Notifications",
+    "route": "/notifications",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/notifications-ur.png"
+  },
+  {
+    "id": "notification-settings",
+    "group": "Notifications",
+    "route": "/settings/notifications",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/notification-settings-ur.png"
+  },
+  {
+    "id": "crews",
+    "group": "Crews",
+    "route": "/crews",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/crews-ur.png"
+  },
+  {
+    "id": "crew",
+    "group": "Crews",
+    "route": "/crews/c6782b70-0d14-40f6-a8ef-56f1c8cb8179",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/crew-ur.png"
+  },
+  {
+    "id": "profile",
+    "group": "Profile",
+    "route": "/profile",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/profile-ur.png"
+  },
+  {
+    "id": "profile-public",
+    "group": "Profile",
+    "route": "/u/00000000-0000-4000-8000-000000000006",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/profile-public-ur.png"
+  },
+  {
+    "id": "safety",
+    "group": "Safety",
+    "route": "/settings/safety",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/safety-ur.png"
+  },
+  {
+    "id": "verify",
+    "group": "Safety",
+    "route": "/verify",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/verify-ur.png"
+  },
+  {
+    "id": "report-sheet",
+    "group": "Safety",
+    "route": "/p/dceb257e-c54f-4a6a-b1cb-4070ee2c4509",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/report-sheet-ur.png"
+  },
+  {
+    "id": "admin",
+    "group": "Admin",
+    "route": "/admin",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-ur.png"
+  },
+  {
+    "id": "admin-reports",
+    "group": "Admin",
+    "route": "/admin/reports",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-reports-ur.png"
+  },
+  {
+    "id": "admin-verifications",
+    "group": "Admin",
+    "route": "/admin/verifications",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-verifications-ur.png"
+  },
+  {
+    "id": "admin-users",
+    "group": "Admin",
+    "route": "/admin/users",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-users-ur.png"
+  },
+  {
+    "id": "admin-plans",
+    "group": "Admin",
+    "route": "/admin/plans",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-plans-ur.png"
+  },
+  {
+    "id": "admin-ambassador",
+    "group": "Admin",
+    "route": "/admin/ambassador",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-ambassador-ur.png"
+  },
+  {
+    "id": "admin-weekend",
+    "group": "Admin",
+    "route": "/admin/ambassador/weekend",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-weekend-ur.png"
+  },
+  {
+    "id": "admin-bulk",
+    "group": "Admin",
+    "route": "/admin/ambassador/bulk",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-bulk-ur.png"
+  },
+  {
+    "id": "admin-audit",
+    "group": "Admin",
+    "route": "/admin/audit",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-audit-ur.png"
+  },
+  {
+    "id": "admin-settings",
+    "group": "Admin",
+    "route": "/admin/settings",
+    "locale": "ur",
+    "findings": [],
+    "image": "img/admin-settings-ur.png"
+  }
+]
