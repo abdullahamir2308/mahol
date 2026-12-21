@@ -22,6 +22,16 @@ export const API_BASE = "https://api.supabase.com";
 export const BEFORE_USER_CREATED_URI = "pg-functions://postgres/private/hook_before_user_created";
 /** Auth SMS sends per hour. Kept low (SMS pumping); a lower value set by hand is kept. */
 export const SMS_RATE_LIMIT_MAX = 30;
+/**
+ * Supabase Auth's PER-IP limits, raised on purpose (W2.8 M4). Every OTP request now comes from our
+ * server (POST /auth/otp on Vercel, a small pool of IPs), so Auth's own per-IP budget would throttle
+ * all users together. The real controls are the app's limiter (Turnstile, otp_phone 5/h, otp_phone_day
+ * 10/day, otp_ip 30/h per client IP; packages/core OTP_RATE_LIMITS) and the project-wide SMS cap above.
+ *   rate_limit_otp     sign-ups + sign-ins (OTP sends) per 5 minutes per IP   (Supabase default 30)
+ *   rate_limit_verify  OTP verifications per 5 minutes per IP (browser, CGNAT) (Supabase default 30)
+ * A higher value set by hand is kept.
+ */
+export const AUTH_PER_IP_RATE_LIMITS = { rate_limit_otp: 1000, rate_limit_verify: 300 };
 /** Test OTPs expire; CI keeps pushing the date out, so they lapse if staging deploys stop. */
 export const TEST_OTP_VALID_DAYS = 90;
 export const TEST_OTP_REFRESH_DAYS = 30;
@@ -221,6 +231,10 @@ export function desiredPatch(current, { siteUrl, testOtp, now }) {
   const limit = current.rate_limit_sms_sent;
   if (typeof limit !== "number" || limit > SMS_RATE_LIMIT_MAX) {
     patch.rate_limit_sms_sent = SMS_RATE_LIMIT_MAX;
+  }
+  for (const [key, min] of Object.entries(AUTH_PER_IP_RATE_LIMITS)) {
+    const value = current[key];
+    if (typeof value !== "number" || value < min) patch[key] = min;
   }
   return patch;
 }

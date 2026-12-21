@@ -187,6 +187,9 @@ jobs:
           E2E_EXPECT_COMMIT: ${{ github.sha }}
           # Sign-up is invite-only by default (public_signup = false); e2e signs up new users.
           FLAG_OVERRIDES: '{"public_signup":true}'
+          # The local stack's service-role key (a CLI default, masked above) for the web server's
+          # server-only uses: verification signing, account deletion, the OTP limiter (W2.8).
+          SUPABASE_SECRET_KEY: ${{ env.E2E_SUPABASE_ADMIN_KEY }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
