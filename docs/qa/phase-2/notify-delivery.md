@@ -1,8 +1,13 @@
 # Notification delivery on staging (Phase 2 DoD: delivery >= 95%, quiet hours respected)
 
-**Result: 24 of 24 notifications `sent` (100%), and 24 of 24 received on each of two real browsers (Chrome through FCM, Edge through WNS). One quiet-hours row stayed `pending` with `deliver_after` = 08:00 Pakistan time. ✅**
+**Result: 48 of 48 notifications `sent` (100%) over two full runs, and every one received on each of two real browsers (Chrome through FCM, Edge through WNS). In each run one quiet-hours row stayed `pending` with `deliver_after` = 08:00 Pakistan time. ✅** (A 3-notification trial run gave 3 of 3 as well: 51 of 51.)
 
-Run: 2026-12-22 02:55 to 02:56 Pakistan time (2026-12-21 21:55 UTC), staging project `hhptefoldwnxcgdwmewy`, script `e2e/scripts/notify-delivery.mjs` at commit `1902f41`. Raw result: below. A 3-notification trial run a minute earlier gave 3 of 3.
+| Run | When (Pakistan time) | Staging build | Rows | `sent` | Chrome / Edge received | Enqueue to `sent` |
+|---|---|---|---|---|---|---|
+| 1 | 2026-12-22 02:55 | 57ba659 | 24 | 24 | 24 / 24 | p50 1.0 s, p95 1.8 s, max 2.2 s |
+| 2 | 2026-12-22 03:15, after #76 reached staging | 0cf07cb | 24 | 24 | 24 / 24 | p50 1.4 s, p95 2.2 s, max 2.3 s |
+
+Staging project `hhptefoldwnxcgdwmewy`, script `e2e/scripts/notify-delivery.mjs` (commit `1902f41`). Raw result of run 1 below; run 2 is the same shape.
 
 ## What was measured
 
@@ -26,11 +31,11 @@ The real pipeline, end to end (docs/runbooks/notifications.md): `plan_members` t
 | Received by Edge (WNS), matched to row ids | 24 | 100% |
 | Enqueue to `sent` (database) | p50 1.0 s, p95 1.8 s, max 2.2 s | |
 
-The runbook's failure-rate query (docs/runbooks/notifications.md, "From the table") was run on staging afterwards and reads `sent 27, failed 0, failure_pct 0.0` (the 24 plus the 3 trial rows). That query is no longer "untested against live data".
+The runbook's failure-rate query (docs/runbooks/notifications.md, "From the table") was run on staging afterwards and read `sent 27, failed 0, failure_pct 0.0` (run 1 plus the trial). That query is no longer "untested against live data".
 
 ## Quiet hours (23:00 to 08:00 in the recipient's city time zone)
 
-1. **On staging, a real deferral.** At 02:55 Pakistan time, with the host in a Karachi-zone city, one `request_received` was enqueued. Twenty seconds later the row was `pending`, `attempts 0`, `deliver_after = 2026-12-22 03:00:00+00` (08:00 Pakistan time), nothing sent. Row `c75985ab-7579-4442-814a-823b90824f7f` (the trial run left `262f691b-e961-4936-b2cc-6cd57b4c25a0`, same values). They are the only two `pending` rows on staging; once due, the 5-minute sweep posts them and, as the test subscriptions were removed, they should end `skipped` ("no subscription"). Check after 08:00: `select id, delivery_status, last_error from public.notifications where id in ('c75985ab-7579-4442-814a-823b90824f7f','262f691b-e961-4936-b2cc-6cd57b4c25a0');`.
+1. **On staging, a real deferral.** At 02:55 Pakistan time, with the host in a Karachi-zone city, one `request_received` was enqueued. Twenty seconds later the row was `pending`, `attempts 0`, `deliver_after = 2026-12-22 03:00:00+00` (08:00 Pakistan time), nothing sent. Row `c75985ab-7579-4442-814a-823b90824f7f` (the trial run left `262f691b-e961-4936-b2cc-6cd57b4c25a0`, same values). Run 2 left a third (`f1353347-bdbd-4c6d-8dd5-f16a03c609b0`), same values. They are the only `pending` rows on staging; once due, the 5-minute sweep posts them and, as the test subscriptions were removed, they should end `skipped` ("no subscription"). Check after 08:00: `select id, delivery_status, last_error from public.notifications where id in ('c75985ab-7579-4442-814a-823b90824f7f','262f691b-e961-4936-b2cc-6cd57b4c25a0','f1353347-bdbd-4c6d-8dd5-f16a03c609b0');`.
 2. **The same user in a daytime zone is not deferred.** The script then moved the host to a throwaway city in `America/New_York` (16:55 local) and the 24 went out within seconds. So the function follows the recipient's city zone, not the server's or the sender's clock.
 3. **Unit and pipeline evidence.** `apps/web/tests/notify/quiet-hours.test.ts` (11 tests: the 23:00 to 08:00 window, deferral to the next 08:00 local, month and year rollover, invalid zone falls back to Karachi, New York spring-forward and fall-back, London summer time, a +05:30 zone, and the two exempt types `reminder_2h` and `confirm_request`) and the "quiet hours" cases in `handler.test.ts` (66 tests across the two files, passing today, including "preferences are checked before quiet hours"); `pipeline.integration.test.ts` "quiet hours hold the push until 08:00 local time, then it goes out" runs in CI on a pinned 23:30 clock (it covers the delivery half that was not waited for on staging); pgTAP `145_notifications` pins what the trigger queues and the sweep.
 4. **Not run on staging:** the deferred rows being delivered at 08:00 (needs a wait), and the two exempt types (they need a plan that starts within 2 hours, produced by the 5-minute reminder job).
