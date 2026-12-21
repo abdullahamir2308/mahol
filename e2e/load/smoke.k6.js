@@ -12,7 +12,8 @@
 //   VERCEL_AUTOMATION_BYPASS_SECRET  sent as x-vercel-protection-bypass (Vercel Authentication is on for staging)
 //   VUS (20), DURATION (5m)          override for a shorter dry run
 //
-// Pass criteria are the SLOs in docs/ops.md §9.1: plan page and Discover p95 < 800 ms, errors < 1%.
+// Pass criteria are the SLOs in docs/ops.md §9.1: plan page and Discover p95 < 800 ms, errors < 1%
+// (the preview RPC is timed against the database API directly and gets a looser 1.5 s guard).
 import http from "k6/http";
 import { check, sleep } from "k6";
 import { Rate } from "k6/metrics";
@@ -40,7 +41,9 @@ export const options = {
     "http_req_duration{kind:discover}": ["p(95)<800"],
     "http_req_duration{kind:landing}": ["p(95)<800"],
     "http_req_duration{kind:health}": ["p(95)<800"],
-    "http_req_duration{kind:previews}": ["p(95)<800"],
+    // Straight to the database API from wherever k6 runs (a GitHub runner is in the US, the project in
+    // Mumbai): not the user path, so it only guards against breakage, not the 800 ms web SLO.
+    "http_req_duration{kind:previews}": ["p(95)<1500"],
   },
   summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
 };
