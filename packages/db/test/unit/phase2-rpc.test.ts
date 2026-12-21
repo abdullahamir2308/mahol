@@ -6,6 +6,8 @@ import {
   createCrewFromPlan,
   createFamilyLink,
   decideHostVerification,
+  deleteMyAccount,
+  exportMyData,
   listMyBlocks,
   markAttendance,
   moderateReport,
@@ -211,5 +213,47 @@ describe("Phase 2 RPC wrappers", () => {
     ]) {
       expect(isMaholErrorCode(code)).toBe(true);
     }
+  });
+  it("deleteMyAccount maps the summary and calls the no-arg RPC", async () => {
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:delete_my_account": [
+        {
+          data: {
+            already_deleted: false,
+            deleted_at: "2026-12-21T10:00:00Z",
+            memberships_cancelled: 2,
+            plans_cancelled: 1,
+            family_links_revoked: 0,
+            push_subscriptions_removed: 3,
+            messages_anonymised: 7,
+          },
+          error: null,
+        },
+        { data: { already_deleted: true, deleted_at: "2026-12-21T10:00:00Z" }, error: null },
+      ],
+    });
+    expect(await deleteMyAccount(client)).toEqual({
+      alreadyDeleted: false,
+      deletedAt: "2026-12-21T10:00:00Z",
+      membershipsCancelled: 2,
+      plansCancelled: 1,
+      familyLinksRevoked: 0,
+      pushSubscriptionsRemoved: 3,
+      messagesAnonymised: 7,
+    });
+    expect((await deleteMyAccount(client)).alreadyDeleted).toBe(true);
+    expect(rpcCalls[0]).toEqual({ fn: "delete_my_account", args: undefined });
+  });
+
+  it("exportMyData returns the document and surfaces account_inactive", async () => {
+    const doc = { exported_at: "2026-12-21T10:00:00Z", profile: { id: USER }, messages: [] };
+    const { client } = createFakeClient({
+      "rpc:export_my_data": [
+        { data: doc, error: null },
+        { data: null, error: { message: "account_inactive", code: "42501" } },
+      ],
+    });
+    expect(await exportMyData(client)).toEqual(doc);
+    await expect(exportMyData(client)).rejects.toMatchObject({ code: "account_inactive" });
   });
 });

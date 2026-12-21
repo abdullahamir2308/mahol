@@ -224,8 +224,8 @@ select tests.authenticate_as_anon();
 select throws_ok($$ select count(*) from public.host_verifications $$, '42501', null, 'host_verifications: anon has no access');
 select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0, 'storage: anon reads nothing');
 select tests.authenticate_as('sf_mod');
-select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 3,
-  'storage: moderators can read the files (to create signed URLs)');
+select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
+  'storage: moderators cannot read the files directly (W2.8: admin_view_verification + server-side signing)');
 select throws_ok(format($$ select public.decide_host_verification(%L, false) $$, (select id from public.host_verifications)),
   '22023', 'invalid_input', 'decide_host_verification: a rejection needs a reason');
 select is((public.decide_host_verification((select id from public.host_verifications), true)).status::text, 'approved',

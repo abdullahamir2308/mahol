@@ -4,6 +4,9 @@
  * and the AFTER triggers on those tables fire as supabase_auth_admin. Before 20261221100000 this
  * failed with "permission denied for function is_api_role" (profiles_audit_api_write).
  *
+ * W2.8: the full flow the web server action follows: delete_my_account() with the user's own
+ * session (soft delete + anonymised messages), then auth.admin.deleteUser with the service role.
+ *
  * The local service-role key is a well-known development default; it is used only here, in a
  * Node test, never in client code.
  */
@@ -11,8 +14,10 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import type { Database } from "../../src/database.types";
+import { deleteMyAccount } from "../../src/phase2-rpc";
 
-const { apiUrl, dbUrl, serviceRoleKey } = inject("supabase");
+const { apiUrl, anonKey, dbUrl, serviceRoleKey } = inject("supabase");
 const runId = randomUUID();
 const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
 const authAdmin = createClient(apiUrl, serviceRoleKey, {
@@ -105,5 +110,48 @@ describe("auth.admin.deleteUser", () => {
       select (select count(*)::int from public.profiles where id = ${moderator}) as profiles,
              (select count(*)::int from public.reports where target_id = ${peer} and handled_by is null) as reports`;
     expect(row).toEqual({ profiles: 0, reports: 1 });
+  });
+
+  it("runs delete_my_account with the user's session, then the auth delete", async () => {
+    const leaver = await createUser("Hina", "female");
+    await sql`insert into public.plan_members (plan_id, user_id, role, status)
+              values (${otherPlan}, ${leaver}, 'member', 'approved')`;
+    await sql`insert into public.messages (plan_id, sender_id, kind, body)
+              values (${otherPlan}, ${leaver}, 'user', 'My number is 0300')`;
+    // A password session for this throwaway user (set by the admin API: no SMS, no signup hook).
+    const phone = `92399${String(Date.now()).slice(-7)}`;
+    const password = randomUUID();
+    const { error: pwError } = await authAdmin.auth.admin.updateUserById(leaver, {
+      phone,
+      password,
+      phone_confirm: true,
+    });
+    expect(pwError).toBeNull();
+    const user = createClient<Database>(apiUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { error: signInError } = await user.auth.signInWithPassword({ phone, password });
+    expect(signInError).toBeNull();
+
+    const result = await deleteMyAccount(user);
+    expect(result).toMatchObject({
+      alreadyDeleted: false,
+      membershipsCancelled: 1,
+      messagesAnonymised: 1,
+    });
+    expect((await deleteMyAccount(user)).alreadyDeleted).toBe(true);
+    const [soft] = await sql<{ deleted: boolean; body: string }[]>`
+      select (select deleted_at is not null from public.profiles where id = ${leaver}) as deleted,
+             (select body from public.messages where sender_id = ${leaver}) as body`;
+    expect(soft).toEqual({ deleted: true, body: "[deleted]" });
+
+    const { error } = await authAdmin.auth.admin.deleteUser(leaver);
+    expect(error).toBeNull();
+    const [row] = await sql<{ profiles: number; anonymised: number; original: number }[]>`
+      select (select count(*)::int from public.profiles where id = ${leaver}) as profiles,
+             (select count(*)::int from public.messages
+               where plan_id = ${otherPlan} and sender_id is null and body = '[deleted]') as anonymised,
+             (select count(*)::int from public.messages where body = 'My number is 0300') as original`;
+    expect(row).toEqual({ profiles: 0, anonymised: 1, original: 0 });
   });
 });
