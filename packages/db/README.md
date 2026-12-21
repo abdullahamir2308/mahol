@@ -176,13 +176,22 @@ Every read path below applies audience, `hide_from_men` and blocks (both directi
 - `follows`: insert own `{ follower_id, followee_id }` for people you shared a plan or crew with;
   `crews` / `crew_members`: members read; owner renames/removes; members leave.
 - `get_public_profiles` also returns people you follow, who follow you, and crew-mates.
-- `block_user` / `unblock_user`; `blocks` lists your own. `report_content(target, id, reason,
-  details?)` for users, plans and messages you can see (one open report per target, 10/day).
+- `block_user` / `unblock_user`; `blocks` lists your own. `list_my_blocks()` (`listMyBlocks`,
+  W2.1b) adds `display_name` (first name + last initial) and `avatar_path` under the
+  `public_profiles` rules: both null for a `hide_from_men` profile when you aren't a woman and for
+  banned/suspended/deleted accounts, but the row is always there so you can unblock.
+  `report_content(target, id, reason, details?)` for users, plans and messages you can see (one
+  open report per target, 10/day).
+- `profiles.hide_from_men` can only be true when `gender = 'female'` (CHECK, W2.1b; 23514).
 - `create_family_link(plan)` returns the token once (`/f/<token>`); `resolve_family_link(token)`
   (anon) returns safe fields or nothing; `revoke_family_link(id)`.
 - Host verification: upload to `host-verifications/<uid>/<random>-{front,back,selfie}.{jpg,webp}`
   with the user's session, then `submit_host_verification`. Moderators read via signed URLs.
 - Moderation (moderators; admins for roles/staff): `moderate_report`, `hide_message`,
   `decide_host_verification`, `set_user_status`, `set_user_role`; all write `audit_log`.
+- Account deletion is `auth.admin.deleteUser` (server-side only). The cascade's AFTER triggers
+  run as `supabase_auth_admin`, which can't execute `private.*` helpers: an invoker trigger on any
+  table below `profiles` must not call one for non-API roles (see `audit_api_write`). Covered by
+  `supabase/tests/220_w21b_fixes.test.sql` and `test/integration/account-deletion.test.ts`.
 - Edge Functions (service role): `check_rate_limit(key, limit, window_seconds)` for OTP limits.
   Built-in limits can be overridden by admins in `app_settings.rate_limits`.

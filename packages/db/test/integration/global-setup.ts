@@ -7,6 +7,8 @@ export interface LocalSupabase {
   dbUrl: string;
   apiUrl: string;
   anonKey: string;
+  /** Local well-known service-role key: test-only, server-side admin calls (auth.admin.*). */
+  serviceRoleKey: string;
 }
 
 declare module "vitest" {
@@ -23,8 +25,9 @@ export default function setup(project: TestProject) {
   let dbUrl = process.env.SUPABASE_DB_URL;
   let apiUrl = process.env.SUPABASE_URL;
   let anonKey = process.env.SUPABASE_ANON_KEY;
+  let serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!dbUrl || !apiUrl || !anonKey) {
+  if (!dbUrl || !apiUrl || !anonKey || !serviceRoleKey) {
     const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
     let status: Record<string, string>;
     try {
@@ -43,9 +46,10 @@ export default function setup(project: TestProject) {
     dbUrl ??= status.DB_URL;
     apiUrl ??= status.API_URL;
     anonKey ??= status.ANON_KEY;
+    serviceRoleKey ??= status.SERVICE_ROLE_KEY;
   }
 
-  if (!dbUrl || !apiUrl || !anonKey)
+  if (!dbUrl || !apiUrl || !anonKey || !serviceRoleKey)
     throw new Error("Could not resolve local Supabase connection details");
-  project.provide("supabase", { dbUrl, apiUrl, anonKey });
+  project.provide("supabase", { dbUrl, apiUrl, anonKey, serviceRoleKey });
 }

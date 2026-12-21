@@ -6,6 +6,7 @@ import {
   createCrewFromPlan,
   createFamilyLink,
   decideHostVerification,
+  listMyBlocks,
   markAttendance,
   moderateReport,
   registerPushSubscription,
@@ -155,6 +156,49 @@ describe("Phase 2 RPC wrappers", () => {
       "rpc:block_user": [{ data: null, error: { message: "user_not_found", code: "P0002" } }],
     });
     await expect(blockUser(client, USER)).rejects.toMatchObject({ code: "user_not_found" });
+  });
+
+  it("listMyBlocks maps rows and keeps hidden names and photos null", async () => {
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:list_my_blocks": [
+        {
+          data: [
+            {
+              blocked_id: USER,
+              display_name: "Ayesha R.",
+              avatar_path: "a/1.webp",
+              blocked_at: "2026-12-20T10:00:00Z",
+            },
+            {
+              blocked_id: OTHER,
+              display_name: null,
+              avatar_path: null,
+              blocked_at: "2026-12-19T10:00:00Z",
+            },
+          ],
+          error: null,
+        },
+      ],
+    });
+    expect(await listMyBlocks(client)).toEqual([
+      {
+        userId: USER,
+        displayName: "Ayesha R.",
+        avatarPath: "a/1.webp",
+        blockedAt: "2026-12-20T10:00:00Z",
+      },
+      { userId: OTHER, displayName: null, avatarPath: null, blockedAt: "2026-12-19T10:00:00Z" },
+    ]);
+    expect(rpcCalls[0]?.fn).toBe("list_my_blocks");
+  });
+
+  it("listMyBlocks surfaces not_authenticated", async () => {
+    const { client } = createFakeClient({
+      "rpc:list_my_blocks": [
+        { data: null, error: { message: "not_authenticated", code: "42501" } },
+      ],
+    });
+    await expect(listMyBlocks(client)).rejects.toMatchObject({ code: "not_authenticated" });
   });
 
   it("knows the Phase 2 error and guard codes", () => {
