@@ -2,7 +2,7 @@
 -- senders, crews and hide_from_men, chat notification dedupe, rating comments across blocks, and
 -- the data-rights RPCs delete_my_account / export_my_data.
 begin;
-select plan(65);
+select plan(66);
 update public.app_settings set rate_limits = '{}'::jsonb;
 -- Only rows this file creates (see 145_notifications); pg_cron jobs wait for the rollback.
 lock table public.notifications in exclusive mode;
@@ -25,19 +25,24 @@ insert into storage.objects (bucket_id, name)
 select 'host-verifications', tests.user_id('w8_m') || '/w8files01-' || s || '.jpg'
 from unnest(array['front', 'back', 'selfie']) s;
 
+-- 20261221100300 (contract): the bucket is owner-only; the web app signs a moderator's links with the
+-- service role after admin_view_verification, so no API role reads someone else's files.
 select ok(not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
-                        and policyname = 'host_verifications_select_own_or_moderator')
+                        and policyname in ('host_verifications_select_own_or_moderator',
+                                           'host_verifications_select_own_or_viewed'))
           and exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
-                        and policyname = 'host_verifications_select_own_or_viewed'),
-  'M2: the blanket moderator read policy on host-verifications is replaced');
+                        and policyname = 'host_verifications_select_own'),
+  'M2: host-verifications reads are owner-only (no moderator branch)');
+select hasnt_function('private', 'can_read_verification_object', array['text'],
+  'M2: the grant-based storage helper is dropped');
 select tests.authenticate_as('w8_mod');
 select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
   'M2: a moderator cannot list or sign verification objects without the audited view');
 select is((select count(*)::int from public.admin_view_verification(
              (select id from public.host_verifications where user_id = tests.user_id('w8_m')))), 1,
   'M2: admin_view_verification hands the paths to a moderator');
-select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 3,
-  'M2: then that moderator reads exactly that request''s three files (to sign them)');
+select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 0,
+  'M2: even after the audited view a moderator reads no files (signing is server-side)');
 select tests.authenticate_as('w8_m');
 select is((select count(*)::int from storage.objects where bucket_id = 'host-verifications'), 3,
   'M2: the owner still reads their own files');
@@ -337,8 +342,7 @@ select ok(not has_function_privilege('anon', 'public.delete_my_account()', 'exec
   'data rights: EXECUTE for authenticated only');
 select ok((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
              from pg_proc p where p.oid in ('public.delete_my_account()'::regprocedure, 'public.export_my_data()'::regprocedure,
-                                            'private.is_restricted_user(uuid)'::regprocedure,
-                                            'private.can_read_verification_object(text)'::regprocedure)),
+                                            'private.is_restricted_user(uuid)'::regprocedure)),
   'data rights: definer functions pin search_path');
 
 select * from finish();
