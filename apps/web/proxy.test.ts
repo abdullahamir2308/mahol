@@ -130,16 +130,13 @@ describe("proxy", () => {
     expect(redirect.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("sends a report-only CSP with a fresh nonce, and forwards it so Next.js nonces its scripts", async () => {
-    const pass = await proxy(request("/"));
-    const csp = pass.headers.get("content-security-policy-report-only") ?? "";
-    expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/]{22}==' 'strict-dynamic'/);
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(pass.headers.get("x-middleware-request-content-security-policy-report-only")).toBe(csp);
-    const again = await proxy(request("/"));
-    expect(again.headers.get("content-security-policy-report-only")).not.toBe(csp);
-    const redirect = await proxy(request("/plans"));
-    expect(redirect.headers.get("content-security-policy-report-only")).toContain("default-src");
+  it("leaves the CSP to next.config.ts (static, no per-request nonce)", async () => {
+    for (const response of [await proxy(request("/")), await proxy(request("/plans"))]) {
+      expect(response.headers.get("content-security-policy-report-only")).toBeNull();
+      expect(
+        response.headers.get("x-middleware-request-content-security-policy-report-only"),
+      ).toBeNull();
+    }
   });
 
   it("keeps a well-formed incoming request id and replaces a forged one", async () => {

@@ -5,12 +5,16 @@ import { SUPABASE_ENABLED } from "./_w15/supabase";
 
 /**
  * W2.8 M1 security headers: enforced no-framing, nosniff, referrer and permissions policies on every
- * route, plus a report-only Content-Security-Policy with a per-response nonce. The main pages must
- * load with no CSP violation (they would show up as report-only console errors and events).
+ * route, plus a static report-only Content-Security-Policy (no nonce, so prerendered and CDN-cached
+ * pages carry the same policy; docs/DECISIONS.md 2026-12-22). The main pages must load with no CSP
+ * violation (they would show up as report-only console errors and events).
+ *
+ * These run against a production build (`next build && next start`, see playwright.config.ts) or a
+ * deployed URL, so they see the same caching as Vercel; `next dev` renders everything dynamically.
  */
 
 test.describe("headers", () => {
-  test("every page gets the enforced headers and a report-only CSP with a fresh nonce", async ({
+  test("every page gets the enforced headers and a static report-only CSP (no nonce)", async ({
     request,
   }) => {
     const first = await request.get("/", { maxRedirects: 0 });
@@ -23,15 +27,25 @@ test.describe("headers", () => {
     expect(h["permissions-policy"]).toContain("geolocation=()");
     expect(h["permissions-policy"]).toContain("microphone=()");
     const csp = h["content-security-policy-report-only"] ?? "";
-    const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
-    expect(nonce).toBeTruthy();
-    expect(csp).toContain("'strict-dynamic'");
-    expect(csp).toContain("object-src 'none'");
-    expect(csp).toContain("frame-ancestors 'none'");
-    // Next.js puts the nonce on its own scripts.
-    expect(await first.text()).toContain(`nonce="${nonce}"`);
+    const directive = (name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
+    expect(directive("default-src")).toBe("default-src 'self'");
+    expect(directive("script-src")).toContain("'self'");
+    expect(directive("script-src")).toContain("https://challenges.cloudflare.com");
+    expect(directive("frame-src")).toContain("https://challenges.cloudflare.com");
+    expect(directive("connect-src")).toContain("'self'");
+    expect(directive("img-src")).toContain("'self'");
+    expect(directive("object-src")).toBe("object-src 'none'");
+    expect(directive("base-uri")).toBe("base-uri 'self'");
+    expect(directive("form-action")).toBe("form-action 'self'");
+    expect(directive("frame-ancestors")).toBe("frame-ancestors 'none'");
+    // A nonce can't work on statically cached pages (it would be baked in at build time).
+    expect(csp).not.toMatch(/nonce-|strict-dynamic/);
+    expect(await first.text()).not.toContain("nonce=");
+    // The same policy on every response, cached or not.
     const second = await request.get("/", { maxRedirects: 0 });
-    expect(second.headers()["content-security-policy-report-only"]).not.toBe(csp);
+    expect(second.headers()["content-security-policy-report-only"]).toBe(csp);
+    const signIn = await request.get("/sign-in", { maxRedirects: 0 });
+    expect(signIn.headers()["content-security-policy-report-only"]).toBe(csp);
   });
 
   test("API routes and redirects carry them too; the share page keeps no-referrer; /verify may use the camera", async ({

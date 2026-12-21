@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { supabaseCoverPatterns } from "./lib/covers/remote-patterns";
 import {
+  buildCsp,
+  CSP_REPORT_ONLY,
   ENFORCED_SECURITY_HEADERS,
   PERMISSIONS_POLICY_VERIFY,
   siteUrlProblem,
@@ -48,9 +50,16 @@ const nextConfig: NextConfig = {
     return [
       {
         // W2.8 M1: enforced on every route (lib/security/headers.ts). The full CSP is report-only for
-        // now and set per request with a nonce by proxy.ts. Later rules override a key for their path.
+        // now and static (no nonce), so prerendered and CDN-cached pages carry it too. Later rules
+        // override a key for their path.
         source: "/:path*",
-        headers: ENFORCED_SECURITY_HEADERS,
+        headers: [
+          ...ENFORCED_SECURITY_HEADERS,
+          {
+            key: CSP_REPORT_ONLY,
+            value: buildCsp({ dev: process.env.NODE_ENV === "development" }),
+          },
+        ],
       },
       {
         // S16 host verification takes photos: camera allowed for our own origin on this page only.
