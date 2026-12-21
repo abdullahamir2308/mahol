@@ -1,0 +1,79 @@
+name: Load smoke
+
+# docs/ops.md §8.5 smoke profile: k6, 20 VUs for 5 minutes over the READ-ONLY endpoints of the deployed staging
+# site (landing, a plan page, Discover's sign-in redirect, sign-in page, health, the anonymous preview RPC).
+# Never touches sign-in codes or write paths. Pass criteria are the SLOs in docs/ops.md §9.1.
+# Runs on a PR that changes these files and on demand; not part of "CI passed" (it reports, it does not block).
+# On demand: gh workflow run load-smoke.yml --ref main            (optional: -f vus=20 -f duration=5m)
+# Where the numbers go: docs/qa/phase-2/load.md. A GitHub runner is in the US, so its latency includes the
+# trip to Vercel bom1; a run from Pakistan is the one that matches the SLO's vantage point (same doc).
+on:
+  workflow_dispatch:
+    inputs:
+      vus:
+        description: "Virtual users"
+        default: "20"
+      duration:
+        description: "Duration (k6 syntax)"
+        default: "5m"
+  pull_request:
+    paths:
+      - ".github/workflows/load-smoke.yml"
+      - "e2e/load/**"
+
+concurrency:
+  group: load-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    name: k6 smoke against staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The staging site answers through Deployment Protection
+        run: |
+          curl -fsS -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$STAGING_URL/api/health" \
+            | jq -e '.status == "ok"'
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - name: k6 smoke profile
+        shell: bash # with pipefail, so a failed threshold fails the step despite `tee`
+        run: |
+          mkdir -p "$RUNNER_TEMP/k6" && chmod 777 "$RUNNER_TEMP/k6"  # the k6 image runs as an unprivileged user
+          docker run --rm \
+            -e BASE_URL -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY -e VERCEL_AUTOMATION_BYPASS_SECRET \
+            -e VUS -e DURATION \
+            -v "$GITHUB_WORKSPACE/e2e/load:/load:ro" -v "$RUNNER_TEMP/k6:/out" \
+            grafana/k6:2.4.0 run --summary-export=/out/summary.json /load/smoke.k6.js | tee "$RUNNER_TEMP/k6/console.txt"
+        env:
+          BASE_URL: ${{ vars.STAGING_URL }}
+          SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          VUS: ${{ inputs.vus || '20' }}
+          DURATION: ${{ inputs.duration || '5m' }}
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### k6 smoke against staging"
+            echo '```'
+            grep -E "THRESHOLDS|✓|✗|http_req_duration|http_req_failed|http_reqs|wrong_answer|iterations|vus_max" "$RUNNER_TEMP/k6/console.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: k6-summary
+          path: ${{ runner.temp }}/k6
+          retention-days: 14
+          if-no-files-found: ignore
