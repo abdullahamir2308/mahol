@@ -1,7 +1,7 @@
 # Mahol state
-Updated: 2026-12-20 PKT by Orchestrator (Phase 2, Wave 2)
-Current phase: 2 — in progress. Wave 1 merged (#52, #51). Wave 2 merged: chat #54, after/crews #56, safety #55, admin #57, test-timeout fix #58. Parked: W2.1b db fixes. Next: W2.1b, then Wave 3 (W2.7 Urdu/polish, W2.8 QA + security). Plan: docs/phases/phase-2-plan.md. Phase 1 complete on staging, production deferred (DECISIONS 2026-12-18)
-Last tag: phase-1-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, functions in bom1, Vercel Authentication on; share link from the dashboard) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
+Updated: 2026-12-22 PKT by Orchestrator (Phase 2 gate)
+Current phase: 2 — complete on staging; alerts and production deferred (report: docs/phases/phase-2-report.md). Next: Phase 3, awaiting Abdullah's "Start Phase 3" in a fresh session
+Last tag: phase-2-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free GitHub; DECISIONS 2026-12-20)
 ## Done (by workstream, PR links)
 - Bootstrap + plan (#1), Supabase staging MCP + decisions (#2), Wave 1 notes (#6), Dependabot @types/node rule (#7).
@@ -54,6 +54,10 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 - Wave 2 merged 2026-12-20: W2.3 chat (#54), W2.4 day-of/after/notifications/crews (#56), W2.5 safety/verification/family share/Turnstile+OTP limits (#55, reviewed), W2.6 admin + ambassador (#57, reviewed), integration timeout fix (#58). Usage limit paused agents twice; Abdullah: pause at ~80% on his word, auto-resume on reset, only near-done work when asked.
 - GitHub Actions stopped (private minutes) on 2026-12-20; repo made public (DECISIONS).
 - Open before the Phase 2 gate: W2.1b (account deletion broken: auth.admin.deleteUser → "permission denied for function is_api_role"; 145_notifications time-of-day flake; list_my_blocks; hide_from_men DB trigger), release gate on direct /auth/v1/otp before public_signup, Better Stack alerts, Wave 3.
+## Phase 2 gate (2026-12-22)
+- All workstreams merged: #51, #52, #54-#58, #62, #63, #66, #72, #73, #76, #77 (see docs/phases/phase-2-report.md). Deferred DoD items: §9.3 alerts (Better Stack), production release.
+- Release gate before public sign-up / Twilio: Send SMS hook or Supabase captcha (direct OTP bypass), hashed-phone ban list, keep reported messages until closed, D-2 moderation notices, enforce CSP.
+- Working rules from Abdullah: pause agents at ~80% of the 5-hour limit on his word, auto-resume on reset; at most 2 code agents at once; full e2e only in CI.
 ## Next step
-1. Finish Phase 2 waves per docs/phases/phase-2-plan.md; on resume, check open PRs (`gh pr list`) and the plan's Status section.
+1. Abdullah opens a fresh session and types "Start Phase 3". Read docs/orchestration.md, docs/phases/phase-3.md and docs/phases/phase-2-report.md. Consider closing the release-gate items first.
 2. Production setup (Terraform, release.yml once, monitoring) when the accounts exist: one session, see the report's "Needs from Abdullah".

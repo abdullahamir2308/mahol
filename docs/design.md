@@ -96,7 +96,7 @@ Built on Tailwind + Radix primitives (shadcn/ui pattern) for web; mirrored with 
 2. **Host flow:** "+" → stepper → publish → share sheet (WhatsApp first) → manage requests → chat → after plan: attendance → crew prompt.
 3. **Share-in from WhatsApp:** link opens plan page without login; join button → phone OTP → onboarding (short) → back to the same plan with the join request pre-filled. Preserve the deep link through auth.
 4. **Women's safety flow:** a woman sets "hide my profile from men" → her profile, name and avatar never appear to male accounts (enforced in RLS and views); women-only plans are invisible to men in every API.
-5. **Family share:** member taps "Share with family" → creates tokenized link (expires 24h after plan end) → WhatsApp share.
+5. **Family share:** member taps "Share with family" → creates tokenized link (expires 12h after plan end, 7 days at most; DECISIONS 2026-12-19) → WhatsApp share.
 6. **Report:** any user, message or plan → reason → confirmation → admin queue (target SLA 24h) → actions: warn, hide, suspend, ban.
 7. **Cancellation:** member cancels → spot freed → waitlist promoted → late cancellation (< 2h) and no-shows lower reliability.
 
