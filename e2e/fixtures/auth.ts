@@ -253,7 +253,22 @@ export async function createFreshUser(locale: "en" | "ur" = "en"): Promise<Fresh
 }
 
 export async function deleteFreshUser(user: FreshUser | undefined): Promise<void> {
-  if (user) await adminClient().auth.admin.deleteUser(user.id);
+  if (user) await deleteAccount(user.id);
+}
+
+/**
+ * Deletes an account and fails loudly if it can't. The profile goes first, as service role: Auth's
+ * own delete cascades through guard triggers that call private.is_api_role(), which
+ * supabase_auth_admin may not execute, so deleting an onboarded user straight through the Auth admin
+ * API fails ("Database error deleting user"). A silent failure left onboarded accounts on the
+ * reserved sign-up numbers, and the next test on that number skipped onboarding.
+ */
+async function deleteAccount(id: string): Promise<void> {
+  const admin = adminClient();
+  const profile = await admin.from("profiles").delete().eq("id", id);
+  if (profile.error) throw new Error(`could not delete profile ${id}: ${profile.error.message}`);
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) throw new Error(`could not delete user ${id}: ${error.message}`);
 }
 
 /** Session cookies for a fresh user (password grant), without the UI. */
@@ -292,7 +307,7 @@ export async function findUserIdByPhone(phone: string): Promise<string | undefin
 /** Deletes the account for a phone number (profile and interests cascade). No-op if none. */
 export async function deleteUserByPhone(phone: string): Promise<void> {
   const id = await findUserIdByPhone(phone);
-  if (id) await adminClient().auth.admin.deleteUser(id);
+  if (id) await deleteAccount(id);
 }
 
 /**
