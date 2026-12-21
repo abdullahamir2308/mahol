@@ -3,7 +3,7 @@ import { pickSafetyMessages } from "@/components/safety/safety-intl";
 import { requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { canHideFromMen, verificationState, type PhotoVisibility } from "@mahol/core";
-import { toMaholDbError } from "@mahol/db";
+import { listMyBlocks, toMaholDbError } from "@mahol/db";
 import { TIME_ZONE } from "@mahol/i18n";
 import { Badge, ToastProvider } from "@mahol/ui";
 import { BadgeCheck, ChevronRight, EyeOff, LogOut, ShieldBan } from "lucide-react";
@@ -14,6 +14,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BlockedList } from "./_components/blocked-list";
 import { PrivacyForm } from "./_components/privacy-form";
+import { toBlockedListItems } from "./_lib/blocked";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("safety"))("title"), robots: { index: false } };
@@ -64,18 +65,13 @@ function Card({
 export default async function SafetySettingsPage() {
   const { user, profile } = await requireOnboardedUser("/settings/safety");
   const supabase = await createSupabaseServerClient();
-  const [t, tAuth, messages, format, blocksRes, verificationRes] = await Promise.all([
+  const [t, tAuth, messages, format, blocks, verificationRes] = await Promise.all([
     getTranslations("safety"),
     getTranslations("auth"),
     getMessages(),
     getFormatter(),
-    // RLS: only rows where you are the blocker (the blocked person is never told).
-    supabase
-      .from("blocks")
-      .select("blocked_id, created_at")
-      .eq("blocker_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(200),
+    // Only your own blocks (the blocked person is never told); the name follows the privacy rules.
+    listMyBlocks(supabase),
     supabase
       .from("host_verifications")
       .select("status, created_at, reviewed_at, reject_reason")
@@ -84,24 +80,22 @@ export default async function SafetySettingsPage() {
       .limit(1)
       .maybeSingle(),
   ]);
-  if (blocksRes.error) throw toMaholDbError(blocksRes.error);
   if (verificationRes.error) throw toMaholDbError(verificationRes.error);
 
   const verification = verificationState(
     Boolean(profile.is_verified_host),
     verificationRes.data ?? null,
   );
-  const blocked = (blocksRes.data ?? []).map((row) => ({
-    userId: row.blocked_id,
-    since: t("blocked.since", {
-      date: format.dateTime(new Date(row.created_at), {
+  const blocked = toBlockedListItems(blocks, (blockedAt) =>
+    t("blocked.since", {
+      date: format.dateTime(blockedAt, {
         day: "numeric",
         month: "short",
         year: "numeric",
         timeZone: TIME_ZONE,
       }),
     }),
-  }));
+  );
   const canHide = canHideFromMen(profile.gender);
 
   return (

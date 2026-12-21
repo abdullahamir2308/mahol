@@ -193,6 +193,8 @@ test("block hides content both ways", async ({ browser }) => {
   // A sees the block in S14 and can undo it.
   await pageA.goto("/settings/safety");
   await expect(pageA.getByTestId("blocked-list").getByRole("listitem")).toHaveCount(1);
+  // list_my_blocks: the blocker sees who it is (first name + last initial).
+  await expect(pageA.getByTestId("blocked-list")).toContainText("Bushra E.");
   await pageA.getByRole("button", { name: "Unblock" }).first().click();
   await pageA.getByRole("dialog").getByRole("button", { name: "Unblock" }).click();
   await expect(pageA.getByText("You haven't blocked anyone.")).toBeVisible();

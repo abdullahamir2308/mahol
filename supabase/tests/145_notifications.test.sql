@@ -6,6 +6,13 @@ select plan(64);
 -- The seed raises the abuse limits for e2e; tests use the production defaults.
 update public.app_settings set rate_limits = '{}'::jsonb;
 
+-- Isolation from the clock: the seed's plans start at fixed local hours, so whether pg_cron's
+-- reminder job (every 5 min) has queued reminders for them depends on the time of day, and the
+-- jobs can commit new rows mid-run. The table is locked for this transaction (the jobs wait, then
+-- run after the rollback) and emptied (rolled back), so every assertion below sees only rows this
+-- file creates. Times are relative to now(), which is fixed for the whole transaction.
+lock table public.notifications in exclusive mode;
+delete from public.notifications;
 -- The seed's local Vault values are removed for this run (rolled back); queue rows are counted
 -- from a snapshot because the seed and pg_cron may already have queued requests.
 delete from vault.secrets where name in ('notify_url', 'notify_secret');
@@ -177,7 +184,8 @@ select is(private.enqueue_notification(tests.user_id('nt_f'), 'plan_cancelled',
 update public.profiles set status = 'active' where id = tests.user_id('nt_host_f');
 
 -- ======================================== dispatch =============================================
-select is((select count(*)::int from net.http_request_queue where id > (select m from q0)), 0,
+-- Only notify requests count: other jobs (the hourly purge) may queue their own requests mid-run.
+select is((select count(*)::int from net.http_request_queue where id > (select m from q0) and headers ? 'x-notify-secret'), 0,
   'dispatch: without Vault notify_url/notify_secret nothing is posted');
 select vault.create_secret('https://example.test/functions/v1/notify', 'notify_url');
 select vault.create_secret('test-secret', 'notify_secret');
@@ -186,7 +194,7 @@ select is((select count(*)::int from net.http_request_queue where url = 'https:/
   'dispatch: AFTER INSERT posts once to notify_url');
 select ok((select headers ->> 'x-notify-secret' = 'test-secret' and body is not null
              and convert_from(body, 'utf8')::jsonb ? 'notification_id'
-           from net.http_request_queue order by id desc limit 1),
+           from net.http_request_queue where url = 'https://example.test/functions/v1/notify' order by id desc limit 1),
   'dispatch: body {notification_id} with header x-notify-secret');
 
 -- ======================================== sweep (time-shifted) =================================
@@ -206,7 +214,8 @@ select is((select delivery_status::text || ':' || last_error from public.notific
 select is(private.sweep_notifications(now() + interval '10 minutes'),
   (select count(*)::int from public.notifications where delivery_status in ('pending', 'failed')),
   'sweep: 10 minutes later every pending/failed row under 5 attempts is re-posted');
-select ok((select count(*) > 0 from net.http_request_queue where id > (select m from q0)), 'sweep: re-posts go through pg_net');
+select ok((select count(*) > 0 from net.http_request_queue where id > (select m from q0)
+             and url = 'https://example.test/functions/v1/notify'), 'sweep: re-posts go through pg_net');
 update public.notifications set deliver_after = now() + interval '9 hours' where delivery_status = 'pending';
 select is(private.sweep_notifications(now() + interval '20 minutes'), 0,
   'sweep: rows deferred by quiet hours (deliver_after in the future) wait');
