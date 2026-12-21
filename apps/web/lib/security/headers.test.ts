@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCsp,
-  createNonce,
   ENFORCED_SECURITY_HEADERS,
   PERMISSIONS_POLICY,
   PERMISSIONS_POLICY_VERIFY,
@@ -20,11 +19,14 @@ describe("buildCsp", () => {
     NEXT_PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",
   };
 
-  it("allows self, the nonce, Supabase (https + wss), Turnstile, Sentry and PostHog", () => {
-    const csp = buildCsp({ nonce: "abc123==", env });
+  it("allows self, Supabase (https + wss), Turnstile, Sentry and PostHog; static, no nonce", () => {
+    const csp = buildCsp({ env });
+    // No nonce and no strict-dynamic: the policy must be the same for statically cached pages.
     expect(directive(csp, "script-src")).toBe(
-      "script-src 'self' 'nonce-abc123==' 'strict-dynamic' https://challenges.cloudflare.com",
+      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://eu-assets.i.posthog.com",
     );
+    expect(csp).not.toMatch(/nonce|strict-dynamic/);
+    expect(buildCsp({ env })).toBe(csp);
     expect(directive(csp, "connect-src")).toBe(
       "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://o1.ingest.de.sentry.io https://eu.i.posthog.com https://eu-assets.i.posthog.com https://challenges.cloudflare.com",
     );
@@ -35,7 +37,7 @@ describe("buildCsp", () => {
     );
     for (const d of [
       "object-src 'none'",
-      "base-uri 'none'",
+      "base-uri 'self'",
       "frame-ancestors 'none'",
       "form-action 'self'",
     ]) {
@@ -46,7 +48,6 @@ describe("buildCsp", () => {
 
   it("leaves out services that aren't configured; dev adds eval only", () => {
     const local = buildCsp({
-      nonce: "n",
       dev: true,
       env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" },
     });
@@ -60,12 +61,6 @@ describe("buildCsp", () => {
 });
 
 describe("helpers", () => {
-  it("nonces are 128-bit base64 and unique", () => {
-    const a = createNonce();
-    expect(a).toMatch(/^[A-Za-z0-9+/]{22}==$/);
-    expect(createNonce()).not.toBe(a);
-  });
-
   it("derives Sentry's report endpoint only from a well-formed DSN", () => {
     expect(sentryReportUri("https://key@o1.ingest.sentry.io/7")).toBe(
       "https://o1.ingest.sentry.io/api/7/security/?sentry_key=key",
