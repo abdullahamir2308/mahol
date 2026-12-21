@@ -20,12 +20,12 @@
     "lint": "node scripts/check-migrations.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.0"
+    "@supabase/supabase-js": "2.120.1"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
     "postgres": "4.3.0",
-    "supabase": "3.6.0",
+    "supabase": "3.7.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }
