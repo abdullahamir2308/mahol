@@ -20,7 +20,7 @@
   "devDependencies": {
     "@mahol/config": "workspace:*",
     "@types/node": "24.19.5",
-    "intl-messageformat": "12.2.1",
+    "intl-messageformat": "12.2.2",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }
