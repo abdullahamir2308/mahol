@@ -187,14 +187,6 @@ export const OTP_RATE_LIMITS = {
 
 // --- Data rights (S18, W2.8) --------------------------------------------------------------------
 
-/** "Delete account" body: the word the person typed to confirm (shown to them in their language). */
-export const deleteAccountInputSchema = z
-  .object({
-    confirmation: z.string({ error: "invalid_input" }).max(64, { error: "invalid_input" }),
-  })
-  .strict();
-export type DeleteAccountInput = z.infer<typeof deleteAccountInputSchema>;
-
 const normaliseWord = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase("en");
 
 /** True when `typed` is one of the confirmation words (any locale), ignoring case and outer spaces. */

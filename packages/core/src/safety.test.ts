@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   canHideFromMen,
-  deleteAccountInputSchema,
-  matchesDeleteConfirmation,
   familySharePath,
   fitWithin,
   isExistingReport,
   isFamilyToken,
+  matchesDeleteConfirmation,
   OTP_RATE_LIMITS,
   REPORT_REASON_CODES,
   REPORT_REASONS_BY_TARGET,
@@ -18,6 +17,7 @@ import {
   VERIFICATION_OBJECT_PATTERN,
 } from "./safety";
 import {
+  deleteAccountInputSchema,
   otpRequestBodySchema,
   otpSmokeRequestBodySchema,
   privacySettingsSchema,
