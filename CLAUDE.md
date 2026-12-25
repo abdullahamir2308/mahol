@@ -14,7 +14,7 @@ Mahol is a non-dating app for making friends through shared interests in Pakista
 | §0 Orchestration: phase loop, agent sizing, hard gate, escalation | `docs/orchestration.md` |
 | §1 Product scope, locked decisions · §3 Architecture, data model, security, environments · §13 Analytics · §14 Later · §15 References | `docs/00-overview.md` |
 | §2 Design: principles, brand and visual style, components, screens, flows | `docs/design.md` |
-| §4 Phase 1 · §5 Phase 2 · §6 Phase 3 | `docs/phases/phase-1.md`, `phase-2.md`, `phase-3.md` |
+| §4 Phase 1 · §5 Phase 2 · §5A Phase 2.5 · §6 Phase 3 | `docs/phases/phase-1.md`, `phase-2.md`, `phase-2.5.md`, `phase-3.md` |
 | §7 CI/CD · §8 Testing · §9 Observability · §10 Release reliability · §11 IaC and scaling · §12 Cost · §16 Connecting to services | `docs/ops.md` |
 | Live state and handoff | `docs/STATE.md` · decisions: `docs/DECISIONS.md` · phase reports: `docs/phases/phase-N-report.md` |
 

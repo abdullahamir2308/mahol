@@ -173,3 +173,14 @@ Context: PR #73 sent a report-only CSP with a per-request nonce and `'strict-dyn
 - **Still report-only.** Enforcing it is a later step: once staging shows no violations (browser console, Sentry CSP reports) for a few days, switch the header key to `Content-Security-Policy` in `next.config.ts`. If we want inline scripts blocked later, Next.js's experimental SRI hash mode (`experimental.sri`) keeps pages static; revisit then.
 - **Test.** `e2e/specs/security-headers.spec.ts` checks the directives, that the HTML has no nonce and that the landing and sign-in pages load with zero violations, against `next start` (and the deployed URL in the staging smoke run).
 Owner: Orchestrator (Abdullah may overrule). Revisit: when switching the CSP to enforcing, and if staging reports violations.
+
+## 2026-12-25 — Phase 2.5 (release gate) approved with the defaults
+Context: six items block public sign-up (docs/phases/phase-2-report.md, "Known issues and debt"). Decision (Abdullah, 2026-12-25): run Phase 2.5 before Phase 3, as written in docs/phases/phase-2.5.md, with its recommended defaults:
+- **Message provider:** chosen later. This phase builds the provider interface with a `test` and a `disabled` adapter only. WhatsApp is accepted as the permanent main sign-in route; no provider account exists yet.
+- **Bans** block the phone number (stored as a keyed hash) until an admin lifts them. A suspended person who deletes their account stays blocked for 90 days after deletion.
+- **Evidence** about a deleted account is kept until its reports close, and never more than 30 days after deletion (§3.5), even if a report is still open.
+- **Notices:** people are told about a warning, hidden content, a suspension and a ban, in the wording of §5A.3, and never that someone reported them.
+- **Consent:** existing accounts accept the terms once, at their next visit, and again only when the terms change in a way that matters.
+- **Legal text** comes from a co-founder or lawyer. Until it is reviewed the pages are marked as drafts and public sign-up in production can't be opened. The contact address is still open; a marked placeholder stands in for it.
+- **Out of scope:** the Urdu text review (moved to the beta), anything in production, Better Stack alerts, the Android app.
+Owner: Abdullah. Revisit: when a provider account, the contact address or the reviewed legal text exists.

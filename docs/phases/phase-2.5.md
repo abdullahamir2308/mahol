@@ -1,6 +1,6 @@
 # Mahol Phase 2.5
 
-**Status: DRAFT, awaiting Abdullah's approval.** No code is written until he approves this file and answers §5A.2.
+**Status: approved by Abdullah on 2026-12-25 with the §5A.2 defaults** (docs/DECISIONS.md). Live status: `docs/phases/phase-2.5-plan.md`.
 
 Read with `docs/orchestration.md` and `docs/phases/phase-2-report.md` ("Known issues and debt"). Other docs only where a workstream names a §.
 
@@ -33,7 +33,7 @@ Checked on `main` at c8ee8b7. Points marked **(scope)** make an item bigger than
 
 ### 5A.2 Decisions for Abdullah
 
-"Go with the defaults" is a complete answer.
+Answered 2026-12-25: the defaults below. The contact address (7) is still open, so the placeholder stays.
 
 | # | Decision | Recommended default |
 |---|---|---|
