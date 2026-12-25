@@ -60,6 +60,11 @@ export interface CompleteOnboardingArgs {
   cityId: string;
   interestIds: readonly string[];
   locale: "en" | "ur";
+  /**
+   * The version of the terms and guidelines the person ticked (`getLegalVersion`). Recorded in the
+   * same transaction; `legal_version_outdated` saves nothing.
+   */
+  legalVersion?: string;
 }
 
 /**
@@ -80,6 +85,7 @@ export async function completeOnboarding(
     p_city_id: args.cityId,
     p_interest_ids: [...args.interestIds],
     p_locale: args.locale,
+    ...(args.legalVersion ? { p_legal_version: args.legalVersion } : {}),
   });
   if (error) throw toMaholDbError(error);
 }
