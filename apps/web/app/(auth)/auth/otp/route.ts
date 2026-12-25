@@ -85,7 +85,7 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
       : null,
     limits: {
       check: store
-        ? ({ ip: from, phone }) => checkLimits(store, otpLimitChecks(from, phone))
+        ? ({ ip: from, phone, smoke }) => checkLimits(store, otpLimitChecks(from, phone, smoke))
         : null,
       required: limiterRequired(),
     },
