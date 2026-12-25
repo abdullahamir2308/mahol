@@ -6,6 +6,7 @@ import {
   continuePath,
   isOnboardingPath,
   isPublicPath,
+  LEGAL_PATHS,
   SELF_GUARDING_API_ROUTES,
   onboardingPath,
   signInPath,
@@ -36,6 +37,9 @@ describe("auth paths", () => {
   it.each([
     "/",
     "/sign-in",
+    "/terms",
+    "/privacy",
+    "/guidelines",
     `${PLAN}`,
     "/auth/continue",
     "/auth/sign-out",
@@ -57,6 +61,12 @@ describe("auth paths", () => {
     "/share",
     "/settings/safety",
     "/verify",
+    // Only the three legal pages are public, not look-alikes or sub-paths.
+    "/terms/",
+    "/terms/extra",
+    "/privacy-policy",
+    "/guidelines/x",
+    "/legal",
   ])("%s needs a session", (path) => expect(isPublicPath(path)).toBe(false));
 
   it("recognises the onboarding route", () => {
@@ -83,6 +93,26 @@ describe("isProfileOnboarded", () => {
     expect(isProfileOnboarded({ ...done, gender: null })).toBe(false);
     expect(isProfileOnboarded({ ...done, is_18_confirmed: false })).toBe(false);
     expect(isProfileOnboarded({ ...done, city_id: null })).toBe(false);
+  });
+});
+
+describe("legal pages are public", () => {
+  const legalDir = join(dirname(fileURLToPath(import.meta.url)), "../app/(legal)");
+  const pages = (readdirSync(legalDir, { recursive: true }) as string[])
+    .filter((file) => /(^|[\\/])page\.tsx?$/.test(file))
+    .map((file) => "/" + dirname(file).split(sep).join("/"));
+
+  it("finds the legal pages", () => {
+    expect(pages.sort()).toEqual(["/guidelines", "/privacy", "/terms"]);
+  });
+
+  it.each(pages)("%s is listed in LEGAL_PATHS and opens signed out", (route) => {
+    expect(Object.values(LEGAL_PATHS)).toContain(route);
+    expect(isPublicPath(route)).toBe(true);
+  });
+
+  it("lists nothing that has no page", () => {
+    expect(Object.values(LEGAL_PATHS).sort()).toEqual(pages.sort());
   });
 });
 

@@ -7,6 +7,7 @@ Covers docs/ops.md §10.4. Principle: the app layer rolls back in minutes; the d
 | Layer | How | Time | Section |
 |---|---|---|---|
 | Feature misbehaving | turn the PostHog flag off | under 1 min | [Feature](#feature-flag) |
+| Content-Security-Policy blocks something real | build with `CSP_MODE=report-only` and redeploy (or add the missing host in a PR) | one build, about 5 min | [CSP](#content-security-policy-back-to-report-only) |
 | Web (Vercel) | `release.yml` rollback, or `vercel rollback`, or dashboard promote | under 2 min | [Web](#web-vercel) |
 | Edge Functions | `release.yml` rollback to the previous tag | under 5 min | [Edge Functions](#edge-functions) |
 | Database | fix-forward migration; restore only for data corruption | 30 to 120 min | [Database](#database) |
@@ -34,6 +35,24 @@ It redeploys that tag's Edge Functions and returns production web to the deploym
 Manual, fastest (when Actions is unavailable): Vercel dashboard, Project, Deployments, open the last good Production deployment, Promote to Production. Or from a shell logged in to the right team: `vercel rollback` (previous production deployment) or `vercel rollback <deployment-url>`.
 
 Verify: `curl -s https://<DOMAIN>/api/health` returns `status: ok` and the `commit` of the version you expect; Better Stack monitor is green.
+
+## Content-Security-Policy back to report-only
+
+The web app sends one enforced, static `Content-Security-Policy` (Phase 2.5, G2; policy in `apps/web/lib/security/headers.ts`, header set in `apps/web/next.config.ts`). If it blocks something people need (a sign-in step, an upload, chat, a map), first look at what is blocked: the browser console says `Refused to ...` with the directive and host, and Sentry receives the same reports once its DSN is set.
+
+Choose:
+
+1. **One known, legitimate host or source is missing.** Add it to `buildCsp` in a PR with the reason, and ship it through the normal deploy. Do not widen `script-src` or `connect-src` without a reason in the PR. This keeps enforcement on.
+2. **The cause is unknown, or it blocks sign-in or sign-up.** Switch enforcement off at build time, then fix properly.
+
+The switch is the build variable `CSP_MODE`. Headers are baked into the build, so it is read when `next build` runs, not at request time. Only the exact value `report-only` has an effect; anything else, or no variable, enforces.
+
+1. Set it on the Vercel project that serves the site (staging project for staging, the production project for production), Production target: dashboard, Settings, Environment Variables, add `CSP_MODE` = `report-only` (not a secret), or `vercel env add CSP_MODE production` from a shell logged in to the right team. `vercel pull` in the deploy workflows brings it into `vercel build`.
+2. Build again, because deployments are prebuilt. Staging: re-run the latest `deploy-staging.yml` run on `main`. Production: Abdullah runs a release through `release.yml` (never from a session). The old deployments still enforce, so `vercel rollback` does not help here.
+3. Verify: `curl -sI https://<DOMAIN>/ | grep -i content-security-policy` shows `Content-Security-Policy-Report-Only` with the full policy and one `Content-Security-Policy: frame-ancestors 'none'` (framing stays blocked either way). Blocked things now load; violations still appear in the console and in Sentry.
+4. The staging smoke run (`e2e/specs/security-headers.spec.ts`) accepts that shape on a deployed URL only, and marks the test with a `csp-rollback` annotation, so the rollback deployment is not rolled back again. Local and CI builds must always enforce.
+
+Go back to enforcing: delete `CSP_MODE`, build again, and check that exactly one `Content-Security-Policy` header with the full policy is sent and `Content-Security-Policy-Report-Only` is gone. Write down what was blocked and what fixed it in `docs/STATE.md`.
 
 ## Edge Functions
 

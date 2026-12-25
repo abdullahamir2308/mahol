@@ -10,6 +10,7 @@ import {
 } from "@mahol/core";
 import { Button, OtpInput, PhoneInput, type PhoneInputCountry } from "@mahol/ui";
 import { useTranslations } from "next-intl";
+import { LegalLinks } from "../../(legal)/_components/legal-links";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { authErrorCode, formatCountdown, resendSecondsLeft } from "../../../lib/auth-errors";
 import { identify, track } from "../../../lib/analytics";
@@ -285,7 +286,10 @@ export function SignInForm({
         <Button type="submit" size="lg" fullWidth loading={pending}>
           {t("signIn.sendCode")}
         </Button>
-        <p className="text-sm text-muted">{t("signIn.terms", { brand })}</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-muted">{t("signIn.terms", { brand })}</p>
+          <LegalLinks />
+        </div>
       </form>
     ) : (
       <form
