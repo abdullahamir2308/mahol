@@ -91,7 +91,7 @@ select throws_ok($$ insert into public.signup_invites (phone) values ('030012345
 select tests.clear_authentication();
 
 -- ===================================== complete_onboarding ===================================
-select ok(not has_function_privilege('anon', 'public.complete_onboarding(text, text, public.gender, boolean, uuid, uuid[], text)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.complete_onboarding(text, text, public.gender, boolean, uuid, uuid[], text, text)', 'execute'),
   'complete_onboarding: anon cannot execute it');
 
 select tests.authenticate_as('newbie');

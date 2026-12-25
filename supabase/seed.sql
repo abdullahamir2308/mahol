@@ -12,7 +12,8 @@
 -- cover, where every photo fits) and a few plans written in Urdu.
 
 -- Sign-up is open locally and in CI (the migration default is closed; production never runs seed).
-update public.app_settings set public_signup = true;
+-- The legal text is still a placeholder, which would refuse that: allowed on local, CI and staging only.
+update public.app_settings set public_signup = true, allow_placeholder_legal = true;
 
 -- Users ---------------------------------------------------------------------------------------
 insert into auth.users (
