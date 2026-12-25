@@ -1654,6 +1654,13 @@ export type Database = {
             };
         };
         Functions: {
+            "admin_lift_phone_block": {
+                Args: {
+                    "p_phone": string;
+                    "p_reason"?: string;
+                };
+                Returns: Json;
+            };
             "admin_search_plans": {
                 Args: {
                     "p_city_id"?: string;
@@ -1867,6 +1874,13 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "consume_otp_send_allowance": {
+                Args: {
+                    "p_user": Json;
+                    "p_webhook_id": string;
+                };
+                Returns: Json;
+            };
             "create_crew_from_plan": {
                 Args: {
                     "p_name"?: string;
@@ -1898,6 +1912,12 @@ export type Database = {
                     "id": string;
                     "token": string;
                 }[];
+            };
+            "create_otp_send_allowance": {
+                Args: {
+                    "p_phone": string;
+                };
+                Returns: Json;
             };
             "create_plan_for_host": {
                 Args: {
