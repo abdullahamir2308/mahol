@@ -3,14 +3,21 @@ import type { Json } from "./database.types";
 import { MaholDbError, toMaholDbError } from "./errors";
 
 /**
- * One-time SMS send allowance and the phone ban list (Phase 2.5, G1;
- * supabase/migrations/20261226100000_p25_otp_gate_phone_blocks.sql). A refusal is a result
+ * One-time SMS send allowance, the hourly limit on sends and the phone ban list (Phase 2.5, G1 and G3b;
+ * supabase/migrations/20261226100000_p25_otp_gate_phone_blocks.sql, 20261226130000_p25_send_cap.sql). A refusal is a result
  * (`allowed: false` with a `reason`), not an exception; only bad arguments and database errors throw.
  */
 
 export type OtpAllowanceReason = "ok" | "invalid_phone" | "unavailable";
 export type OtpSendReason =
-  OtpAllowanceReason | "no_allowance" | "phone_change_not_supported" | "webhook_mismatch";
+  | OtpAllowanceReason
+  | "no_allowance"
+  | "phone_change_not_supported"
+  | "webhook_mismatch"
+  /** app_settings.sms_sends_per_hour sends in the last hour; the allowance is used up all the same. */
+  | "send_cap_reached"
+  /** That setting is missing or out of range: nothing is sent until it is fixed. */
+  | "send_cap_missing";
 
 export interface OtpAllowanceResult {
   allowed: boolean;
@@ -27,6 +34,8 @@ export interface OtpSendDecision {
   country: string | null;
   /** This webhook id was already answered; its message was sent, or refused, the first time. */
   replayed: boolean;
+  /** Present and true when this send brought the last hour to 80% of the limit or more. */
+  near_cap?: boolean;
 }
 
 function unwrap(res: {

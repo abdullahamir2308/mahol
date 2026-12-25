@@ -90,6 +90,14 @@ describe("the one-time send allowance", () => {
   });
 });
 
+it("shows our project-wide hourly limit like Auth's own: wait, then try again", async () => {
+  const error = { status: 429, code: "unknown", message: "sms_refused: send_cap_reached" };
+  expect(await handleOtpRequest(BODY, deps({ sendOtp: async () => ({ error }) }))).toEqual({
+    status: 429,
+    body: { ok: false, error: "rate_limited" },
+  });
+});
+
 describe("handleOtpRequest", () => {
   it("verifies Turnstile, checks limits, then asks Supabase Auth for a code", async () => {
     const d = deps();

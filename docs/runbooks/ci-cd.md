@@ -70,7 +70,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | yes | reference copies for builds and tests |
 | `SUPABASE_ACCESS_TOKEN` | secret | yes | yes | `supabase link`, `db push`, `db query` (seed), Management API (staging Auth config), backups API |
 | `SUPABASE_DB_PASSWORD` | secret | yes | yes | `db push` |
-| `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | yes | server-side tests (never client) |
+| `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | yes | server side only, never the client: tests, and the web app's runtime (OTP limits, sign-in allowance, account deletion). Staging checks that the database accepts the key before each web deploy and falls back to the second |
 | `VERCEL_TOKEN` | secret | **set by Abdullah** (`gh secret set VERCEL_TOKEN --env staging`) | yes | deploys |
 | `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | yes (project `mahol-staging`) | yes (project `mahol`, on Pro) | deploys |
 | `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback; `STAGING_URL` is also the staging Auth `site_url` |
@@ -79,6 +79,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). Variabl
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `NOTIFY_SECRET` (secrets), `VAPID_SUBJECT` (var, defaults to `STAGING_URL`) | | optional | later | Web Push: function secrets and Vault `notify_url`/`notify_secret` set by `deploy-staging.yml`; the public key is also built into the web app. All three secrets or none; skipped with a notice when unset (`notifications.md`) |
 | `PURGE_SECRET` (secret) | | optional | optional | Verification-photo purge: function secret and Vault `purge_url`/`purge_secret` set by `deploy-staging.yml` and `release.yml`; skipped with a notice when unset, so queued photos wait in Storage until it is set (`purge-verifications.md`) |
 | `SEND_SMS_HOOK_SECRET` | secret | yes; without it the hook steps are skipped with a notice | only when `SEND_SMS_HOOK` is `on` | signs Auth's calls to the `send-sms` function; copied to the function and to Auth (`deploy.md`, "Send SMS hook") |
+| `SMS_HOOK_PROBE_PHONE` | secret | no | recommended when `SEND_SMS_HOOK` is `on`; without it Auth's hourly SMS limit stays 30 | the number of a production account of our own, for the direct call that proves the hook (`deploy.md`, "Hourly message limit") |
 | `SMS_PROVIDER` | var | optional, `disabled` when unset | only when `SEND_SMS_HOOK` is `on`; must be a real adapter | message provider of the `send-sms` function |
 | `SEND_SMS_HOOK` | var | optional; `off` switches the hook off | optional; exactly `on` makes a release switch the hook on, after the web is promoted | Auth's Send SMS hook in `deploy-staging.yml` and `release.yml` |
 | `TF_API_TOKEN` (secret), `TF_CLOUD_ENABLED` (repo var `true`) | repo | | | real `terraform plan` in `infra.yml` |

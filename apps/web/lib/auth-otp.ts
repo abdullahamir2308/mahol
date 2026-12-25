@@ -97,6 +97,8 @@ function statusFor(code: AuthErrorCode): 400 | 403 | 429 | 500 | 502 {
 /** The Send SMS hook's refusals and timeouts, which the general mapping doesn't know. */
 function sendErrorCode(error: unknown): AuthErrorCode {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  // Our project-wide hourly limit: the same answer Auth's own limit gave ("wait, then try again").
+  if (message === "sms_refused: send_cap_reached") return "rate_limited";
   const refused = typeof message === "string" && message.startsWith("sms_refused:");
   const unreachable = typeof code === "string" && code.startsWith("hook_");
   return refused || unreachable ? "sms_failed" : authErrorCode(error, { step: "request" });

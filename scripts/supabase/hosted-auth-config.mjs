@@ -12,6 +12,12 @@
 //   SEND_SMS_HOOK_SECRET   `v1,whsec_<base64>` (never printed): points Auth at the send-sms function
 //   SEND_SMS_HOOK=off      switches the hook off instead, whatever the secret says
 //
+// Auth's hourly SMS limit follows the hook (auth-sms-cap.mjs): high only once the hook is on, the
+// function has refused a signed call and Auth itself a direct one, 30 in every other case, also after a failure half way.
+//
+//   node scripts/supabase/hosted-auth-config.mjs --env staging --low-sms-limit
+//     (only puts the low limit back; for when a later check of the hook fails. The next run raises it again)
+//
 // Staging only. It sets fixed test OTPs and, when no SMS provider is configured, inert placeholder
 // Twilio credentials, so it refuses every --env except `staging` and any project whose name does
 // not contain "staging" (an allow-list: a missing name is refused too). Production Auth is
@@ -21,19 +27,24 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  applyAuthSettings,
+  lowerSmsLimit,
+  sendSmsHookUri,
+  SMS_RATE_LIMIT_BEHIND_HOOK,
+  SMS_RATE_LIMIT_MAX,
+} from "./auth-sms-cap.mjs";
 
 export const API_BASE = "https://api.supabase.com";
 export const BEFORE_USER_CREATED_URI = "pg-functions://postgres/private/hook_before_user_created";
 /** Supabase's format: `v1,whsec_` and 24 to 64 bytes in base64. Same shape as deploy-staging.yml checks. */
 export const HOOK_SECRET_SHAPE = /^v1,whsec_[A-Za-z0-9+/]{32,86}={0,2}$/;
-export const sendSmsHookUri = (ref) => `https://${ref}.supabase.co/functions/v1/send-sms`;
-/** Auth SMS sends per hour. Kept low (SMS pumping); a lower value set by hand is kept. */
-export const SMS_RATE_LIMIT_MAX = 30;
 /**
  * Supabase Auth's PER-IP limits, raised on purpose (W2.8 M4). Every OTP request now comes from our
  * server (POST /auth/otp on Vercel, a small pool of IPs), so Auth's own per-IP budget would throttle
  * all users together. The real controls are the app's limiter (Turnstile, otp_phone 5/h, otp_phone_day
- * 10/day, otp_ip 30/h per client IP; packages/core OTP_RATE_LIMITS) and the project-wide SMS cap above.
+ * 10/day, otp_ip 30/h per client IP; packages/core OTP_RATE_LIMITS) and the project-wide hourly limit
+ * (app_settings.sms_sends_per_hour).
  *   rate_limit_otp     sign-ups + sign-ins (OTP sends) per 5 minutes per IP   (Supabase default 30)
  *   rate_limit_verify  OTP verifications per 5 minutes per IP (browser, CGNAT) (Supabase default 30)
  * A higher value set by hand is kept.
@@ -80,17 +91,18 @@ export const PROVIDER_ID_FIELDS = [
 /** Retries for HTTP 429/5xx and network errors (two retries, growing backoff). */
 export const RETRY_DELAYS_MS = [1000, 3000];
 
-const USAGE = `Usage: node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run | --check-project]
+const USAGE = `Usage: node scripts/supabase/hosted-auth-config.mjs --env staging [--dry-run | --check-project | --low-sms-limit]
 Env: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, STAGING_URL (https, no trailing slash needed).`;
 
 export class UsageError extends Error {}
 
 export function parseArgs(argv) {
-  const args = { env: undefined, dryRun: false, checkProject: false, help: false };
+  const args = { env: undefined, dryRun: false, checkProject: false, lowSmsLimit: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") args.dryRun = true;
     else if (arg === "--check-project") args.checkProject = true;
+    else if (arg === "--low-sms-limit") args.lowSmsLimit = true;
     else if (arg === "--help" || arg === "-h") args.help = true;
     else if (arg === "--env") args.env = argv[++i];
     else if (arg.startsWith("--env=")) args.env = arg.slice("--env=".length);
@@ -210,7 +222,8 @@ export function sendSmsHookPatch(current, { uri, secret }) {
 }
 
 /**
- * The smallest PATCH body that brings `current` (GET /config/auth) to the staging settings.
+ * The smallest PATCH body that brings `current` (GET /config/auth) to the staging settings, all but the
+ * hourly SMS limit (auth-sms-cap.mjs).
  * Empty object = already up to date. Never touches a real SMS provider. `sendSmsHook` is
  * `{ uri, secret }`, "off", or undefined to leave an HTTP Send SMS hook alone.
  */
@@ -256,10 +269,6 @@ export function desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook }) {
     patch.hook_send_sms_enabled = false;
   }
 
-  const limit = current.rate_limit_sms_sent;
-  if (typeof limit !== "number" || limit > SMS_RATE_LIMIT_MAX) {
-    patch.rate_limit_sms_sent = SMS_RATE_LIMIT_MAX;
-  }
   for (const [key, min] of Object.entries(AUTH_PER_IP_RATE_LIMITS)) {
     const value = current[key];
     if (typeof value !== "number" || value < min) patch[key] = min;
@@ -397,8 +406,10 @@ export async function run({
   try {
     if (!token) throw new UsageError("SUPABASE_ACCESS_TOKEN is not set");
     if (!/^[a-z0-9]{20}$/.test(ref)) throw new UsageError("SUPABASE_PROJECT_REF is missing or malformed");
-    if (args.checkProject && args.dryRun) throw new UsageError("--check-project and --dry-run do not combine");
-    if (!args.checkProject) {
+    if ([args.checkProject, args.dryRun, args.lowSmsLimit].filter(Boolean).length > 1) {
+      throw new UsageError("--check-project, --dry-run and --low-sms-limit do not combine");
+    }
+    if (!args.checkProject && !args.lowSmsLimit) {
       siteUrl = normaliseSiteUrl(env.STAGING_URL);
       if (!["", "on", "off"].includes(env.SEND_SMS_HOOK ?? "")) {
         throw new UsageError("SEND_SMS_HOOK must be on, off or empty");
@@ -434,41 +445,54 @@ export async function run({
       return 0;
     }
 
-    const testOtp = await readTestOtp(configPath);
+    if (args.lowSmsLimit) {
+      const { rate_limit_sms_sent: limit } = await lowerSmsLimit({ request, ref, log });
+      log(`Auth's hourly SMS limit is ${limit}.`);
+      return 0;
+    }
 
-    const current = await request("GET", `/v1/projects/${ref}/config/auth`);
-    const wanted = { siteUrl, testOtp, now, sendSmsHook };
-    const patch = desiredPatch(current, wanted);
-    if (!sendSmsHook) log("Send SMS hook: SEND_SMS_HOOK_SECRET is not set, left as it is.");
-    const keys = Object.keys(patch);
-    if (usesPlaceholderSms({ ...current, ...patch })) {
+    const testOtp = await readTestOtp(configPath);
+    const patchOf = (current) => desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook });
+    const showPatch = (current, patch) => {
+      log(`Auth config changes (${Object.keys(patch).length}):`);
+      for (const line of diffLines(current, patch)) log(line);
+    };
+    const notePlaceholder = (auth) => {
+      if (!usesPlaceholderSms(auth)) return;
       log(
         "Note: SMS provider is the inert Twilio placeholder. Only the test OTP numbers can sign in; " +
           "real numbers cannot receive an SMS on this project.",
       );
-    }
-    if (keys.length === 0) {
-      log("Auth config already up to date. Nothing to change.");
-      return 0;
-    }
-    log(`Auth config changes (${keys.length}):`);
-    for (const line of diffLines(current, patch)) log(line);
+    };
+    if (!sendSmsHook) log("Send SMS hook: SEND_SMS_HOOK_SECRET is not set, left as it is.");
+
     if (args.dryRun) {
+      const current = await request("GET", `/v1/projects/${ref}/config/auth`);
+      const patch = patchOf(current);
+      showPatch(current, patch);
+      const limit =
+        typeof sendSmsHook === "object"
+          ? `${SMS_RATE_LIMIT_BEHIND_HOOK} once the hook is on, and the function and Auth refuse a test call`
+          : `at most ${SMS_RATE_LIMIT_MAX}, before anything else`;
+      log(`Auth's hourly SMS limit: now ${current.rate_limit_sms_sent ?? "(unset)"}, wanted ${limit}.`);
+      notePlaceholder({ ...current, ...patch });
       log("Dry run: nothing applied.");
       return 0;
     }
 
-    await request("PATCH", `/v1/projects/${ref}/config/auth`, patch);
-    const after = await request("GET", `/v1/projects/${ref}/config/auth`);
-    // The secret can't be verified by reading it back; check-send-sms-gate.mjs proves it works.
-    const left = Object.keys(desiredPatch(after, wanted)).filter(
-      (key) => key !== "hook_send_sms_secrets",
-    );
-    if (left.length > 0) {
-      fail(`PATCH accepted but these keys did not take effect: ${left.join(", ")}`);
-      return 1;
-    }
-    log("Applied and verified.");
+    const { auth, changed } = await applyAuthSettings({
+      request,
+      ref,
+      hook: sendSmsHook,
+      callAuth: true,
+      patchOf,
+      showPatch,
+      fetchImpl,
+      sleep,
+      log,
+    });
+    notePlaceholder(auth);
+    log(changed ? "Applied and verified." : "Auth config already up to date. Nothing to change.");
     return 0;
   } catch (err) {
     fail(err.message);

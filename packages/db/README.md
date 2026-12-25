@@ -227,12 +227,21 @@ audited, only an HMAC.
 | RPC | Who | Result |
 |---|---|---|
 | `create_otp_send_allowance(p_phone text)` → `createOtpSendAllowance` | service role (`/auth/otp`, right before `signInWithOtp`) | `{ allowed, reason, expires_at? }`; `reason`: `ok`, `invalid_phone` (country not enabled), `unavailable` (hash key missing). One open allowance per phone, 2 minutes; asking again replaces it |
-| `consume_otp_send_allowance(p_user jsonb, p_webhook_id text)` → `consumeOtpSendAllowance({ user, webhookId })` | service role (Send SMS hook, after checking the signature) | `{ allowed, reason, country, replayed }`; `reason`: `ok`, `no_allowance`, `invalid_phone`, `phone_change_not_supported`, `webhook_mismatch`, `unavailable`. `p_user` = the event's `user` object, unchanged: SQL reads `phone` and refuses any pending `new_phone` or `phone_change`. `p_webhook_id` = the `webhook-id` header (1..200). Uses up the allowance: of simultaneous sends exactly one is allowed. Ids are remembered for a day |
+| `consume_otp_send_allowance(p_user jsonb, p_webhook_id text)` → `consumeOtpSendAllowance({ user, webhookId })` | service role (Send SMS hook, after checking the signature) | `{ allowed, reason, country, replayed }`; `reason`: `ok`, `no_allowance`, `invalid_phone`, `phone_change_not_supported`, `webhook_mismatch`, `unavailable`, `send_cap_reached`, `send_cap_missing` (see "Hourly limit"). `near_cap: true` is added to a send that brings the last hour to 80% of the limit or more. `p_user` = the event's `user` object, unchanged: SQL reads `phone` and refuses any pending `new_phone` or `phone_change`. `p_webhook_id` = the `webhook-id` header (1..200). Uses up the allowance: of simultaneous sends exactly one is allowed. Ids of sent codes are remembered for a day, of refused calls for an hour |
 | `admin_lift_phone_block(p_phone text, p_reason text?)` → `adminLiftPhoneBlock` | admin's own session | `{ lifted }` (false = wasn't blocked). Number with country code, spaces allowed. Audited as `phone_block.lift`, without the phone; `p_reason` is refused when it holds 8 or more digits in a row (spaces, dashes and `+` ignored, so also a date like 2026-12-26) |
 
 - **Replays:** a repeated webhook id gets its first answer with `replayed: true`. The wrapper then returns
   `allowed: false`. The raw RPC does not: it can answer `allowed: true, replayed: true`, so a caller of the
   RPC itself must **send only when `allowed` is true and `replayed` is false**.
+- **Hourly limit** (migration 20261226130000): `app_settings.sms_sends_per_hour`, 0 to 500, default 30, for
+  the whole project; readable and changeable by admins, audited like the other settings. `consume` counts
+  the **allowed** rows of `private.sms_hook_decisions` in the last 60 minutes; refused calls and replays
+  never count. Count and record happen under one advisory lock, which only a call that has just used up an
+  allowance takes, so refused direct calls never queue on it. A send over the limit is refused with
+  `send_cap_reached` and its allowance is gone; a missing or impossible setting refuses with
+  `send_cap_missing`; waiting over a second for the lock is an error. A send counts even if the provider
+  then fails. **Never delete rows of that table younger than an hour**: that would reopen the limit.
+  Operating it: docs/runbooks/deploy.md, "Hourly message limit".
 - **Ban list** (`private.phone_blocks`): a ban (`profiles.status`, by any route) adds the number until
   an admin lifts it; leaving the ban removes it. A suspended person who deletes their account is
   blocked for 90 days from the deletion. `hook_before_user_created` answers `phone_blocked` (403),

@@ -4,14 +4,15 @@
  * the first writes a one-time allowance (create_otp_send_allowance), so only the first is delivered.
  *
  *   1. Standard Webhooks signature and timestamp   401, nothing else happens
- *   2. consume_otp_send_allowance                  country, phone change, allowance, replay; one transaction
+ *   2. consume_otp_send_allowance                  country, phone change, allowance, replay, hourly
+ *                                                  limit; one transaction
  *   3. the provider adapter                        only when allowed and not a replay
  *
  * Free of Deno and Supabase imports so it can be unit tested; index.ts wires it up.
  *
  * Answers: a refusal is HTTP 200 with `{"error":{"http_code","message"}}`, which Auth passes on to its
- * caller with that status and message (a 4xx from us would become a bare 500). We never answer 429 or
- * 503: with a retry-after header those ask Auth to retry, and a retry can't change the outcome.
+ * caller with that status and message (a 4xx from us would become a bare 500). Our own HTTP status is
+ * never 429 or 503: with a retry-after header those ask Auth to retry, and a retry can't change the outcome.
  * Logs carry the outcome and the country only: never the phone, the code or the signature.
  */
 import { createLogger, describeError, type Logger } from "../_shared/log.ts";
@@ -29,6 +30,8 @@ export interface SendDecision {
   replayed: boolean;
   reason: string;
   country: string | null;
+  /** This send brought the last hour to 80% of app_settings.sms_sends_per_hour, or more. */
+  nearCap?: boolean;
 }
 
 export interface AllowanceStore {
@@ -47,12 +50,13 @@ export interface SendSmsDeps {
   timeouts?: { databaseMs: number; providerMs: number };
 }
 
-/** Reasons that are the caller's doing; everything else is reported as a server-side failure. */
-const CALLER_REASONS = new Set([
-  "no_allowance",
-  "invalid_phone",
-  "phone_change_not_supported",
-  "webhook_mismatch",
+/** The status Auth gives its caller. Reasons not listed are a server-side failure (500). */
+const STATUS_BY_REASON = new Map([
+  ["no_allowance", 403],
+  ["invalid_phone", 403],
+  ["phone_change_not_supported", 403],
+  ["webhook_mismatch", 403],
+  ["send_cap_reached", 429],
 ]);
 
 function json(status: number, body: Record<string, unknown>, headers: Record<string, string> = {}) {
@@ -64,7 +68,7 @@ function json(status: number, body: Record<string, unknown>, headers: Record<str
 
 function refuse(reason: string) {
   return json(200, {
-    error: { http_code: CALLER_REASONS.has(reason) ? 403 : 500, message: `sms_refused: ${reason}` },
+    error: { http_code: STATUS_BY_REASON.get(reason) ?? 500, message: `sms_refused: ${reason}` },
   });
 }
 
@@ -169,7 +173,13 @@ export function createSendSmsHandler(deps: SendSmsDeps): (request: Request) => P
     }
     const { country } = decision;
     if (!decision.allowed) {
-      log.warn("sms.refused", { reason: decision.reason, country, replayed: decision.replayed });
+      const { reason, replayed } = decision;
+      // The hourly limit (or its setting) stops real sign-ins, so that is an error and not routine.
+      log[reason.startsWith("send_cap_") ? "error" : "warn"]("sms.refused", {
+        reason,
+        country,
+        replayed,
+      });
       return refuse(decision.reason);
     }
     if (decision.replayed) {
@@ -177,6 +187,9 @@ export function createSendSmsHandler(deps: SendSmsDeps): (request: Request) => P
       log.info("sms.replayed", { country });
       return json(200, {});
     }
+
+    // Outcome only: how many were sent is in the database (docs/runbooks/deploy.md).
+    if (decision.nearCap) log.warn("sms.cap_near", { threshold: "80%" });
 
     // The database vouched for user.phone only. A code meant for any other number is never sent.
     if (event.destination !== event.phone) {

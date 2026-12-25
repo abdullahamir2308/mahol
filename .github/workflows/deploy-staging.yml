@@ -436,9 +436,9 @@ jobs:
           echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
           exit 1
 
-      # Test OTP numbers, phone provider, before_user_created hook, Send SMS hook, low SMS rate limit
-      # (scripts/supabase/hosted-auth-config.mjs). Idempotent: prints a redacted diff, PATCHes only
-      # what differs and verifies. The script refuses any --env but staging. Safe while the previous web
+      # Test OTP numbers, phone provider, before_user_created hook, Send SMS hook, and Auth's hourly SMS
+      # limit, which is raised only after the function and Auth itself refused a test call (scripts/supabase/hosted-auth-config.mjs).
+      # Idempotent: prints a redacted diff, PATCHes only what differs and verifies. The script refuses any --env but staging. Safe while the previous web
       # build is still live, and if this run fails later: Auth answers the test numbers before it looks
       # at the hook, and no other number could receive a message anyway (docs/runbooks/deploy.md).
       - name: Apply staging Auth config
@@ -453,6 +453,7 @@ jobs:
       # Calls Supabase Auth directly, as an attacker with the public key would, for a number nobody has.
       # Exit code 3 means Auth's own rate limit answered first, which proves nothing either way.
       - name: Check that direct OTP calls are refused (staging)
+        id: direct_otp
         if: steps.plan.outputs.auth == 'true' && steps.plan.outputs.sms_hook == 'true' && vars.SEND_SMS_HOOK != 'off'
         run: |
           set -uo pipefail
@@ -464,6 +465,12 @@ jobs:
             echo "::error title=Direct OTP check not proven::Auth's own rate limit answered first (HTTP 429), which says nothing about the hook. Run Deploy staging again in an hour."
           fi
           exit "$code"
+
+      # The settings were right but Auth didn't behave: without a proven hook its hourly limit must be low.
+      # The next successful deploy raises it again (docs/runbooks/deploy.md, "Hourly message limit").
+      - name: Put Auth's low hourly SMS limit back (staging)
+        if: failure() && steps.direct_otp.outcome == 'failure'
+        run: node scripts/supabase/hosted-auth-config.mjs --env staging --low-sms-limit
 
       # seed.sql is not idempotent (plain inserts with fixed ids), so it runs once: only when the first
       # demo user is missing, and inside one transaction so a failure leaves nothing behind.
@@ -498,6 +505,42 @@ jobs:
           db_query --yes --file "$seed_file"
           echo "Seeded staging with supabase/seed.sql" >> "$GITHUB_STEP_SUMMARY"
 
+      # The web app's server key writes the sign-in allowance, counts the OTP limits and deletes accounts.
+      # A wrong key is not visible in the build, so ask the database before the web goes out: only the
+      # service role can read app_settings without a session. Prints names and HTTP codes, never a key.
+      - name: Check the web app's server key
+        id: server_key
+        if: steps.plan.outputs.vercel == 'true'
+        env:
+          SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          accepted() {
+            [ -n "$1" ] || return 1
+            local code
+            # The headers go through stdin, so the key is not in the process list.
+            code="$(printf 'apikey: %s\nAuthorization: Bearer %s\n' "$1" "$1" | curl -sS -o /dev/null -w '%{http_code}' \
+              --retry 3 --max-time 20 -H @- "https://${SUPABASE_PROJECT_REF}.supabase.co/rest/v1/app_settings?select=id&limit=1" || true)"
+            echo "$2: HTTP $code"
+            case "$code" in
+              200) return 0 ;;
+              401 | 403) return 1 ;;
+            esac
+            # A timeout or a server error says nothing about the key: don't fall back because of it.
+            echo "::error title=Server key not checked::The staging project didn't answer the check of $2 (HTTP $code). Run Deploy staging again."
+            exit 1
+          }
+          if accepted "$SECRET_KEY" SUPABASE_SECRET_KEY; then
+            name=SUPABASE_SECRET_KEY
+          elif accepted "$SERVICE_ROLE_KEY" SUPABASE_SERVICE_ROLE_KEY; then
+            name=SUPABASE_SERVICE_ROLE_KEY
+            echo "::warning title=SUPABASE_SECRET_KEY refused::The staging project refuses the secret SUPABASE_SECRET_KEY, so this deploy uses SUPABASE_SERVICE_ROLE_KEY. Set it again: docs/runbooks/deploy.md, Troubleshooting."
+          else
+            echo "::error title=No working server key::The staging project refuses both SUPABASE_SECRET_KEY and SUPABASE_SERVICE_ROLE_KEY, so nobody could sign in. Set one again: docs/runbooks/deploy.md, Troubleshooting."
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
       # Staging is its own Vercel project, `mahol-staging` (Hobby plan: no custom environments), and its
       # production target IS staging. The real production app is a separate project on Pro
       # (docs/DECISIONS.md, 2026-12-12). So `--prod` below deploys staging, never the live app.
@@ -530,7 +573,7 @@ jobs:
           # Runtime-only secrets for the OTP limiter (W2.5, docs/runbooks/deploy.md). Deliberately NOT
           # named SUPABASE_SECRET_KEY here, so `next build` never sees the key; they reach the deployment's
           # runtime through `vercel deploy --env` only, and are never echoed.
-          LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          LIMITER_SECRET_KEY: ${{ steps.server_key.outputs.name == 'SUPABASE_SERVICE_ROLE_KEY' && secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_SECRET_KEY }}
           LIMITER_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
           # Staging-only Turnstile bypass for the smoke run (apps/web/lib/auth-smoke.ts). Runtime only,
           # same mapping as above; release.yml never passes it, and the app ignores it unless APP_ENV=staging.
