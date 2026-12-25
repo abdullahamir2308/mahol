@@ -6,7 +6,12 @@
  *      (skipped only for the staging smoke bypass, lib/auth-smoke.ts)
  *   3. phone from an enabled country (database)   400 invalid_phone
  *   4. per-IP, then per-phone limits (Postgres)   429 rate_limited + Retry-After
- *   5. Supabase Auth signInWithOtp                200 / mapped Auth error
+ *   5. one-time send allowance (Postgres)         503 when it can't be written: nothing is sent
+ *   6. Supabase Auth signInWithOtp                200 / mapped Auth error
+ *
+ * Step 5 is what tells our request apart from a direct call to Supabase's own /auth/v1/otp: the Send
+ * SMS hook (supabase/functions/send-sms) delivers a code only when it finds, and uses up, an allowance
+ * for that number. So unlike the limiter it fails closed.
  *
  * Nothing touches the database before Turnstile has passed, so a bot can't use this route to load
  * the database or use up a real person's per-phone budget. Every dependency is injected, so this is
@@ -44,6 +49,12 @@ export interface OtpDeps {
     check: ((checks: { ip: string | null; phone: string }) => Promise<LimitCheck>) | null;
     required: boolean;
   };
+  /**
+   * Writes the one-time send allowance (create_otp_send_allowance). null when no service-role key is
+   * configured: fatal where the limiter is `required`, skipped locally (the local stack's Postgres hook
+   * doesn't ask for one).
+   */
+  allowSend: ((phone: string) => Promise<{ allowed: boolean; reason: string }>) | null;
   ip: string | null;
   /**
    * True only when the route accepted the staging smoke header (lib/auth-smoke.ts): Turnstile is
@@ -81,6 +92,14 @@ function statusFor(code: AuthErrorCode): 400 | 403 | 429 | 500 | 502 {
     default:
       return 500;
   }
+}
+
+/** The Send SMS hook's refusals and timeouts, which the general mapping doesn't know. */
+function sendErrorCode(error: unknown): AuthErrorCode {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const refused = typeof message === "string" && message.startsWith("sms_refused:");
+  const unreachable = typeof code === "string" && code.startsWith("hook_");
+  return refused || unreachable ? "sms_failed" : authErrorCode(error, { step: "request" });
 }
 
 export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<OtpOutcome> {
@@ -133,6 +152,26 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
 
   // Server-side, so the sign-up gate can't be flipped by the browser (the DB hook is still the gate).
   const shouldCreateUser = await deps.allowSignup();
+
+  if (deps.allowSend) {
+    let allowance: { allowed: boolean; reason: string };
+    try {
+      allowance = await deps.allowSend(phone);
+    } catch {
+      // Not the error text: a database message may quote the phone.
+      allowance = { allowed: false, reason: "error" };
+    }
+    if (!allowance.allowed) {
+      deps.log("auth.otp.allowance_refused", { reason: allowance.reason });
+      return allowance.reason === "invalid_phone"
+        ? fail(400, "invalid_phone")
+        : fail(503, "unavailable");
+    }
+  } else if (deps.limits.required) {
+    deps.log("auth.otp.allowance_unconfigured", {});
+    return fail(503, "unavailable");
+  }
+
   let sent: { error: unknown };
   try {
     sent = await deps.sendOtp({ phone, shouldCreateUser, locale });
@@ -140,7 +179,7 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
     sent = { error };
   }
   if (sent.error) {
-    const code = authErrorCode(sent.error, { step: "request" });
+    const code = sendErrorCode(sent.error);
     deps.log("auth.otp.send_failed", { code });
     return fail(statusFor(code), code);
   }

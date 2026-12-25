@@ -14,7 +14,7 @@
  * without a deploy.
  */
 import "server-only";
-import type { Database } from "@mahol/db";
+import { createOtpSendAllowance, type Database } from "@mahol/db";
 import type { RateLimitRule } from "@mahol/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHmac } from "node:crypto";
@@ -103,6 +103,18 @@ export function defaultLimiterStore(env: Env = process.env): LimiterStore | null
   const client = serviceRoleClient("limiter", env);
   const pepper = rateLimitPepper(env);
   return client && pepper ? supabaseLimiterStore(client, pepper) : null;
+}
+
+/**
+ * Writes the one-time allowance the Send SMS hook asks for (packages/db, `create_otp_send_allowance`),
+ * or null when no service-role key is configured. Throws when the database can't be reached; the caller
+ * must not send then.
+ */
+export function defaultSendAllowance(
+  env: Env = process.env,
+): ((phone: string) => Promise<{ allowed: boolean; reason: string }>) | null {
+  const client = serviceRoleClient("limiter", env);
+  return client ? (phone) => createOtpSendAllowance(client, phone) : null;
 }
 
 /** A positive integer override (capped like the database's), else the rule's own limit. */

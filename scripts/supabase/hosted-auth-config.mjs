@@ -7,19 +7,26 @@
 //   node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
 //     (only checks that the project is a staging project; used to guard the seed step)
 //
-// Environment: SUPABASE_ACCESS_TOKEN (never printed), SUPABASE_PROJECT_REF, STAGING_URL.
+// Environment: SUPABASE_ACCESS_TOKEN (never printed), SUPABASE_PROJECT_REF, STAGING_URL, and for the
+// Send SMS hook (optional; without it the hook settings are left alone):
+//   SEND_SMS_HOOK_SECRET   `v1,whsec_<base64>` (never printed): points Auth at the send-sms function
+//   SEND_SMS_HOOK=off      switches the hook off instead, whatever the secret says
 //
 // Staging only. It sets fixed test OTPs and, when no SMS provider is configured, inert placeholder
 // Twilio credentials, so it refuses every --env except `staging` and any project whose name does
 // not contain "staging" (an allow-list: a missing name is refused too). Production Auth is
 // configured by hand (docs/runbooks/deploy.md). Plain Node, no deps.
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const API_BASE = "https://api.supabase.com";
 export const BEFORE_USER_CREATED_URI = "pg-functions://postgres/private/hook_before_user_created";
+/** Supabase's format: `v1,whsec_` and 24 to 64 bytes in base64. Same shape as deploy-staging.yml checks. */
+export const HOOK_SECRET_SHAPE = /^v1,whsec_[A-Za-z0-9+/]{32,86}={0,2}$/;
+export const sendSmsHookUri = (ref) => `https://${ref}.supabase.co/functions/v1/send-sms`;
 /** Auth SMS sends per hour. Kept low (SMS pumping); a lower value set by hand is kept. */
 export const SMS_RATE_LIMIT_MAX = 30;
 /**
@@ -188,10 +195,26 @@ export function usesPlaceholderSms(auth) {
 }
 
 /**
- * The smallest PATCH body that brings `current` (GET /config/auth) to the staging settings.
- * Empty object = already up to date. Never touches a real SMS provider or an HTTP Send SMS hook.
+ * The hook keys that differ. The API may give the secret back as it is, hashed, or not at all; anything
+ * we don't recognise is written again, which is harmless.
  */
-export function desiredPatch(current, { siteUrl, testOtp, now }) {
+export function sendSmsHookPatch(current, { uri, secret }) {
+  const patch = {};
+  if (current.hook_send_sms_enabled !== true) patch.hook_send_sms_enabled = true;
+  if (current.hook_send_sms_uri !== uri) patch.hook_send_sms_uri = uri;
+  const stored = current.hook_send_sms_secrets;
+  if (stored !== secret && stored !== createHash("sha256").update(secret).digest("hex")) {
+    patch.hook_send_sms_secrets = secret;
+  }
+  return patch;
+}
+
+/**
+ * The smallest PATCH body that brings `current` (GET /config/auth) to the staging settings.
+ * Empty object = already up to date. Never touches a real SMS provider. `sendSmsHook` is
+ * `{ uri, secret }`, "off", or undefined to leave an HTTP Send SMS hook alone.
+ */
+export function desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook }) {
   const patch = {};
   const set = (key, value) => {
     if (current[key] !== value) patch[key] = value;
@@ -223,8 +246,13 @@ export function desiredPatch(current, { siteUrl, testOtp, now }) {
 
   set("hook_before_user_created_enabled", true);
   set("hook_before_user_created_uri", BEFORE_USER_CREATED_URI);
-  // A Postgres Send SMS hook cannot deliver SMS: every SMS would silently stop (runbook).
-  if (current.hook_send_sms_enabled && /^pg-functions:/.test(current.hook_send_sms_uri ?? "")) {
+  if (sendSmsHook && sendSmsHook !== "off") {
+    Object.assign(patch, sendSmsHookPatch(current, sendSmsHook));
+  } else if (
+    current.hook_send_sms_enabled &&
+    // A Postgres Send SMS hook cannot deliver SMS: every SMS would silently stop (runbook).
+    (sendSmsHook === "off" || /^pg-functions:/.test(current.hook_send_sms_uri ?? ""))
+  ) {
     patch.hook_send_sms_enabled = false;
   }
 
@@ -270,58 +298,24 @@ function normaliseSiteUrl(raw) {
   return value;
 }
 
-export async function run({
-  argv = [],
-  env = {},
-  fetchImpl = globalThis.fetch,
-  stdout = console.log,
-  stderr = console.error,
-  now = Date.now(),
-  configPath = DEFAULT_CONFIG,
+/** Replaces every given secret in a text (empty ones are ignored). */
+export function scrubber(...secrets) {
+  return (text) =>
+    secrets
+      .filter(Boolean)
+      .reduce((out, secret) => out.split(secret).join("[redacted]"), String(text));
+}
+
+export function managementApi({
+  token,
+  fetchImpl,
+  log,
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
   retryDelaysMs = RETRY_DELAYS_MS,
-} = {}) {
-  const token = env.SUPABASE_ACCESS_TOKEN ?? "";
-  // Belt and braces: whatever is printed, the token never is.
-  const scrub = (text) => (token ? String(text).split(token).join("[redacted]") : String(text));
-  const log = (text) => stdout(scrub(text));
-  const fail = (text) => stderr(scrub(`hosted-auth-config: ${text}`));
-
-  let args;
-  try {
-    args = parseArgs(argv);
-  } catch (err) {
-    fail(`${err.message}\n${USAGE}`);
-    return 2;
-  }
-  if (args.help) {
-    log(USAGE);
-    return 0;
-  }
-  if (args.env !== "staging") {
-    fail(
-      `${args.env ? `--env ${args.env} is not supported` : "--env staging is required"}. ` +
-        "This script sets test OTP numbers and placeholder SMS credentials, which must never reach " +
-        "production. Production Auth is configured by hand: docs/runbooks/deploy.md, 'Auth hooks'.",
-    );
-    return 2;
-  }
-
-  const ref = env.SUPABASE_PROJECT_REF ?? "";
-  let siteUrl;
-  try {
-    if (!token) throw new UsageError("SUPABASE_ACCESS_TOKEN is not set");
-    if (!/^[a-z0-9]{20}$/.test(ref)) throw new UsageError("SUPABASE_PROJECT_REF is missing or malformed");
-    if (args.checkProject && args.dryRun) throw new UsageError("--check-project and --dry-run do not combine");
-    if (!args.checkProject) siteUrl = normaliseSiteUrl(env.STAGING_URL);
-  } catch (err) {
-    fail(err.message);
-    return 2;
-  }
-
+}) {
   // Every call here is safe to repeat (GETs, and a PATCH of absolute values), so 429, 5xx and
   // network errors are retried. Other 4xx fail at once.
-  const request = async (method, path, body) => {
+  return async (method, path, body) => {
     for (let attempt = 0; ; attempt++) {
       let response;
       let networkError;
@@ -353,6 +347,72 @@ export async function run({
       return text ? JSON.parse(text) : {};
     }
   };
+}
+
+export async function run({
+  argv = [],
+  env = {},
+  fetchImpl = globalThis.fetch,
+  stdout = console.log,
+  stderr = console.error,
+  now = Date.now(),
+  configPath = DEFAULT_CONFIG,
+  sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+  retryDelaysMs = RETRY_DELAYS_MS,
+} = {}) {
+  const token = env.SUPABASE_ACCESS_TOKEN ?? "";
+  const hookSecret = env.SEND_SMS_HOOK_SECRET ?? "";
+  // Belt and braces: whatever is printed, the token and the hook secret never are.
+  const scrub = scrubber(token, hookSecret);
+  const log = (text) => stdout(scrub(text));
+  const fail = (text) => stderr(scrub(`hosted-auth-config: ${text}`));
+
+  let args;
+  try {
+    args = parseArgs(argv);
+  } catch (err) {
+    fail(`${err.message}\n${USAGE}`);
+    return 2;
+  }
+  if (args.help) {
+    log(USAGE);
+    return 0;
+  }
+  if (args.env !== "staging") {
+    fail(
+      `${args.env ? `--env ${args.env} is not supported` : "--env staging is required"}. ` +
+        "This script sets test OTP numbers and placeholder SMS credentials, which must never reach " +
+        "production. Production Auth is configured by hand: docs/runbooks/deploy.md, 'Auth hooks'.",
+    );
+    return 2;
+  }
+
+  const ref = env.SUPABASE_PROJECT_REF ?? "";
+  let siteUrl;
+  let sendSmsHook;
+  try {
+    if (!token) throw new UsageError("SUPABASE_ACCESS_TOKEN is not set");
+    if (!/^[a-z0-9]{20}$/.test(ref)) throw new UsageError("SUPABASE_PROJECT_REF is missing or malformed");
+    if (args.checkProject && args.dryRun) throw new UsageError("--check-project and --dry-run do not combine");
+    if (!args.checkProject) {
+      siteUrl = normaliseSiteUrl(env.STAGING_URL);
+      if (!["", "on", "off"].includes(env.SEND_SMS_HOOK ?? "")) {
+        throw new UsageError("SEND_SMS_HOOK must be on, off or empty");
+      }
+      if (env.SEND_SMS_HOOK === "off") sendSmsHook = "off";
+      else if (hookSecret) {
+        if (!HOOK_SECRET_SHAPE.test(hookSecret)) {
+          throw new UsageError("SEND_SMS_HOOK_SECRET must look like v1,whsec_<base64>");
+        }
+        sendSmsHook = { uri: sendSmsHookUri(ref), secret: hookSecret };
+      }
+    }
+  } catch (err) {
+    fail(err.message);
+    return 2;
+  }
+
+  const request = managementApi({ token, fetchImpl, log, sleep, retryDelaysMs });
 
   try {
     const project = await request("GET", `/v1/projects/${ref}`);
@@ -373,7 +433,9 @@ export async function run({
     const testOtp = await readTestOtp(configPath);
 
     const current = await request("GET", `/v1/projects/${ref}/config/auth`);
-    const patch = desiredPatch(current, { siteUrl, testOtp, now });
+    const wanted = { siteUrl, testOtp, now, sendSmsHook };
+    const patch = desiredPatch(current, wanted);
+    if (!sendSmsHook) log("Send SMS hook: SEND_SMS_HOOK_SECRET is not set, left as it is.");
     const keys = Object.keys(patch);
     if (usesPlaceholderSms({ ...current, ...patch })) {
       log(
@@ -394,7 +456,10 @@ export async function run({
 
     await request("PATCH", `/v1/projects/${ref}/config/auth`, patch);
     const after = await request("GET", `/v1/projects/${ref}/config/auth`);
-    const left = Object.keys(desiredPatch(after, { siteUrl, testOtp, now }));
+    // The secret can't be verified by reading it back; check-send-sms-gate.mjs proves it works.
+    const left = Object.keys(desiredPatch(after, wanted)).filter(
+      (key) => key !== "hook_send_sms_secrets",
+    );
     if (left.length > 0) {
       fail(`PATCH accepted but these keys did not take effect: ${left.join(", ")}`);
       return 1;

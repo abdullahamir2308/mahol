@@ -4,6 +4,7 @@ import {
   checkLimits,
   clientIp,
   defaultLimiterStore,
+  defaultSendAllowance,
   effectiveLimit,
   hashKeyPart,
   ipv6Network,
@@ -44,6 +45,7 @@ describe("config", () => {
     expect(serverSecretKey({ SUPABASE_SERVICE_ROLE_KEY: " old " })).toBe("old");
     expect(serverSecretKey({})).toBeUndefined();
     expect(defaultLimiterStore({})).toBeNull();
+    expect(defaultSendAllowance({})).toBeNull();
   });
 
   it("requires the limiter everywhere but local development and CI", () => {

@@ -187,6 +187,14 @@ jobs:
             echo "::notice title=Sentry source maps skipped::variable SENTRY_ORG or SENTRY_PROJECT is not set in the production environment."
           fi
 
+      # Refuses, before anything changes: no hook secret, the `test` adapter or none, and any test OTP
+      # number in production Auth (docs/runbooks/deploy.md, "Send SMS hook").
+      - name: Check the Send SMS hook settings
+        env:
+          SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
+          SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+        run: node scripts/supabase/release-send-sms-hook.mjs --dry-run
+
       - name: Create the tag
         run: |
           if ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
@@ -214,15 +222,15 @@ jobs:
           .github/scripts/supabase.sh link --project-ref "$SUPABASE_PROJECT_REF"
           .github/scripts/supabase.sh db push --remote --yes
           # One function at a time so each one's flags are explicit. `notify` and `purge-verifications` are
-          # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret),
-          # never with a user's JWT, so the gateway must not demand one (each function checks its secret
-          # itself). Every other function keeps the default JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
+          # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret), and
+          # `send-sms` by Supabase Auth with a signed webhook, never with a user's JWT, so the gateway must not
+          # demand one (each function authenticates its caller itself). Every other function keeps the default JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
           for dir in supabase/functions/*/; do
             name="$(basename "$dir")"
             case "$name" in _*) continue ;; esac
             [ -f "${dir}index.ts" ] || continue
             flags=(--use-api --yes)
-            case "$name" in notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
+            case "$name" in send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
             .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
           done
 
@@ -332,6 +340,58 @@ jobs:
           done
           echo "::error title=purge-verifications function::it did not answer like the purge-verifications function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/purge-verifications.md."
           exit 1
+
+      # The function gets its secret and provider before Auth is told to call it.
+      - name: Configure send-sms in production (function secrets)
+        env:
+          SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
+          SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+        run: |
+          set -euo pipefail
+          # Checks the shapes, the adapter and the project again, so this step is safe on its own.
+          node scripts/supabase/release-send-sms-hook.mjs --dry-run
+          umask 077
+          env_file="$RUNNER_TEMP/send-sms.env"
+          trap 'rm -f "$env_file"' EXIT
+          printf 'SEND_SMS_HOOK_SECRET=%s\nSMS_PROVIDER=%s\n' "$SEND_SMS_HOOK_SECRET" "$SMS_PROVIDER" > "$env_file"
+          .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
+          echo "send-sms configured in production: hook secret set, SMS provider \`$SMS_PROVIDER\`." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the send-sms function answers
+        if: hashFiles('supabase/functions/send-sms/index.ts') != ''
+        run: |
+          set -euo pipefail
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-sms"
+          for attempt in 1 2 3 4 5 6; do
+            reply="$(curl -sS --max-time 15 -X POST "$url" \
+              -H 'content-type: application/json' \
+              -d '{}' -w '\n%{http_code}' || true)"
+            code="${reply##*$'\n'}"
+            body="${reply%$'\n'*}"
+            if { [ "$code" = 401 ] && [ "$body" = '{"error":"unauthorized"}' ]; } ||
+               { [ "$code" = 500 ] && [ "$body" = '{"error":"not_configured"}' ]; }; then
+              echo "send-sms answered $code on attempt $attempt."
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP ${code:-none} (the function may still be starting)"
+            sleep 5
+          done
+          echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
+          exit 1
+      # Changes the three hook keys only; every other Auth setting in production is made by hand.
+      - name: Point production Auth at the send-sms function
+        env:
+          SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
+          SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+        run: node scripts/supabase/release-send-sms-hook.mjs
+      - name: Check that direct OTP calls are refused (production)
+        run: |
+          code=0
+          node scripts/supabase/check-send-sms-gate.mjs --env production || code=$?
+          if [ "$code" = 3 ]; then
+            echo "::warning title=Direct OTP check inconclusive::Auth's own rate limit answered first. Repeat scripts/supabase/check-send-sms-gate.mjs in an hour."
+            exit 0
+          fi
+          exit "$code"
 
       # NEXT_PUBLIC_* values are inlined at build time and differ per environment, so production is
       # built with production variables from the same commit rather than promoting the staging build.
@@ -448,16 +508,16 @@ jobs:
         run: |
           set -euo pipefail
           # One function at a time so each one's flags are explicit. `notify` and `purge-verifications` are
-          # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret),
-          # never with a user's JWT, so the gateway must not demand one (each function checks its secret
-          # itself). Every other function keeps the default JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
+          # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret), and
+          # `send-sms` by Supabase Auth with a signed webhook, never with a user's JWT, so the gateway must not
+          # demand one (each function authenticates its caller itself). Every other function keeps the default JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
           deployed=0
           for dir in supabase/functions/*/; do
             name="$(basename "$dir")"
             case "$name" in _*) continue ;; esac
             [ -f "${dir}index.ts" ] || continue
             flags=(--use-api --yes)
-            case "$name" in notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
+            case "$name" in send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
             .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
             deployed=$((deployed + 1))
           done
@@ -503,6 +563,27 @@ jobs:
             sleep 5
           done
           echo "::error title=purge-verifications function::it did not answer like the purge-verifications function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/purge-verifications.md."
+          exit 1
+      - name: Check the send-sms function answers
+        if: hashFiles('supabase/functions/send-sms/index.ts') != ''
+        run: |
+          set -euo pipefail
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-sms"
+          for attempt in 1 2 3 4 5 6; do
+            reply="$(curl -sS --max-time 15 -X POST "$url" \
+              -H 'content-type: application/json' \
+              -d '{}' -w '\n%{http_code}' || true)"
+            code="${reply##*$'\n'}"
+            body="${reply%$'\n'*}"
+            if { [ "$code" = 401 ] && [ "$body" = '{"error":"unauthorized"}' ]; } ||
+               { [ "$code" = 500 ] && [ "$body" = '{"error":"not_configured"}' ]; }; then
+              echo "send-sms answered $code on attempt $attempt."
+              exit 0
+            fi
+            echo "attempt $attempt: HTTP ${code:-none} (the function may still be starting)"
+            sleep 5
+          done
+          echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
           exit 1
       # UNVERIFIED until the Vercel project exists: relies on deployments carrying --meta release=<tag>.
       - name: Return production web to the deployment built for the tag

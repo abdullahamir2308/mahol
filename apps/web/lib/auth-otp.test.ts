@@ -10,6 +10,7 @@ function deps(overrides: Partial<OtpDeps> = {}) {
     countries: async () => DEFAULT_PHONE_COUNTRIES,
     verifyCaptcha: vi.fn(async () => ({ ok: true as const })),
     limits: { check: vi.fn(async () => ({ allowed: true as const })), required: false },
+    allowSend: vi.fn(async () => ({ allowed: true, reason: "ok" })),
     ip: "203.0.113.9",
     allowSignup: vi.fn(async () => true),
     sendOtp: vi.fn(async () => ({ error: null })),
@@ -17,6 +18,77 @@ function deps(overrides: Partial<OtpDeps> = {}) {
   };
   return { ...base, ...overrides };
 }
+
+describe("the one-time send allowance", () => {
+  it("is written right before the send, after Turnstile, the limits and the sign-up gate", async () => {
+    const order: string[] = [];
+    const step =
+      <T>(name: string, value: T) =>
+      async () => {
+        order.push(name);
+        return value;
+      };
+    const d = deps({
+      countries: step("country", DEFAULT_PHONE_COUNTRIES),
+      verifyCaptcha: step("captcha", { ok: true as const }),
+      limits: { check: step("limits", { allowed: true as const }), required: true },
+      allowSignup: step("signup", true),
+      allowSend: vi.fn(step("allowance", { allowed: true, reason: "ok" })),
+      sendOtp: step("send", { error: null }),
+    });
+    expect((await handleOtpRequest(BODY, d)).status).toBe(200);
+    expect(order).toEqual(["captcha", "country", "limits", "signup", "allowance", "send"]);
+    expect(d.allowSend).toHaveBeenCalledExactlyOnceWith(PHONE);
+  });
+
+  it.each([
+    [
+      "the write throws",
+      async () => {
+        throw new Error(`no route to host for ${PHONE}`);
+      },
+    ],
+    ["the database refuses", async () => ({ allowed: false, reason: "unavailable" })],
+  ])("sends nothing when %s, locally too (fails closed)", async (_label, allowSend) => {
+    const d = deps({ allowSend });
+    expect(await handleOtpRequest(BODY, d)).toEqual({
+      status: 503,
+      body: { ok: false, error: "unavailable" },
+    });
+    expect(d.sendOtp).not.toHaveBeenCalled();
+    expect(JSON.stringify((d.log as ReturnType<typeof vi.fn>).mock.calls)).not.toContain("300123");
+  });
+
+  it("reports a number the database doesn't accept as invalid", async () => {
+    const d = deps({ allowSend: async () => ({ allowed: false, reason: "invalid_phone" }) });
+    expect(await handleOtpRequest(BODY, d)).toMatchObject({
+      status: 400,
+      body: { error: "invalid_phone" },
+    });
+    expect(d.sendOtp).not.toHaveBeenCalled();
+  });
+
+  it("without a service-role key is skipped locally and refused on a deployed environment", async () => {
+    const local = deps({ allowSend: null });
+    expect((await handleOtpRequest(BODY, local)).status).toBe(200);
+
+    const check = vi.fn(async () => ({ allowed: true as const }));
+    const deployed = deps({ allowSend: null, limits: { check, required: true } });
+    expect((await handleOtpRequest(BODY, deployed)).status).toBe(503);
+    expect(deployed.sendOtp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { status: 403, code: "unknown", message: "sms_refused: no_allowance" },
+    { status: 500, code: "unknown", message: "sms_refused: provider_disabled" },
+    { status: 422, code: "hook_timeout", message: "Failed to reach hook" },
+  ])("shows a refusal by the Send SMS hook as a failed message ($message)", async (error) => {
+    expect(await handleOtpRequest(BODY, deps({ sendOtp: async () => ({ error }) }))).toEqual({
+      status: 502,
+      body: { ok: false, error: "sms_failed" },
+    });
+  });
+});
 
 describe("handleOtpRequest", () => {
   it("verifies Turnstile, checks limits, then asks Supabase Auth for a code", async () => {
