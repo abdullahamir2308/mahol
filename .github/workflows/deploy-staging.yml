@@ -505,6 +505,36 @@ jobs:
           db_query --yes --file "$seed_file"
           echo "Seeded staging with supabase/seed.sql" >> "$GITHUB_STEP_SUMMARY"
 
+      # The web app's server key writes the sign-in allowance, counts the OTP limits and deletes accounts.
+      # A wrong key is not visible in the build, so ask the database before the web goes out: only the
+      # service role can read app_settings without a session. Prints names and HTTP codes, never a key.
+      - name: Check the web app's server key
+        id: server_key
+        if: steps.plan.outputs.vercel == 'true'
+        env:
+          SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          accepted() {
+            [ -n "$1" ] || return 1
+            local code
+            # The headers go through stdin, so the key is not in the process list.
+            code="$(printf 'apikey: %s\nAuthorization: Bearer %s\n' "$1" "$1" | curl -sS -o /dev/null -w '%{http_code}' \
+              --retry 3 --max-time 20 -H @- "https://${SUPABASE_PROJECT_REF}.supabase.co/rest/v1/app_settings?select=id&limit=1" || true)"
+            echo "$2: HTTP $code"
+            [ "$code" = 200 ]
+          }
+          if accepted "$SECRET_KEY" SUPABASE_SECRET_KEY; then
+            name=SUPABASE_SECRET_KEY
+          elif accepted "$SERVICE_ROLE_KEY" SUPABASE_SERVICE_ROLE_KEY; then
+            name=SUPABASE_SERVICE_ROLE_KEY
+            echo "::warning title=SUPABASE_SECRET_KEY refused::The staging project refuses the secret SUPABASE_SECRET_KEY, so this deploy uses SUPABASE_SERVICE_ROLE_KEY. Set it again: docs/runbooks/deploy.md, Troubleshooting."
+          else
+            echo "::error title=No working server key::The staging project refuses both SUPABASE_SECRET_KEY and SUPABASE_SERVICE_ROLE_KEY, so nobody could sign in. Set one again: docs/runbooks/deploy.md, Troubleshooting."
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
       # Staging is its own Vercel project, `mahol-staging` (Hobby plan: no custom environments), and its
       # production target IS staging. The real production app is a separate project on Pro
       # (docs/DECISIONS.md, 2026-12-12). So `--prod` below deploys staging, never the live app.
@@ -537,7 +567,7 @@ jobs:
           # Runtime-only secrets for the OTP limiter (W2.5, docs/runbooks/deploy.md). Deliberately NOT
           # named SUPABASE_SECRET_KEY here, so `next build` never sees the key; they reach the deployment's
           # runtime through `vercel deploy --env` only, and are never echoed.
-          LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          LIMITER_SECRET_KEY: ${{ steps.server_key.outputs.name == 'SUPABASE_SERVICE_ROLE_KEY' && secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_SECRET_KEY }}
           LIMITER_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
           # Staging-only Turnstile bypass for the smoke run (apps/web/lib/auth-smoke.ts). Runtime only,
           # same mapping as above; release.yml never passes it, and the app ignores it unless APP_ENV=staging.

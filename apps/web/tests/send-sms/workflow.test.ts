@@ -349,3 +349,51 @@ describeWithBash("Check the send-sms function answers", () => {
     expect(run(all[0]!, { STUB_BODY: body, STUB_CODE: status }).code).toBe(code);
   });
 });
+
+describeWithBash("deploy-staging.yml: the web app's server key", () => {
+  const name = "Check the web app's server key";
+  const keys = {
+    SECRET_KEY: "fake-secret-key",
+    SERVICE_ROLE_KEY: "fake-service-key",
+    GITHUB_OUTPUT: "output",
+  };
+  /** curl that accepts only the key named in GOOD, which it reads from the headers on stdin. */
+  const stub =
+    'curl() { local headers; headers="$(cat)"; echo "curl $*" >> log.txt; ' +
+    'if [ -n "$GOOD" ] && [[ "$headers" == *"Bearer $GOOD"* ]]; then printf 200; else printf 401; fi; }';
+  const check = (env: Record<string, string>) => {
+    const result = run(script(staging, name), { ...keys, ...env }, stub);
+    for (const text of [result.out, result.file("log.txt"), result.file("output")])
+      expect(text).not.toMatch(/fake-(secret|service)-key/);
+    return result;
+  };
+
+  it("uses the secret key when the database accepts it", () => {
+    const { code, out, file } = check({ GOOD: "fake-secret-key" });
+    expect(code, out).toBe(0);
+    expect(file("output")).toBe("name=SUPABASE_SECRET_KEY\n");
+    expect(out).not.toContain("::warning");
+  });
+
+  it.each(["fake-secret-key-masked", ""])(
+    "falls back with a warning (stored value: %j)",
+    (value) => {
+      const { code, out, file } = check({ SECRET_KEY: value, GOOD: "fake-service-key" });
+      expect(code, out).toBe(0);
+      expect(file("output")).toBe("name=SUPABASE_SERVICE_ROLE_KEY\n");
+      expect(out).toContain("::warning title=SUPABASE_SECRET_KEY refused");
+    },
+  );
+
+  it("stops the deploy when neither key works, before the web is deployed", () => {
+    const { code, out, file } = check({ GOOD: "" });
+    expect(code).toBe(1);
+    expect(file("output")).toBe("");
+    expect(out).toContain("::error title=No working server key");
+    const order = names(staging);
+    expect(order.indexOf(name)).toBeLessThan(order.indexOf("Deploy web to staging (Vercel)"));
+    expect(step(staging, "Deploy web to staging (Vercel)")).toContain(
+      "steps.server_key.outputs.name",
+    );
+  });
+});
