@@ -11,6 +11,7 @@ import {
   checkLimits,
   clientIp,
   defaultLimiterStore,
+  defaultSendAllowance,
   limiterRequired,
 } from "@/lib/rate-limit-server";
 import { supabasePublicEnv } from "@/lib/supabase/env";
@@ -46,8 +47,8 @@ function allowedHostnames(request: Request): string[] {
 
 /**
  * POST /auth/otp `{ phone, turnstileToken, locale? }`: asks Supabase Auth to text a sign-in code,
- * after Cloudflare Turnstile and the per-IP / per-phone limits (lib/auth-otp.ts). Same-origin JSON
- * only. The code is verified in the browser as before (`verifyOtp`), which sets the session cookies.
+ * after Cloudflare Turnstile, the per-IP / per-phone limits and the one-time send allowance
+ * (lib/auth-otp.ts). Same-origin JSON only. The code is verified in the browser as before (`verifyOtp`), which sets the session cookies.
  */
 export const POST = withRequestContext("/auth/otp", async (request: Request) => {
   const body = await readJsonBody(request);
@@ -88,6 +89,7 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
         : null,
       required: limiterRequired(),
     },
+    allowSend: defaultSendAllowance(),
     ip,
     // Staging smoke runs only (APP_ENV=staging + secret header); production ignores the header.
     captchaBypassed: smokeBypassAllowed(request.headers.get(SMOKE_HEADER)),
@@ -100,7 +102,9 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
         options: { channel: "sms", shouldCreateUser, data: { locale } },
       }),
     log: (event, fields) =>
-      event === "auth.otp.limiter_error" || event.endsWith("_unconfigured")
+      event === "auth.otp.limiter_error" ||
+      event === "auth.otp.allowance_refused" ||
+      event.endsWith("_unconfigured")
         ? logger.error(event, fields)
         : logger.info(event, fields),
   });
