@@ -267,6 +267,14 @@
     "safetyTitle": "Women-only, men-only or family. First names only.",
     "finalTitle": "There's a spot for you"
   },
+  "legalLinks": {
+    "navLabel": "Legal pages",
+    "heading": "Legal",
+    "settingsHint": "Read the rules for using {brand} and how we handle your information.",
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "guidelines": "Community guidelines"
+  },
   "locale": {
     "en": "English",
     "ur": "اردو",

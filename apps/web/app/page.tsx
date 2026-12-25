@@ -19,6 +19,7 @@ import { pickMosaic } from "../lib/covers/mosaic";
 import { libraryPhoto } from "../lib/covers/resolve";
 import { createSupabaseServerClient } from "../lib/supabase/server";
 import { LanguageSwitcher } from "./(shell)/_components/language-switcher";
+import { LegalLinks } from "./(legal)/_components/legal-links";
 
 /** Cards in "Happening soon". */
 const PREVIEW_COUNT = 6;
@@ -237,6 +238,12 @@ export default async function Home() {
           <p className="text-meta text-muted">{t("ctaHint")}</p>
         </section>
       </main>
+
+      <footer className="border-t border-line">
+        <div className="mx-auto flex w-full max-w-[75rem] px-4 py-3 lg:px-8">
+          <LegalLinks />
+        </div>
+      </footer>
     </div>
   );
 }

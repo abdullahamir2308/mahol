@@ -46,7 +46,9 @@ export default async function SignInPage({
   const smoke = smokeBypassAllowed(requestHeaders.get(SMOKE_HEADER));
   return (
     <AuthFrame>
-      <NextIntlClientProvider messages={pickMessages(messages, ["ui", "auth", "brand"])}>
+      <NextIntlClientProvider
+        messages={pickMessages(messages, ["ui", "auth", "brand", "legalLinks"])}
+      >
         <SignInForm
           next={next}
           locale={locale}
