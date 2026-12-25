@@ -20,6 +20,7 @@
 import {
   findPhoneCountry,
   OTP_RATE_LIMITS,
+  OTP_SMOKE_RATE_LIMIT,
   otpRequestBodySchema,
   otpSmokeRequestBodySchema,
   type PhoneCountry,
@@ -46,7 +47,9 @@ export interface OtpDeps {
    * just skipped (local dev, CI e2e builds without a service-role key).
    */
   limits: {
-    check: ((checks: { ip: string | null; phone: string }) => Promise<LimitCheck>) | null;
+    check:
+      | ((checks: { ip: string | null; phone: string; smoke: boolean }) => Promise<LimitCheck>)
+      | null;
     required: boolean;
   };
   /**
@@ -58,7 +61,7 @@ export interface OtpDeps {
   ip: string | null;
   /**
    * True only when the route accepted the staging smoke header (lib/auth-smoke.ts): Turnstile is
-   * skipped and the token may be absent. Everything after Turnstile still runs.
+   * skipped, the token may be absent, and the limiter counts a budget of its own. The rest still runs.
    */
   captchaBypassed?: boolean;
   allowSignup: () => Promise<boolean>;
@@ -136,7 +139,7 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
   if (deps.limits.check) {
     let result: LimitCheck;
     try {
-      result = await deps.limits.check({ ip: deps.ip, phone });
+      result = await deps.limits.check({ ip: deps.ip, phone, smoke: bypass });
     } catch (error) {
       // The limiter is a guard, not the product: a database hiccup shouldn't lock everyone out.
       // Turnstile already passed and Supabase Auth still applies its own per-phone limits.
@@ -188,8 +191,12 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
   return { status: 200, body: { ok: true } };
 }
 
-/** The limiter checks for one request: per IP (when known), then per phone (hour, then day). */
-export function otpLimitChecks(ip: string | null, phone: string) {
+/**
+ * The limiter checks for one request: per IP (when known), then per phone (hour, then day). A smoke
+ * request has only its own limit per phone, so deploys neither run into people's limits nor use them up.
+ */
+export function otpLimitChecks(ip: string | null, phone: string, smoke = false) {
+  if (smoke) return [{ rule: OTP_SMOKE_RATE_LIMIT, subject: phone }];
   return [
     ...(ip ? [{ rule: OTP_RATE_LIMITS.ipHour, subject: ip }] : []),
     { rule: OTP_RATE_LIMITS.phoneHour, subject: phone },

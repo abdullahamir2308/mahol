@@ -5,8 +5,8 @@
  * `x-mahol-smoke` on the sign-in page and on POST /auth/otp. It is honoured ONLY when the runtime
  * `APP_ENV` is exactly `staging` and `SMOKE_BYPASS_SECRET` is at least 32 characters; production
  * and every other environment ignore both the header and the variable. When honoured, only the
- * Turnstile check is skipped: the phone-country check, the per-IP/per-phone limits and the sign-up
- * gate still apply. DECISIONS 2026-12-21.
+ * Turnstile check is skipped and the request counts towards a limit of its own (`otp_smoke`): the
+ * phone-country check and the sign-up gate still apply. DECISIONS 2026-12-21 and 2026-12-26.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 
