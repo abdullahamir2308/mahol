@@ -99,7 +99,7 @@ Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dum
 
 `supabase/config.jsonc` wires two Auth hooks for local and CI only (`supabase config push` is not used: it would push local values such as the Postgres Send SMS hook). Hosted projects:
 
-- **Staging: automatic.** After migrations, `deploy-staging.yml` runs `scripts/supabase/hosted-auth-config.mjs --env staging`. Through the Management API (GET, then PATCH only what differs, then GET to verify) it sets: `site_url` = `STAGING_URL`; adds `STAGING_URL/**` and `http://localhost:3000/**` to the redirect allow list (keeps entries added by hand); enables the phone provider; sets the test OTP numbers from `supabase/config.jsonc` (`auth.sms.test_otp`, code 123456) valid for 90 days, renewed when fewer than 30 days remain; enables Before User Created → `pg-functions://postgres/private/hook_before_user_created`; points the Send SMS hook at the `send-sms` function ("Send SMS hook" below); caps the SMS rate limit at 30 per hour (a lower value is kept); raises Auth's per-IP limits to `rate_limit_otp` (sign-ups/sign-ins) 1000 and `rate_limit_verify` 300 per 5 minutes (higher values are kept), because every OTP send now comes from our server's IPs and the app limiter (Turnstile + `otp_phone`/`otp_phone_day`/`otp_ip`) is the real control (W2.8 M4). It prints a redacted diff (secrets and test OTP codes hidden), never the token, and retries HTTP 429/5xx and network errors twice with backoff.
+- **Staging: automatic.** After migrations, `deploy-staging.yml` runs `scripts/supabase/hosted-auth-config.mjs --env staging`. Through the Management API (GET, then PATCH only what differs, then GET to verify) it sets: `site_url` = `STAGING_URL`; adds `STAGING_URL/**` and `http://localhost:3000/**` to the redirect allow list (keeps entries added by hand); enables the phone provider; sets the test OTP numbers from `supabase/config.jsonc` (`auth.sms.test_otp`, code 123456) valid for 90 days, renewed when fewer than 30 days remain; enables Before User Created → `pg-functions://postgres/private/hook_before_user_created`; points the Send SMS hook at the `send-sms` function ("Send SMS hook" below); sets Auth's hourly SMS limit to go with that hook ("Hourly message limit" below); raises Auth's per-IP limits to `rate_limit_otp` (sign-ups/sign-ins) 1000 and `rate_limit_verify` 300 per 5 minutes (higher values are kept), because every OTP send now comes from our server's IPs and the app limiter (Turnstile + `otp_phone`/`otp_phone_day`/`otp_ip`) is the real control (W2.8 M4). It prints a redacted diff (secrets and test OTP codes hidden), never the token, and retries HTTP 429/5xx and network errors twice with backoff.
   - No SMS provider on staging yet, so the script sets the same **inert placeholder Twilio** IDs as local. Only the 8 test numbers can sign in on staging; a real number gets no SMS. Once a real provider is configured in the dashboard, the script leaves it alone.
   - The script refuses any `--env` other than `staging`, and uses an **allow-list**: the project's name (from the Management API) must contain "staging" (`mahol-staging` does); a missing or other name exits 2 before anything is read or changed. `--check-project` runs only that check; CI runs it before the seed. Test OTPs must never reach production.
   - Check without changing anything (needs a token in the environment, never pasted in chat): `SUPABASE_PROJECT_REF=<ref> STAGING_URL=<url> node scripts/supabase/hosted-auth-config.mjs --env staging --dry-run`.
@@ -109,7 +109,7 @@ Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dum
 1. **Before User Created** → Postgres function `private.hook_before_user_created` (Dashboard → Authentication → Hooks). Rejects new accounts whose phone isn't from an enabled country, and enforces invite-only sign-up.
 2. **Send SMS** → the `send-sms` Edge Function, set by `release.yml` ("Send SMS hook" below). Never point it at the Postgres function `private.hook_send_sms`: that one is for local and CI and can't deliver anything. Also:
    - set the provider's own country limit to Pakistan only as soon as an account exists (Twilio: Messaging, Geo permissions). When a country is enabled in `allowed_phone_countries`, add it there in the same change;
-   - raise the per-IP "sign-ups and sign-ins" (1000) and "token verifications" (300) limits as on staging (W2.8 M4), and read "Known weakness" below before choosing the hourly SMS limit.
+   - raise the per-IP "sign-ups and sign-ins" (1000) and "token verifications" (300) limits as on staging (W2.8 M4), and set the hourly SMS limit to 30. `release.yml` raises and lowers that one with the hook ("Hourly message limit" below); don't raise it by hand.
 
 Terraform parity: `infra/modules/supabase_project` sets the same Before User Created keys (variable `before_user_created_hook`, default `true`) and allows `test_otp` only on a project whose name contains "staging". It does not set the test OTP expiry, so if HCP Terraform is applied to staging, re-run Deploy staging afterwards.
 
@@ -121,9 +121,9 @@ Supabase's own `/auth/v1/otp` can be called by anyone with the public key, past 
 
 1. `/auth/otp`, after Turnstile, country and limits, writes a one-time allowance for the number (2 minutes, `create_otp_send_allowance`). If that fails, it answers 503 and asks for no code.
 2. Auth calls `send-sms`, signed with Standard Webhooks (`SEND_SMS_HOOK_SECRET`).
-3. The function checks the signature and the timestamp (5 minutes), then `consume_otp_send_allowance` checks the country, refuses any phone change, and uses up the allowance. Only then does the provider adapter send.
+3. The function checks the signature and the timestamp (5 minutes), then `consume_otp_send_allowance` checks the country, refuses any phone change, uses up the allowance, and checks our hourly limit ("Hourly message limit" below). Only then does the provider adapter send.
 
-Everything else is refused: a bad signature, no allowance, a repeated webhook, a missing setting, a database error. Logs (Dashboard, Edge Functions, `send-sms`) carry the outcome and the country only: `sms.sent`, `sms.refused`, `sms.failed`, `sms.timeout` (the provider took too long; the message may still arrive, with a code that no longer works), `sms.replayed`, `sms.unauthorized`, `sms.misconfigured`.
+Everything else is refused: a bad signature, no allowance, a repeated webhook, a missing setting, a database error. Logs (Dashboard, Edge Functions, `send-sms`) carry the outcome and the country only: `sms.sent`, `sms.refused`, `sms.failed`, `sms.timeout` (the provider took too long; the message may still arrive, with a code that no longer works), `sms.replayed`, `sms.unauthorized`, `sms.misconfigured`, `sms.cap_near` (80% of our hourly limit is reached).
 
 | Setting | Where | Staging | Production |
 |---|---|---|---|
@@ -139,8 +139,8 @@ Make a secret with `echo "v1,whsec_$(openssl rand -base64 32)" | gh secret set S
 
 1. Before the tag: the settings are checked, and the release stops if production Auth has any test OTP number. Without `on` that check doesn't run, so look in the dashboard (Authentication, Providers, Phone).
 2. Migrations, function, build, smoke tests, promote. The hook hasn't been touched, so a failure up to here changes nothing for sign-in.
-3. Function secrets, a signed call that the function must refuse, Auth pointed at the function (`scripts/supabase/release-send-sms-hook.mjs`, the three hook keys only), then a check of Auth's settings and the function again.
-4. If any of step 3 or the 15-minute watch fails: hook off, then web back. Mode `rollback` also switches the hook off first, always.
+3. Function secrets, a signed call that the function must refuse, Auth pointed at the function, the signed call again, a minute's wait, Auth's hourly SMS limit raised (all in `scripts/supabase/release-send-sms-hook.mjs`), then a check of Auth's settings and the function again.
+4. If any of step 3 or the 15-minute watch fails: Auth's limit down, hook off, web back, in that order. Mode `rollback` also starts with the first two, always.
 
 After either rollback the hook stays off until a release with `SEND_SMS_HOOK=on`, and direct calls are not refused by us meanwhile. **Keep Auth's own SMS provider configured in production**: with the hook off, it is what delivers the codes, before the hook step as well as after a rollback. Without it nobody can sign in at those moments.
 
@@ -158,14 +158,47 @@ It first reads Auth's settings: the hook must be on, with this project's functio
 
 With `--env production` it never calls Auth, because with the hook off that would text a real person. It reads the same settings, then sends the function itself a signed event for a number without an allowance and expects the refusal. The event names two different numbers, which the function never delivers, so nothing can be sent even by accident.
 
+### Hourly message limit
+
+There are two limits. While the hook is on, only the first is meant to stop anything:
+
+| Limit | Counts | Value |
+|---|---|---|
+| Ours: `app_settings.sms_sends_per_hour` | codes we allow to be sent, in the last 60 minutes, for the whole project | 30 (0 to 500; 0 stops all codes) |
+| Auth's: `rate_limit_sms_sent` (Dashboard, Authentication, Rate Limits) | every call to `/auth/v1/otp`, also those the hook refuses | 1,000,000 behind a proven hook, else 30 |
+
+Auth's limit used to be the only one, but anyone can use it up with refused direct calls, and then nobody gets a code for up to an hour. So we count real sends ourselves, and Auth's is out of the way while the hook is on. Why 1,000,000: Auth lets one address make 12,000 calls an hour (`rate_limit_otp`, 1000 per 5 minutes), so using it up takes more than 80 addresses at full speed. It is still a finite number, because every refused call runs the function. The Management API accepts 1 to 2147483647.
+
+**A high limit without the hook would let anyone make Auth send up to a million messages an hour at our cost.** So the scripts keep this order and read every change back:
+
+- **On:** hook on; the function refuses a signed call; the running Auth uses the hook; then the limit up. Auth's settings are not proof of the third point: on staging Auth used its own provider for about 5 seconds after the change. Staging therefore calls Auth directly until our refusal comes back. Production is never called like that, because without the hook it could text a real person; there the script waits a minute.
+- **Off:** the limit down to 30, then the hook off. If the limit can't be lowered, the hook stays on and the step fails.
+- **Anything that fails or can't be checked** ends with 30: no hook secret, a function that doesn't answer, a setting that didn't take, a direct call that isn't refused, or one that Auth's own rate limit answers (then run the deploy again in an hour). If lowering fails too, the log says `ACTION NEEDED`: set 30 in the dashboard at once. The next good deploy raises it again.
+
+With the hook off, 30 is the limit for all real sign-ins together, and direct calls count towards it again.
+
+**Change our limit** (admins; 0 to 500, more needs a migration): in the SQL editor `update public.app_settings set sms_sends_per_hour = 60;`, or with an admin session `client.from("app_settings").update({ sms_sends_per_hour: 60 }).eq("id", true)`. It works at once. Only the second leaves an audit row.
+
+**When it is reached:** `send-sms` logs `sms.refused` with `send_cap_reached` as an error, and the person sees "Too many tries. Please wait a few minutes, then try again." The allowance is used up, so they must ask for a new code. Places free up as sends turn an hour old. `sms.cap_near` appears for each send from 80% on. First find out why:
+
+```sql
+select date_trunc('minute', created_at) as minute, reason, count(*)
+from private.sms_hook_decisions
+where created_at > now() - interval '1 hour'
+group by 1, 2 order by 1;
+```
+
+Real growth: raise the limit. An attack: leave it, and look at the Turnstile and limiter lines of `/auth/otp` in the web logs. `send_cap_missing` means that the setting is gone or out of range; nothing is sent until it is fixed.
+
 ### Turn the hook off by hand (staging)
 
-- **At once:** Dashboard, Authentication, Hooks, Send SMS, disable. The next deploy switches it on again.
-- **To keep it off:** `gh variable set SEND_SMS_HOOK --env staging --body off`, then run Deploy staging. Delete the variable and deploy to undo it.
+- **At once, limit first:** Dashboard, Authentication, Rate Limits, SMS messages per hour: 30, save, reload the page and check that it says 30. **Only then** Authentication, Hooks, Send SMS, disable. The next deploy switches it on again. The limit can also be lowered from a terminal (needs `SUPABASE_ACCESS_TOKEN` in the environment): `SUPABASE_PROJECT_REF=<ref> node scripts/supabase/hosted-auth-config.mjs --env staging --low-sms-limit`.
+- **To keep it off:** `gh variable set SEND_SMS_HOOK --env staging --body off`, then run Deploy staging, which does both in that order. Delete the variable and deploy to undo it.
+- **Somebody switched it off without lowering the limit:** lower it now, as above.
 
 With the hook off, direct calls are no longer refused by us. Never leave it off on staging once Auth there has a working SMS provider.
 
-**Production:** Dashboard, Authentication, Hooks, Send SMS, disable, and delete the variable `SEND_SMS_HOOK` in the environment `production`, or the next release switches it on again. Check first that Auth's own SMS provider is configured.
+**Production:** the same order. Dashboard, Authentication, Rate Limits, SMS messages per hour: 30, save, reload and check. Only then Authentication, Hooks, Send SMS, disable, and delete the variable `SEND_SMS_HOOK` in the environment `production`, or the next release switches it on again. Check first that Auth's own SMS provider is configured.
 
 ### Message provider
 
@@ -188,10 +221,10 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 | Do test numbers reach the hook? | No. They also skip the hourly SMS limit |
 | What does a refused caller see? | The status and message we return: HTTP 403, `error_code` `unknown`, `msg` `sms_refused: <reason>`. If the hook answers 4xx or 5xx itself, Auth answers 500; if it can't be reached or takes over 5 s, 422 `hook_timeout…`. Our app shows all of these as "couldn't send the code" |
 | Does a refused direct call leave an unconfirmed user? | No. The new user is rolled back. For an existing user nothing changes, and a code sent earlier still works |
-| Does it use up the project-wide hourly SMS limit? | **Yes.** Auth counts the call before it asks the hook |
+| Does it use up Auth's project-wide hourly SMS limit? | **Yes.** Auth counts the call before it asks the hook, which is why that limit is raised while the hook is on |
 | Must an SMS provider stay configured in Auth? | Not on this version. We keep the inert placeholder on staging, because the hosted settings API wasn't tested without one |
 
-**Known weakness.** Because refused calls count, anyone can use up the hourly limit (30 on staging) with direct calls, and then nobody but the test numbers can get a code for up to an hour. It must be decided before real sign-ups open; the options are in the G3 pull request.
+**What remains.** Someone who passes Turnstile and stays under the per-number and per-address limits from many addresses can still use up our own limit with real sends. Then nobody but the test numbers gets a code until places free up. `sms.cap_near` is the early warning. See `docs/DECISIONS.md`, 2026-12-26, "Count real sends ourselves".
 
 ## Staging demo data
 
@@ -229,11 +262,13 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| "Check that direct OTP calls are refused" fails | the report shows what Auth answered: HTTP 429 = Auth's hourly SMS limit is used up (wait an hour); `not_configured` = function secrets; HTTP 500 = the two copies of the secret differ, or the function is down; anything without `sms_refused` = Auth isn't using the hook | run Deploy staging again; then compare Dashboard, Authentication, Hooks with "Send SMS hook" |
-| Sign-in says the code couldn't be sent | `send-sms` logs: `no_allowance`, `provider_disabled`, `provider_unavailable` | "Send SMS hook" |
+| "Check that direct OTP calls are refused" fails | the report shows what Auth answered: HTTP 429 = one of Auth's own rate limits is used up (wait an hour); `not_configured` = function secrets; HTTP 500 = the two copies of the secret differ, or the function is down; anything without `sms_refused` = Auth isn't using the hook | run Deploy staging again; then compare Dashboard, Authentication, Hooks with "Send SMS hook" |
+| Sign-in says the code couldn't be sent | `send-sms` logs: `no_allowance`, `provider_disabled`, `provider_unavailable`, `send_cap_missing` | "Send SMS hook" |
+| Sign-in says "Too many tries" to people who hardly tried | `send-sms` logs `send_cap_reached` (our hourly limit), or the web logs `auth.otp.send_failed` with nothing in `send-sms` (Auth's own) | "Hourly message limit" |
+| A log says `ACTION NEEDED: Auth's hourly SMS limit could not be lowered` | the Management API didn't answer, or the token lacks access | set it to 30 in the dashboard at once (Authentication, Rate Limits) |
 | `/auth/otp` answers 503 with `auth.otp.allowance_refused` in the web logs | the allowance couldn't be written: wrong or missing `SUPABASE_SECRET_KEY`, or the database is down | fix the key, redeploy |
 | Release stops at "Check the Send SMS hook settings" | `SEND_SMS_HOOK` is `on`, and `SEND_SMS_HOOK_SECRET` is missing, `SMS_PROVIDER` is missing, `disabled` or `test`, or production Auth has a test OTP number | the message names it. To ship without the hook, delete the variable `SEND_SMS_HOOK` |
-| "Turn the Send SMS hook off" fails in a release or rollback | the Management API didn't answer, or the token lacks access | switch it off in the dashboard at once (Authentication, Hooks, Send SMS): with an older web live, every sign-in is refused until then |
+| "Turn the Send SMS hook off" fails in a release or rollback | the Management API didn't answer, or the token lacks access; the hook also stays on when Auth's limit couldn't be lowered | in the dashboard at once: Authentication, Rate Limits, SMS messages per hour to 30, then Authentication, Hooks, Send SMS off. With an older web live, every sign-in is refused until then |
 | `gate` fails with "only abdullahamir2308" | wrong account ran it | run it as the owner |
 | `gate` fails with "run from main" | picked a feature branch in the UI | choose `main` |
 | `verify` says no successful `deploy-staging.yml` for the SHA | staging deploy skipped (credentials missing) or failed | fix staging credentials, run Deploy staging on that commit |

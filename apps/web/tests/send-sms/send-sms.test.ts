@@ -92,6 +92,8 @@ describe("send-sms: refusals", () => {
     ["invalid_phone", 403],
     ["phone_change_not_supported", 403],
     ["webhook_mismatch", 403],
+    ["send_cap_reached", 429],
+    ["send_cap_missing", 500],
     ["unavailable", 500],
   ])("sends nothing for %s and tells Auth why", async (reason, httpCode) => {
     const s = setup({}, { allowed: false, replayed: false, reason, country: "PK" });
@@ -287,6 +289,32 @@ describe("send-sms: logs", () => {
   });
 });
 
+describe("send-sms: the hourly limit in the logs", () => {
+  it("says that 80% is reached, once per such send and without any detail, and still sends", async () => {
+    const near = setup({}, { ...OK, nearCap: true });
+    expect((await near.handle(await hookRequest(EVENT))).status).toBe(200);
+    expect(near.provider.messages).toHaveLength(1);
+    expect(near.logs().match(/sms\.cap_near/g)).toHaveLength(1);
+    for (const secret of [PHONE, CODE, USER.id]) expect(near.logs()).not.toContain(secret);
+
+    const usual = setup();
+    await usual.handle(await hookRequest(EVENT));
+    expect(usual.logs()).not.toContain("sms.cap_near");
+  });
+
+  it("reports a limit that stops real sign-ins as an error, a refused direct call as a warning", async () => {
+    const levels = async (reason: string) => {
+      const s = setup({}, { allowed: false, replayed: false, reason, country: "PK" });
+      await s.handle(await hookRequest(EVENT));
+      return s.logs();
+    };
+    for (const reason of ["send_cap_reached", "send_cap_missing"]) {
+      expect(await levels(reason)).toContain('"level":"error"');
+    }
+    expect(await levels("no_allowance")).not.toContain('"level":"error"');
+  });
+});
+
 describe("Standard Webhooks", () => {
   it("accepts a signature made by an independent implementation, among others in the header", async () => {
     const key = Buffer.alloc(32, 7);
@@ -369,6 +397,9 @@ describe("the allowance store", () => {
       p_user: USER,
       p_webhook_id: "msg_1",
     });
+
+    const near = client({ data: { ...OK, near_cap: true }, error: null });
+    expect((await near.store.consume(USER, "m", signal)).nearCap).toBe(true);
 
     for (const data of [null, {}, { allowed: "true" }, { allowed: 1, replayed: false }]) {
       expect((await client({ data, error: null }).store.consume(USER, "m", signal)).allowed).toBe(

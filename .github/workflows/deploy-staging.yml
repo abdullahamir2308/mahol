@@ -436,9 +436,9 @@ jobs:
           echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
           exit 1
 
-      # Test OTP numbers, phone provider, before_user_created hook, Send SMS hook, low SMS rate limit
-      # (scripts/supabase/hosted-auth-config.mjs). Idempotent: prints a redacted diff, PATCHes only
-      # what differs and verifies. The script refuses any --env but staging. Safe while the previous web
+      # Test OTP numbers, phone provider, before_user_created hook, Send SMS hook, and Auth's hourly SMS
+      # limit, which is raised only after the function and Auth itself refused a test call (scripts/supabase/hosted-auth-config.mjs).
+      # Idempotent: prints a redacted diff, PATCHes only what differs and verifies. The script refuses any --env but staging. Safe while the previous web
       # build is still live, and if this run fails later: Auth answers the test numbers before it looks
       # at the hook, and no other number could receive a message anyway (docs/runbooks/deploy.md).
       - name: Apply staging Auth config
@@ -453,6 +453,7 @@ jobs:
       # Calls Supabase Auth directly, as an attacker with the public key would, for a number nobody has.
       # Exit code 3 means Auth's own rate limit answered first, which proves nothing either way.
       - name: Check that direct OTP calls are refused (staging)
+        id: direct_otp
         if: steps.plan.outputs.auth == 'true' && steps.plan.outputs.sms_hook == 'true' && vars.SEND_SMS_HOOK != 'off'
         run: |
           set -uo pipefail
@@ -464,6 +465,12 @@ jobs:
             echo "::error title=Direct OTP check not proven::Auth's own rate limit answered first (HTTP 429), which says nothing about the hook. Run Deploy staging again in an hour."
           fi
           exit "$code"
+
+      # The settings were right but Auth didn't behave: without a proven hook its hourly limit must be low.
+      # The next successful deploy raises it again (docs/runbooks/deploy.md, "Hourly message limit").
+      - name: Put Auth's low hourly SMS limit back (staging)
+        if: failure() && steps.direct_otp.outcome == 'failure'
+        run: node scripts/supabase/hosted-auth-config.mjs --env staging --low-sms-limit
 
       # seed.sql is not idempotent (plain inserts with fixed ids), so it runs once: only when the first
       # demo user is missing, and inside one transaction so a failure leaves nothing behind.

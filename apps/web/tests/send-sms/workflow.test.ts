@@ -203,6 +203,22 @@ describeWithBash("deploy-staging.yml: Send SMS hook", () => {
   });
 });
 
+describe("deploy-staging.yml: Auth's hourly SMS limit", () => {
+  it("goes back down right after the direct-call check fails, whatever its exit code", () => {
+    const order = names(staging);
+    const check = "Check that direct OTP calls are refused (staging)";
+    const lower = "Put Auth's low hourly SMS limit back (staging)";
+    expect(order.indexOf(lower)).toBe(order.indexOf(check) + 1);
+    expect(step(staging, check)).toContain("        id: direct_otp\n");
+    expect(step(staging, lower)).toContain(
+      "        if: failure() && steps.direct_otp.outcome == 'failure'\n",
+    );
+    expect(step(staging, lower)).toContain(
+      "run: node scripts/supabase/hosted-auth-config.mjs --env staging --low-sms-limit\n",
+    );
+  });
+});
+
 describeWithBash("release.yml: Send SMS hook", () => {
   const rollbackAt = release.indexOf("\n  rollback:\n");
   const deployJob = release.slice(release.indexOf("\n  deploy:\n"), rollbackAt);

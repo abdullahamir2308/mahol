@@ -77,6 +77,7 @@ export type Database = {
                     "moderation_notices": boolean;
                     "public_signup": boolean;
                     "rate_limits": NonNullable<Json>;
+                    "sms_sends_per_hour": number;
                     "updated_at": string;
                 };
                 ComputedFields: never;
@@ -88,6 +89,7 @@ export type Database = {
                     "moderation_notices"?: boolean;
                     "public_signup"?: boolean;
                     "rate_limits"?: NonNullable<Json>;
+                    "sms_sends_per_hour"?: number;
                     "updated_at"?: string;
                 };
                 Update: {
@@ -98,6 +100,7 @@ export type Database = {
                     "moderation_notices"?: boolean;
                     "public_signup"?: boolean;
                     "rate_limits"?: NonNullable<Json>;
+                    "sms_sends_per_hour"?: number;
                     "updated_at"?: string;
                 };
                 Relationships: [

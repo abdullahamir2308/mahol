@@ -13,7 +13,15 @@ import {
   createAllowanceStore,
   type RpcClient,
 } from "../../../../supabase/functions/send-sms/store.ts";
-import { serveHook, startAuthServer, type AuthServer, type HookServer } from "./auth-server";
+// @ts-expect-error plain JavaScript without types; the value the deploy scripts set
+import { SMS_RATE_LIMIT_BEHIND_HOOK } from "../../../../scripts/supabase/auth-sms-cap.mjs";
+import {
+  serveHook,
+  stackSql,
+  startAuthServer,
+  type AuthServer,
+  type HookServer,
+} from "./auth-server";
 import { SECRET } from "./fixtures";
 
 /**
@@ -31,7 +39,7 @@ const PHONE = "+923000000000";
 const OTHER_PHONE = "+923000000009";
 const TEST_NUMBER = "+923000000093";
 const CODE = "123456";
-/** Low, so a test can use it up. Restarting the server resets it. */
+/** Auth's own hourly limit: low, so a test can use it up. Restarting the server resets it. */
 const HOURLY_CAP = 4;
 
 describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth server", () => {
@@ -108,7 +116,22 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth se
     }
   }
 
+  /** Our own hourly limit (app_settings.sms_sends_per_hour). */
+  const setSendCap = async (cap: number) => {
+    const { error } = await admin
+      .from("app_settings")
+      .update({ sms_sends_per_hour: cap })
+      .eq("id", true);
+    if (error) throw error;
+  };
+  const shiftSends = (minutes: number) =>
+    stackSql(
+      apiUrl,
+      `update private.sms_hook_decisions set created_at = created_at - interval '${minutes} minutes'`,
+    );
+
   beforeAll(async () => {
+    await setSendCap(500); // Repeated local runs must not use up the default.
     hook = await serveHook(
       createSendSmsHandler({
         secret: SECRET,
@@ -124,6 +147,7 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth se
   });
   afterAll(async () => {
     await removeUsers();
+    await setSendCap(30);
     await hook?.close();
   });
 
@@ -184,7 +208,7 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth se
       expect(provider.messages).toEqual([]);
       expect(await findUser(OTHER_PHONE)).toBeUndefined();
 
-      // Known weakness of Auth's project-wide cap (docs/runbooks/deploy.md): it counts before the hook.
+      // Why Auth's cap is raised behind the hook (docs/runbooks/deploy.md): it counts before the hook.
       hook.requests.length = 0;
       expect(await viaRoute(PHONE)).toMatchObject({ status: 429, body: { error: "rate_limited" } });
       expect(hook.requests).toHaveLength(0);
@@ -193,6 +217,50 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth se
       expect((await directOtp(TEST_NUMBER)).status).toBe(200);
       expect((await verify(TEST_NUMBER, CODE)).status).toBe(200);
       expect(hook.requests).toHaveLength(0);
+    }, 60_000);
+  });
+
+  describe("with Auth's limit raised, as behind a proven hook", () => {
+    beforeAll(async () => {
+      auth = await start({ GOTRUE_RATE_LIMIT_SMS_SENT: String(SMS_RATE_LIMIT_BEHIND_HOOK) });
+    }, 60_000);
+    afterAll(() => auth?.stop());
+
+    it("many direct calls send nothing, and a normal sign-in still gets exactly one code", async () => {
+      const calls = 60; // Twice the old limit.
+      for (let i = 0; i < calls; i++) {
+        expect(await directOtp(OTHER_PHONE)).toMatchObject({
+          status: 403,
+          body: { msg: "sms_refused: no_allowance" },
+        });
+      }
+      expect(provider.messages).toEqual([]);
+      expect(await viaRoute(PHONE)).toEqual({ status: 200, body: { ok: true } });
+      expect(provider.messages).toHaveLength(1);
+      expect((await verify(PHONE, provider.messages[0]!.code)).status).toBe(200);
+      expect(hook.requests).toHaveLength(calls + 1);
+    }, 60_000);
+
+    it("our own limit refuses the next sign-in, and lets it through after the hour", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1100)); // Auth's per-user pause
+      shiftSends(61); // Earlier tests' sends.
+      await setSendCap(1);
+      try {
+        expect((await viaRoute(PHONE)).status).toBe(200);
+        expect(await viaRoute(OTHER_PHONE)).toEqual({
+          status: 429,
+          body: { ok: false, error: "rate_limited" },
+        });
+        expect(provider.messages).toHaveLength(1);
+        expect(await findUser(OTHER_PHONE)).toBeUndefined();
+        shiftSends(61);
+        expect((await viaRoute(OTHER_PHONE)).status).toBe(200);
+        expect(provider.messages).toHaveLength(2);
+        expect(provider.messages[1]!.to).toBe(OTHER_PHONE);
+      } finally {
+        await setSendCap(500);
+        await removeUsers();
+      }
     }, 60_000);
   });
 

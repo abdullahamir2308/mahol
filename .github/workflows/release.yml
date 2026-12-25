@@ -455,7 +455,9 @@ jobs:
         env:
           SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
         run: node scripts/supabase/check-send-sms-gate.mjs --env production --function-only
-      # Changes the three hook keys only; every other Auth setting in production is made by hand.
+      # Hook on, read back, the function refuses a signed call, a minute's wait, and only then Auth's own
+      # hourly SMS limit up (docs/runbooks/deploy.md, "Hourly message limit"). Any failure puts the low limit back. Every
+      # other Auth setting in production is made by hand.
       - name: Point production Auth at the send-sms function
         if: steps.sms.outputs.hook == 'true'
         env:
@@ -491,6 +493,7 @@ jobs:
 
       # Before the web: the previous one may not write allowances, and with the hook on its sign-ins would
       # all be refused. A release that didn't touch the hook leaves it as the previous web had it.
+      # --off lowers Auth's hourly SMS limit first, and leaves the hook on if it can't.
       - name: Turn the Send SMS hook off (before the web goes back)
         if: failure() && steps.promote.outcome == 'success' && steps.sms.outputs.hook == 'true'
         run: node scripts/supabase/release-send-sms-hook.mjs --off

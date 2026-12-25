@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { describe, it } from "node:test";
+import { SMS_RATE_LIMIT_BEHIND_HOOK as HIGH, SMS_RATE_LIMIT_MAX as LOW } from "./auth-sms-cap.mjs";
 import { run as checkGate, TEST_NUMBER } from "./check-send-sms-gate.mjs";
 import { run as applyStaging, scrubber } from "./hosted-auth-config.mjs";
 import { run as applyProduction } from "./release-send-sms-hook.mjs";
@@ -20,22 +21,52 @@ const ENV = {
   SMS_PROVIDER: "disabled",
 };
 
-/** A Management API that stores what it is given; `readSecret` is how it gives the hook secret back. */
-function api({ name, auth = {}, readSecret = (value) => value, ignore = [] }) {
+/**
+ * A Management API that stores what it is given, and the send-sms function. `readSecret` is how the API
+ * gives the hook secret back; `hook` is the function's answer; `before(step, state)` may break a step.
+ * `direct` is Auth's answer to a direct call.
+ * `steps` lists every call in order: "GET", the PATCHed values in short, "function" and "direct call".
+ */
+function api({ name, auth = {}, readSecret = (value) => value, ignore = [], hook, direct, before }) {
   const state = { ...auth };
   const patches = [];
+  const steps = [];
+  const short = (body) => {
+    const parts = [];
+    if ("hook_send_sms_enabled" in body) parts.push(`hook ${body.hook_send_sms_enabled ? "on" : "off"}`);
+    if ("rate_limit_sms_sent" in body) parts.push(`limit ${body.rate_limit_sms_sent}`);
+    return parts.join(" + ") || "other";
+  };
   const fetchImpl = async (url, init) => {
-    if (init.method === "PATCH") {
-      const body = JSON.parse(init.body);
+    if (url.endsWith("/api-keys")) return Response.json([{ type: "publishable", api_key: "sb_publishable_x" }]);
+    if (url === `https://${REF}.supabase.co/auth/v1/otp`) {
+      steps.push("direct call");
+      return (
+        direct?.() ??
+        Response.json({ code: 403, msg: "sms_refused: no_allowance" }, { status: 403 })
+      );
+    }
+    const body = url === URI || !init.body ? undefined : JSON.parse(init.body);
+    const step = url === URI ? "function" : body ? short(body) : "GET";
+    if (url.endsWith("/config/auth") || url === URI) steps.push(step);
+    const broken = before?.(step, state, steps);
+    if (broken) return broken;
+    if (url === URI) {
+      return hook?.() ?? Response.json({ error: { http_code: 403, message: "sms_refused: no_allowance" } });
+    }
+    if (body) {
       patches.push(body);
       for (const [key, value] of Object.entries(body)) if (!ignore.includes(key)) state[key] = value;
+      // The rule itself, after every single change: never a high limit without our hook.
+      const active = state.hook_send_sms_enabled === true && state.hook_send_sms_uri === URI;
+      assert.ok(active || state.rate_limit_sms_sent <= LOW, `high limit without the hook after "${step}"`);
     }
     if (!url.endsWith("/config/auth")) return Response.json({ id: REF, name });
     const shown = { ...state };
     if (shown.hook_send_sms_secrets) shown.hook_send_sms_secrets = readSecret(shown.hook_send_sms_secrets);
     return Response.json(shown);
   };
-  return { fetchImpl, patches, state };
+  return { fetchImpl, patches, steps, state };
 }
 
 async function invoke(run, argv, { env = ENV, fetchImpl }) {
@@ -47,6 +78,13 @@ async function invoke(run, argv, { env = ENV, fetchImpl }) {
   return { code, out };
 }
 
+/** Auth as a finished run leaves it. */
+const ACTIVE = {
+  hook_send_sms_enabled: true,
+  hook_send_sms_uri: URI,
+  hook_send_sms_secrets: SECRET,
+  rate_limit_sms_sent: HIGH,
+};
 const STAGING = ["--env", "staging"];
 const PRODUCTION = ["--env", "production"];
 
@@ -63,19 +101,24 @@ describe("staging: hosted-auth-config.mjs and the Send SMS hook", () => {
     ["as it is", (v) => v],
     ["hashed", hash],
   ]) {
-    it(`switches the hook on in one PATCH, then changes nothing (secret read back ${label})`, async () => {
+    it(`switches the hook on, proves it, raises the limit, then changes nothing (secret read back ${label})`, async () => {
       const fake = api({ name: "mahol-staging", readSecret });
       const first = await invoke(applyStaging, STAGING, fake);
       assert.equal(first.code, 0, first.out);
-      assert.equal(fake.patches.length, 1);
-      assert.equal(fake.patches[0].hook_send_sms_enabled, true);
-      assert.equal(fake.patches[0].hook_send_sms_uri, URI);
-      assert.equal(fake.patches[0].hook_send_sms_secrets, SECRET);
-      assert.ok(fake.patches[0].sms_test_otp, "the test numbers are set in the same PATCH");
+      assert.deepEqual(fake.steps, [
+        ...["GET", "GET", `limit ${LOW}`, "GET"],
+        ...["hook on", "GET", "function", "direct call"],
+        ...[`limit ${HIGH}`, "GET"],
+      ]);
+      assert.equal(fake.patches[1].hook_send_sms_enabled, true);
+      assert.equal(fake.patches[1].hook_send_sms_uri, URI);
+      assert.equal(fake.patches[1].hook_send_sms_secrets, SECRET);
+      assert.ok(fake.patches[1].sms_test_otp, "the test numbers are set in the same PATCH");
       assert.match(first.out, /hook_send_sms_secrets: \(empty\) -> \[redacted\]/);
       const second = await invoke(applyStaging, STAGING, fake);
       assert.match(second.out, /already up to date/);
-      assert.equal(fake.patches.length, 1);
+      assert.equal(fake.patches.length, 3);
+      assert.deepEqual(fake.steps.slice(-3), ["function", "direct call", "GET"], "a later run proves the hook again");
     });
   }
 
@@ -83,7 +126,7 @@ describe("staging: hosted-auth-config.mjs and the Send SMS hook", () => {
     const fake = api({ name: "mahol-staging", readSecret: () => "" });
     assert.equal((await invoke(applyStaging, STAGING, fake)).code, 0);
     assert.equal((await invoke(applyStaging, STAGING, fake)).code, 0);
-    assert.deepEqual(fake.patches[1], { hook_send_sms_secrets: SECRET });
+    assert.deepEqual(fake.patches.slice(3), [{ hook_send_sms_secrets: SECRET }]);
   });
 
   it("replaces a Postgres hook, and writes a rotated secret", async () => {
@@ -95,15 +138,18 @@ describe("staging: hosted-auth-config.mjs and the Send SMS hook", () => {
     assert.equal(fake.state.hook_send_sms_uri, URI);
     fake.state.hook_send_sms_secrets = "v1,whsec_old";
     assert.equal((await invoke(applyStaging, STAGING, fake)).code, 0);
-    assert.deepEqual(fake.patches[1], { hook_send_sms_secrets: SECRET });
+    assert.deepEqual(fake.patches.slice(3), [{ hook_send_sms_secrets: SECRET }]);
   });
 
-  it("SEND_SMS_HOOK=off switches it off and keeps it off, test numbers untouched", async () => {
+  it("SEND_SMS_HOOK=off lowers the limit, then switches it off and keeps it off, test numbers untouched", async () => {
     const fake = api({ name: "mahol-staging" });
     await invoke(applyStaging, STAGING, fake);
     const env = { ...ENV, SEND_SMS_HOOK: "off" };
     assert.equal((await invoke(applyStaging, STAGING, { ...fake, env })).code, 0);
-    assert.deepEqual(fake.patches[1], { hook_send_sms_enabled: false });
+    assert.deepEqual(fake.patches.slice(3), [
+      { rate_limit_sms_sent: LOW },
+      { hook_send_sms_enabled: false },
+    ]);
     assert.match((await invoke(applyStaging, STAGING, { ...fake, env })).out, /already up to date/);
   });
 
@@ -113,7 +159,59 @@ describe("staging: hosted-auth-config.mjs and the Send SMS hook", () => {
     const { code, out } = await invoke(applyStaging, STAGING, { ...fake, env });
     assert.equal(code, 0);
     assert.match(out, /SEND_SMS_HOOK_SECRET is not set, left as it is/);
-    assert.ok(!Object.keys(fake.patches[0]).some((key) => key.startsWith("hook_send_sms")));
+    assert.ok(!fake.patches.flatMap(Object.keys).some((key) => key.startsWith("hook_send_sms")));
+    assert.equal(fake.state.rate_limit_sms_sent, LOW);
+  });
+
+  it("without a secret an active hook can't be proven: the limit goes down, the hook stays", async () => {
+    const fake = api({ name: "mahol-staging", auth: ACTIVE });
+    const env = { ...ENV, SEND_SMS_HOOK_SECRET: "" };
+    assert.equal((await invoke(applyStaging, STAGING, { ...fake, env })).code, 0);
+    assert.equal(fake.state.rate_limit_sms_sent, LOW);
+    assert.equal(fake.state.hook_send_sms_enabled, true);
+  });
+
+  it("waits until the running Auth uses the hook: the settings alone don't raise the limit", async () => {
+    let calls = 0;
+    // As seen on staging: for some seconds after the PATCH, Auth still uses its own provider.
+    const late = api({
+      name: "mahol-staging",
+      direct: () =>
+        ++calls < 3 ? Response.json({ error_code: "sms_send_failed" }, { status: 422 }) : undefined,
+    });
+    assert.equal((await invoke(applyStaging, STAGING, late)).code, 0);
+    assert.equal(calls, 3);
+    assert.ok(late.steps.lastIndexOf("direct call") < late.steps.indexOf(`limit ${HIGH}`));
+  });
+
+  it("a direct call that is accepted, rate limited or never refused by us leaves the limit low", async () => {
+    for (const [direct, tries] of [
+      [() => Response.json({}), 1],
+      [() => Response.json({ error_code: "over_sms_send_rate_limit" }, { status: 429 }), 1],
+      [() => Response.json({ error_code: "sms_send_failed" }, { status: 422 }), 5],
+    ]) {
+      for (const auth of [{}, ACTIVE]) {
+        const fake = api({ name: "mahol-staging", auth, direct });
+        const { code, out } = await invoke(applyStaging, STAGING, fake);
+        assert.equal(code, 1);
+        assert.match(out, /not proven/);
+        assert.equal(fake.steps.filter((step) => step === "direct call").length, tries);
+        assert.ok(!fake.steps.includes(`limit ${HIGH}`));
+        assert.equal(fake.state.rate_limit_sms_sent, LOW);
+      }
+    }
+  });
+
+  it("--low-sms-limit only lowers the limit, needing neither STAGING_URL nor the secret", async () => {
+    const fake = api({ name: "mahol-staging", auth: ACTIVE });
+    const env = { SUPABASE_ACCESS_TOKEN: TOKEN, SUPABASE_PROJECT_REF: REF };
+    const argv = [...STAGING, "--low-sms-limit"];
+    assert.equal((await invoke(applyStaging, argv, { ...fake, env })).code, 0);
+    assert.deepEqual(fake.patches, [{ rate_limit_sms_sent: LOW }]);
+    const other = api({ name: "mahol-prod", auth: ACTIVE });
+    assert.equal((await invoke(applyStaging, argv, { ...other, env })).code, 2);
+    assert.equal(other.patches.length, 0);
+    assert.equal((await invoke(applyStaging, [...argv, "--dry-run"], { ...fake, env })).code, 2);
   });
 
   it("refuses a malformed secret or switch before any request; a dry run changes nothing", async () => {
@@ -134,15 +232,34 @@ describe("production: release-send-sms-hook.mjs", () => {
   const PROD_ENV = { ...ENV, SMS_PROVIDER: "someprovider" };
   const apply = (argv, fake) => invoke(applyProduction, argv, { env: PROD_ENV, ...fake });
 
-  it("changes the three hook keys only, then nothing", async () => {
+  it("changes the three hook keys and, last, the limit; then nothing", async () => {
     const fake = api({ name: "mahol-prod", auth: { site_url: "https://x.test" } });
     const first = await apply([], fake);
     assert.equal(first.code, 0, first.out);
     assert.deepEqual(fake.patches, [
+      { rate_limit_sms_sent: LOW },
       { hook_send_sms_enabled: true, hook_send_sms_uri: URI, hook_send_sms_secrets: SECRET },
+      { rate_limit_sms_sent: HIGH },
     ]);
+    assert.ok(fake.steps.indexOf("hook on") < fake.steps.indexOf("function"));
+    assert.ok(fake.steps.indexOf("function") < fake.steps.indexOf(`limit ${HIGH}`));
     assert.match((await apply([], fake)).out, /already up to date/);
-    assert.equal(fake.patches.length, 1);
+    assert.equal(fake.patches.length, 3);
+  });
+
+  it("never calls Auth, but waits a minute between switching the hook on and raising the limit", async () => {
+    const fake = api({ name: "mahol-prod" });
+    const waits = [];
+    const sleep = async (ms) => void waits.push([ms, fake.steps.includes("hook on"), fake.steps.includes(`limit ${HIGH}`)]);
+    const code = await applyProduction({
+      env: PROD_ENV,
+      fetchImpl: fake.fetchImpl,
+      sleep,
+      stdout: () => {},
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(waits, [[60_000, true, false]]);
+    assert.ok(!fake.steps.includes("direct call"));
   });
 
   it("refuses the disabled and test adapters, a missing one and a bad secret before any request", async () => {
@@ -165,21 +282,27 @@ describe("production: release-send-sms-hook.mjs", () => {
     }
   });
 
-  it("--off switches off only the hook, needing neither the hook secret nor a provider", async () => {
+  it("--off lowers the limit, checks it, then switches off the hook, needing neither the hook secret nor a provider", async () => {
     const env = { SUPABASE_ACCESS_TOKEN: TOKEN, SUPABASE_PROJECT_REF: REF };
-    const auth = { hook_send_sms_enabled: true, hook_send_sms_uri: URI, sms_test_otp: "923000000001=123456" };
+    const auth = { ...ACTIVE, sms_test_otp: "923000000001=123456" };
     const fake = api({ name: "mahol-prod", auth });
     const first = await invoke(applyProduction, ["--off"], { ...fake, env });
     assert.equal(first.code, 0, first.out);
-    assert.deepEqual(fake.patches, [{ hook_send_sms_enabled: false }]);
+    // Read, lower, read back, and only then the hook. The first GET is applyAuthSettings' own.
+    assert.deepEqual(fake.steps, ["GET", "GET", `limit ${LOW}`, "GET", "hook off", "GET"]);
     assert.match((await invoke(applyProduction, ["--off"], { ...fake, env })).out, /already off/);
-    assert.equal(fake.patches.length, 1);
+    assert.equal(fake.patches.length, 2);
+    // Switched off by hand in the dashboard with the limit left high (allowed by nothing here, so set directly).
+    fake.state.rate_limit_sms_sent = HIGH;
+    assert.equal((await invoke(applyProduction, ["--off"], { ...fake, env })).code, 0);
+    assert.equal(fake.state.rate_limit_sms_sent, LOW);
   });
 
   it("--off fails when the hook stays on, and refuses a staging project or other arguments", async () => {
-    const auth = { hook_send_sms_enabled: true };
+    const auth = { hook_send_sms_enabled: true, rate_limit_sms_sent: 5 };
     const stuck = api({ name: "mahol-prod", auth, ignore: ["hook_send_sms_enabled"] });
     assert.equal((await apply(["--off"], stuck)).code, 1);
+    assert.equal(stuck.state.rate_limit_sms_sent, 5, "a lower limit set by hand is kept");
     const staging = api({ name: "mahol-staging", auth });
     assert.equal((await apply(["--off"], staging)).code, 2);
     assert.equal((await apply(["--off", "--dry-run"], staging)).code, 2);
@@ -212,6 +335,116 @@ describe("production: release-send-sms-hook.mjs", () => {
     assert.equal(code, 1);
     assert.match(out, /did not take effect: hook_send_sms_uri/);
   });
+});
+
+describe("Auth's hourly limit follows the hook, in both scripts", () => {
+  const PROD_ENV = { ...ENV, SMS_PROVIDER: "someprovider" };
+  const down = () => Response.json({ message: "down" }, { status: 503 });
+  for (const [label, name, script, argv, env] of [
+    ["staging", "mahol-staging", applyStaging, STAGING, ENV],
+    ["production", "mahol-prod", applyProduction, [], PROD_ENV],
+  ]) {
+    const on = (fake) => invoke(script, argv, { ...fake, env });
+    const off = (fake) =>
+      label === "staging"
+        ? invoke(script, argv, { ...fake, env: { ...env, SEND_SMS_HOOK: "off" } })
+        : invoke(script, ["--off"], { ...fake, env });
+
+    it(`${label}: a hook that isn't proven never raises the limit, and a high one comes down`, async () => {
+      for (const hook of [
+        () => Response.json({ error: "unauthorized" }, { status: 401 }), // the two secrets differ
+        () => Response.json({ error: { http_code: 500, message: "sms_refused: not_configured" } }),
+        () => Response.json({}), // it would send
+        () => new Response("not found", { status: 404 }),
+      ]) {
+        for (const auth of [{}, ACTIVE]) {
+          const fake = api({ name, auth, hook });
+          const { code, out } = await on(fake);
+          assert.equal(code, 1);
+          assert.match(out, /did not refuse a signed call/);
+          assert.ok(!fake.steps.includes(`limit ${HIGH}`));
+          assert.equal(fake.state.rate_limit_sms_sent, LOW);
+        }
+      }
+    });
+
+    it(`${label}: a hook whose settings didn't take is not asked, and the limit stays low`, async () => {
+      for (const key of ["hook_send_sms_enabled", "hook_send_sms_uri"]) {
+        const fake = api({ name, ignore: [key] });
+        assert.equal((await on(fake)).code, 1);
+        assert.ok(!fake.steps.includes("function") && !fake.steps.includes(`limit ${HIGH}`));
+        assert.equal(fake.state.rate_limit_sms_sent, LOW);
+      }
+    });
+
+    it(`${label}: a hook switched off by hand with a high limit: the limit comes down before anything else`, async () => {
+      const fake = api({ name, auth: { ...ACTIVE, hook_send_sms_enabled: false } });
+      assert.equal((await on(fake)).code, 0);
+      const changes = fake.steps.filter((step) => step !== "GET" && step !== "direct call");
+      assert.deepEqual(changes, [`limit ${LOW}`, "hook on", "function", `limit ${HIGH}`]);
+    });
+
+    it(`${label}: a failure at any step after the first ends with the low limit`, async () => {
+      // Each step that a full run makes, broken once for good; restoring the limit still works.
+      for (const broken of ["hook on", "function", `limit ${HIGH}`]) {
+        const fake = api({ name, before: (step) => (step === broken ? down() : undefined) });
+        const { code } = await on(fake);
+        assert.equal(code, 1, broken);
+        assert.equal(fake.state.rate_limit_sms_sent, LOW, broken);
+      }
+      // The raise is applied, but Auth reports another value, or the hook went off at that moment.
+      for (const change of [{ rate_limit_sms_sent: 500 }, { hook_send_sms_enabled: false }]) {
+        let done = false;
+        const fake = api({
+          name,
+          before: (step, state, steps) => {
+            if (!done && step === "GET" && steps.at(-2) === `limit ${HIGH}`) {
+              done = true;
+              Object.assign(state, change);
+            }
+          },
+        });
+        assert.equal((await on(fake)).code, 1);
+        assert.ok(done);
+        assert.equal(fake.state.rate_limit_sms_sent, LOW);
+      }
+      // The raise is applied and its answer lost, with every read failing from then on.
+      const blind = api({
+        name,
+        before: (step, _state, steps) =>
+          step === "GET" && steps.includes(`limit ${HIGH}`) ? down() : undefined,
+      });
+      const { code, out } = await on(blind);
+      assert.equal(code, 1);
+      assert.equal(blind.state.rate_limit_sms_sent, LOW);
+      assert.match(out, /could not be read back/);
+    });
+
+    it(`${label}: if the limit can't be lowered, the hook is not switched off, and the log says what to do`, async () => {
+      const refusing = api({
+        name,
+        auth: ACTIVE,
+        before: (step) => (step === `limit ${LOW}` ? down() : undefined),
+      });
+      const { code, out } = await off(refusing);
+      assert.equal(code, 1);
+      assert.match(out, /ACTION NEEDED/);
+      const ignoring = api({ name, auth: ACTIVE, ignore: ["rate_limit_sms_sent"] });
+      assert.equal((await off(ignoring)).code, 1);
+      for (const fake of [refusing, ignoring]) {
+        assert.ok(!fake.steps.includes("hook off"));
+        assert.equal(fake.state.hook_send_sms_enabled, true);
+      }
+    });
+
+    it(`${label}: a dry run changes nothing and calls no function`, async () => {
+      const fake = api({ name, auth: { rate_limit_sms_sent: 360 } });
+      const { code, out } = await invoke(script, [...argv, "--dry-run"], { ...fake, env });
+      assert.equal(code, 0);
+      assert.match(out, new RegExp(String(HIGH)));
+      assert.deepEqual(fake.steps, ["GET"]);
+    });
+  }
 });
 
 describe("check-send-sms-gate.mjs", () => {

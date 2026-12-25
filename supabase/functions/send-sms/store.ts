@@ -30,6 +30,7 @@ export function createAllowanceStore(client: RpcClient): AllowanceStore {
         replayed: row.replayed !== false,
         reason: typeof row.reason === "string" ? row.reason : "unavailable",
         country: typeof row.country === "string" ? row.country : null,
+        ...(row.near_cap === true ? { nearCap: true } : {}),
       };
     },
   };

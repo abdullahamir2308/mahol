@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Points PRODUCTION Auth at the send-sms Edge Function, or switches that hook off. Run by release.yml
-// only (docs/runbooks/deploy.md, "Send SMS hook"). It changes the three hook keys and nothing else; every
-// other Auth setting in production is made by hand or by Terraform.
+// only (docs/runbooks/deploy.md, "Send SMS hook"). It changes the three hook keys and Auth's hourly SMS limit,
+// which goes with them (auth-sms-cap.mjs: raised last, after the function refused a signed call; lowered
+// first, before the hook goes off; low after any failure). Every other Auth setting in production is made by
+// hand or by Terraform.
 //
 //   node scripts/supabase/release-send-sms-hook.mjs [--dry-run]   after the web that writes allowances is live
 //   node scripts/supabase/release-send-sms-hook.mjs --off         before an older web comes back
@@ -16,6 +18,7 @@
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { applyAuthSettings, sendSmsHookUri, SMS_RATE_LIMIT_BEHIND_HOOK } from "./auth-sms-cap.mjs";
 import {
   diffLines,
   HOOK_SECRET_SHAPE,
@@ -23,7 +26,6 @@ import {
   parseTestOtp,
   scrubber,
   sendSmsHookPatch,
-  sendSmsHookUri,
   STAGING_NAME,
 } from "./hosted-auth-config.mjs";
 
@@ -33,7 +35,7 @@ export async function run({
   fetchImpl = globalThis.fetch,
   stdout = console.log,
   stderr = console.error,
-  sleep,
+  sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
 } = {}) {
   const token = env.SUPABASE_ACCESS_TOKEN ?? "";
   const secret = env.SEND_SMS_HOOK_SECRET ?? "";
@@ -63,24 +65,32 @@ export async function run({
     }
   }
 
-  const request = managementApi({ token, fetchImpl, log, ...(sleep ? { sleep } : {}) });
+  const request = managementApi({ token, fetchImpl, log, sleep });
   try {
     const project = await request("GET", `/v1/projects/${ref}`);
     if (typeof project?.name !== "string" || STAGING_NAME.test(project.name)) {
       return refuse(`refusing: project ${ref} has no name or is a staging project`);
     }
-    const current = await request("GET", `/v1/projects/${ref}/config/auth`);
+    const showPatch = (current, patch) => {
+      for (const line of diffLines(current, patch)) log(line);
+    };
+    const shared = { request, ref, showPatch, fetchImpl, sleep, log };
     if (off) {
-      if (current.hook_send_sms_enabled === false) {
-        log("Send SMS hook is already off.");
-        return 0;
-      }
-      await request("PATCH", `/v1/projects/${ref}/config/auth`, { hook_send_sms_enabled: false });
-      const now = await request("GET", `/v1/projects/${ref}/config/auth`);
-      if (now.hook_send_sms_enabled !== false) return refuse("the hook is still on", 1);
-      log("Send SMS hook switched off and verified. Auth sends codes through its own provider again.");
+      // If the limit can't be lowered the hook stays on: off with a high limit is the one state to avoid.
+      const { changed } = await applyAuthSettings({
+        ...shared,
+        hook: "off",
+        patchOf: (auth) =>
+          auth.hook_send_sms_enabled === false ? {} : { hook_send_sms_enabled: false },
+      });
+      log(
+        changed
+          ? "Auth's hourly SMS limit is low and the Send SMS hook is off, verified. Auth sends codes through its own provider again."
+          : "Send SMS hook is already off, and Auth's hourly SMS limit is low.",
+      );
       return 0;
     }
+    const current = await request("GET", `/v1/projects/${ref}/config/auth`);
     const testNumbers = Object.keys(parseTestOtp(current.sms_test_otp)).length;
     if (testNumbers > 0 || String(current.sms_test_otp ?? "").trim() !== "") {
       return refuse(
@@ -90,23 +100,18 @@ export async function run({
     }
 
     const wanted = { uri: sendSmsHookUri(ref), secret };
-    const patch = sendSmsHookPatch(current, wanted);
-    for (const line of diffLines(current, patch)) log(line);
     if (dryRun) {
+      showPatch(current, sendSmsHookPatch(current, wanted));
+      log(`Then, once the function refuses a signed call: rate_limit_sms_sent ${SMS_RATE_LIMIT_BEHIND_HOOK}.`);
       log("Dry run: nothing applied.");
       return 0;
     }
-    if (Object.keys(patch).length === 0) {
-      log("Send SMS hook already up to date.");
-      return 0;
-    }
-    await request("PATCH", `/v1/projects/${ref}/config/auth`, patch);
-    const after = await request("GET", `/v1/projects/${ref}/config/auth`);
-    const left = Object.keys(sendSmsHookPatch(after, wanted)).filter(
-      (key) => key !== "hook_send_sms_secrets",
-    );
-    if (left.length > 0) return refuse(`these keys did not take effect: ${left.join(", ")}`, 1);
-    log("Send SMS hook applied and verified.");
+    const { changed } = await applyAuthSettings({
+      ...shared,
+      hook: { secret },
+      patchOf: (auth) => sendSmsHookPatch(auth, wanted),
+    });
+    log(changed ? "Send SMS hook applied and verified." : "Send SMS hook already up to date.");
     return 0;
   } catch (err) {
     return refuse(err.message, 1);
