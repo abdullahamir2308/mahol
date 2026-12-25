@@ -14,6 +14,10 @@
 -- Policy refusals are returned as jsonb ({"allowed": false, "reason": ...}), never raised. No error
 -- message, audit row or table here contains a phone number.
 
+-- This file adds triggers to profiles and auth.users. Rather fail (and be run again) than queue behind
+-- a long transaction and hold up everyone after it. Effective: the runner puts a file in one transaction.
+set local lock_timeout = '3s';
+
 -- =============================================================================================
 -- 1. Phone hash key and hashing
 -- =============================================================================================
@@ -122,11 +126,13 @@ begin
 end;
 $$;
 
--- Service role only (the send-sms Edge Function), after it verified the webhook signature. One
--- transaction: pending phone change -> refused; country -> refused; then the allowance is deleted,
--- which only one caller can do (the row lock serialises simultaneous sends). The answer is stored
--- under the webhook id; a repeat returns it with replayed = true and uses up nothing.
-create function public.consume_otp_send_allowance(p_phone text, p_new_phone text, p_webhook_id text)
+-- Service role only (the send-sms Edge Function), after it verified the webhook signature. p_user is the
+-- event's `user` object as received: the phone and any pending phone change are read here, so a caller
+-- can't forget to pass one on. One transaction: pending phone change -> refused; country -> refused; then
+-- the allowance is deleted, which only one caller can do (the row lock serialises simultaneous sends).
+-- The answer is stored under the webhook id; a repeat returns it with replayed = true and uses up
+-- nothing. SEND ONLY WHEN allowed AND NOT replayed.
+create function public.consume_otp_send_allowance(p_user jsonb, p_webhook_id text)
 returns jsonb
 language plpgsql
 security definer
@@ -134,7 +140,8 @@ set search_path = ''
 as $$
 declare
   v_webhook_id text := btrim(coalesce(p_webhook_id, ''));
-  v_hash bytea := private.phone_hash(p_phone);
+  v_phone text := btrim(coalesce(p_user ->> 'phone', ''));
+  v_hash bytea := private.phone_hash(v_phone);
   v_seen private.sms_hook_decisions;
   v_allowed boolean := false;
   v_reason text;
@@ -142,6 +149,9 @@ declare
 begin
   if char_length(v_webhook_id) not between 1 and 200 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'p_webhook_id must be 1..200 characters';
+  end if;
+  if p_user is null or jsonb_typeof(p_user) <> 'object' then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_user must be the user object of the hook event';
   end if;
 
   -- Two deliveries of one webhook id wait for each other, so both see one decision.
@@ -156,9 +166,11 @@ begin
                               'country', v_seen.country, 'replayed', true);
   end if;
 
-  if nullif(btrim(coalesce(p_new_phone, '')), '') is not null then
+  -- GoTrue sends a pending change as "new_phone"; "phone_change" is accepted too (as private.hook_send_sms
+  -- does). Each is checked by itself: an empty one must not hide the other.
+  if btrim(coalesce(p_user ->> 'new_phone', '')) <> '' or btrim(coalesce(p_user ->> 'phone_change', '')) <> '' then
     v_reason := 'phone_change_not_supported';
-  elsif not private.phone_is_allowed(p_phone) then
+  elsif not private.phone_is_allowed(v_phone) then
     v_reason := 'invalid_phone';
   elsif v_hash is null then
     v_reason := 'unavailable';
@@ -167,7 +179,7 @@ begin
     select c.iso_code into v_country
       from public.allowed_phone_countries c
      where c.enabled
-       and starts_with(regexp_replace(p_phone, '^\+', ''), c.calling_code)
+       and starts_with(regexp_replace(v_phone, '^\+', ''), c.calling_code)
      order by char_length(c.calling_code) desc, c.sort, c.iso_code
      limit 1;
     delete from private.otp_send_allowances a
@@ -184,14 +196,14 @@ end;
 $$;
 
 revoke all on function public.create_otp_send_allowance(text) from public, anon, authenticated;
-revoke all on function public.consume_otp_send_allowance(text, text, text) from public, anon, authenticated;
+revoke all on function public.consume_otp_send_allowance(jsonb, text) from public, anon, authenticated;
 grant execute on function public.create_otp_send_allowance(text) to service_role;
-grant execute on function public.consume_otp_send_allowance(text, text, text) to service_role;
+grant execute on function public.consume_otp_send_allowance(jsonb, text) to service_role;
 
 comment on function public.create_otp_send_allowance(text) is
   'Service role only. Lets the Send SMS hook send one code to this phone within 2 minutes. {allowed, reason, expires_at?}.';
-comment on function public.consume_otp_send_allowance(text, text, text) is
-  'Service role only, called by the Send SMS hook. Uses up the allowance. {allowed, reason, country, replayed}.';
+comment on function public.consume_otp_send_allowance(jsonb, text) is
+  'Service role only, called by the Send SMS hook. Uses up the allowance. {allowed, reason, country, replayed}: send only when allowed and not replayed.';
 
 -- =============================================================================================
 -- 3. Phone ban list
@@ -233,6 +245,25 @@ $$;
 
 revoke all on function private.block_phone_hash(bytea, text, timestamptz) from public, anon, authenticated;
 
+-- A number that should have been listed but could not be hashed (the Vault key is missing). The moderator's
+-- action still goes through; this leaves the trace an admin needs to finish the job. Never the phone.
+create function private.note_unlisted_phone(p_user_id uuid, p_reason text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.write_audit(
+    (select p.id from public.profiles p where p.id = (select auth.uid())),
+    'phone_block.failed', 'user', p_user_id,
+    jsonb_build_object('block_reason', p_reason, 'cause', 'phone_hash_unavailable'));
+  raise warning 'phone_block_failed: the number of account % (%) was not added to the ban list; check the Vault secret phone_hash_key', p_user_id, p_reason;
+end;
+$$;
+
+revoke all on function private.note_unlisted_phone(uuid, text) from public, anon, authenticated;
+
 -- Every status change, whatever the route (moderation RPCs or an admin's direct update): a ban adds
 -- the number, leaving the ban (reinstated, or reduced to a suspension) removes it.
 create function private.profiles_phone_block()
@@ -242,14 +273,20 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_phone text;
   v_hash bytea;
 begin
   if new.status is not distinct from old.status then
     return null;
   end if;
-  v_hash := private.phone_hash((select u.phone from auth.users u where u.id = new.id));
+  select nullif(u.phone, '') into v_phone from auth.users u where u.id = new.id;
+  v_hash := private.phone_hash(v_phone);
   if v_hash is null then
-    return null; -- no phone, or no key: the status change itself must still go through
+    -- No phone, or no key: the status change itself must still go through.
+    if v_phone is not null and new.status = 'banned' then
+      perform private.note_unlisted_phone(new.id, 'banned');
+    end if;
+    return null;
   end if;
   if new.status = 'banned' then
     perform private.block_phone_hash(v_hash, 'banned');
@@ -277,11 +314,16 @@ set search_path = ''
 as $$
 declare
   v_profile public.profiles;
+  v_hash bytea;
 begin
   -- FOR UPDATE: a suspension being saved right now is waited for, not missed.
   select * into v_profile from public.profiles p where p.id = old.id for update;
   if found and v_profile.status = 'suspended' then
-    perform private.block_phone_hash(private.phone_hash(old.phone), 'suspended',
+    v_hash := private.phone_hash(old.phone);
+    if v_hash is null and coalesce(old.phone, '') <> '' then
+      perform private.note_unlisted_phone(old.id, 'suspended');
+    end if;
+    perform private.block_phone_hash(v_hash, 'suspended',
       coalesce(v_profile.deleted_at, now()) + interval '90 days');
   end if;
   return old;
@@ -293,8 +335,9 @@ revoke all on function private.auth_users_phone_block_on_delete() from public, a
 create trigger auth_users_phone_block_on_delete before delete on auth.users
   for each row execute function private.auth_users_phone_block_on_delete();
 
--- People who are already banned. Also used to rebuild the list after a lost key. Returns the number
--- of banned accounts that have a phone.
+-- People who are already banned. Also used to rebuild the list after a lost key, and only then: it lists
+-- every banned account again, including numbers an admin has lifted (packages/db/README.md). Returns the
+-- number of banned accounts that have a phone.
 create function private.backfill_phone_blocks()
 returns integer
 language plpgsql
@@ -389,6 +432,10 @@ begin
   end if;
   if v_reason is not null and char_length(v_reason) > 1000 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'p_reason must be at most 1000 characters';
+  end if;
+  -- The reason is kept in the audit log, where no phone may go. Western, Arabic and Urdu digits.
+  if regexp_replace(v_reason, '[\s+‐‑‒–—−-]', '', 'g') ~ '[0-9٠-٩۰-۹]{8}' then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_reason must not contain a phone number (8 or more digits in a row)';
   end if;
   v_hash := private.phone_hash(v_phone);
   if v_hash is null then
