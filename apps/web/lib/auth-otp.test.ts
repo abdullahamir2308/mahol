@@ -117,7 +117,7 @@ describe("handleOtpRequest", () => {
     expect(await handleOtpRequest(BODY, d)).toEqual({ status: 200, body: { ok: true } });
     expect(order).toEqual(["captcha", "limits", "send"]);
     expect(d.verifyCaptcha).toHaveBeenCalledWith("tok");
-    expect(d.limits.check).toHaveBeenCalledWith({ ip: "203.0.113.9", phone: PHONE });
+    expect(d.limits.check).toHaveBeenCalledWith({ ip: "203.0.113.9", phone: PHONE, smoke: false });
     expect(d.sendOtp).toHaveBeenCalledWith({ phone: PHONE, shouldCreateUser: true, locale: "ur" });
   });
 
@@ -258,7 +258,7 @@ describe("handleOtpRequest with the staging smoke bypass (route decides via lib/
   it("skips only Turnstile, logs one line without the phone, and still checks the limits", async () => {
     const d = deps({ captchaBypassed: true, verifyCaptcha: null });
     expect(await handleOtpRequest(NO_TOKEN, d)).toEqual({ status: 200, body: { ok: true } });
-    expect(d.limits.check).toHaveBeenCalledWith({ ip: "203.0.113.9", phone: PHONE });
+    expect(d.limits.check).toHaveBeenCalledWith({ ip: "203.0.113.9", phone: PHONE, smoke: true });
     expect(d.sendOtp).toHaveBeenCalledWith({ phone: PHONE, shouldCreateUser: true, locale: "en" });
     const log = d.log as ReturnType<typeof vi.fn>;
     expect(log).toHaveBeenCalledTimes(1);
@@ -331,5 +331,11 @@ describe("otpLimitChecks", () => {
       "otp_phone_day",
     ]);
     expect(otpLimitChecks(null, PHONE).map((c) => c.subject)).toEqual([PHONE, PHONE]);
+  });
+
+  it("a smoke request counts only towards its own limit, which leaves room for repeated deploys", () => {
+    const checks = otpLimitChecks("203.0.113.9", PHONE, true);
+    expect(checks.map((c) => [c.rule.name, c.subject])).toEqual([["otp_smoke", PHONE]]);
+    expect(checks[0]?.rule.limit).toBeGreaterThanOrEqual(40);
   });
 });

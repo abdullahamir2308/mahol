@@ -201,3 +201,10 @@ Context: Supabase Auth's project-wide hourly SMS limit (30) counts every call to
 - **Not chosen:** Auth's built-in captcha. Auth would then check the Turnstile token itself. A token works only once, so `/auth/otp` could no longer check it before touching the database, and the staging smoke run, which signs in without a token, would need another way in. Also not chosen: leaving Auth's limit at 30 (keeps the weakness), or raising it without a limit of our own (no ceiling on cost).
 - **What remains:** someone who passes Turnstile and stays under the per-number and per-address limits from many addresses can use up our limit with real sends, which blocks sign-in and costs up to that many messages an hour. And if the hook is switched off by hand without lowering Auth's limit first, direct calls can send at our cost until someone notices (docs/runbooks/deploy.md, "Hourly message limit").
 Owner: Orchestrator. Revisit: when a message provider account exists.
+
+## 2026-12-26 — Smoke sign-ins on staging have a rate limit of their own
+Context: the staging key was invalid, so the OTP limiter never counted there. With a working key, the second deploy within an hour failed: each smoke run signs demo user 5 in four times, and `otp_phone` allows five codes an hour (run 51865041857). **An engineering choice by Claude; Abdullah has not decided it and can change it.** Decision, amending 2026-12-21:
+- A request with the accepted smoke header (`APP_ENV` exactly `staging`, and the secret) counts towards `otp_smoke`, 60 an hour per number, instead of `otp_ip`, `otp_phone` and `otp_phone_day`. Everyone else's limits are unchanged, on staging too. Production ignores the header.
+- **Not chosen:** raising the normal limits on staging (then staging no longer tests what production does), or one shared session for the smoke tests (ten codes a day still stops a busy day of deploys).
+- **Risk:** whoever holds the staging secret can ask for more codes there. Staging has no message provider, and the send allowance and hourly send limit still apply.
+Owner: Orchestrator. Revisit: when staging gets a message provider.

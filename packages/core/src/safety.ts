@@ -185,6 +185,16 @@ export const OTP_RATE_LIMITS = {
   ipHour: { name: "otp_ip", limit: 30, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
+/**
+ * Instead of the three above for the staging smoke run (apps/web/lib/auth-smoke.ts), per phone: each
+ * deploy signs one demo user in several times, so two deploys in an hour would use up `otp_phone`.
+ */
+export const OTP_SMOKE_RATE_LIMIT: RateLimitRule = {
+  name: "otp_smoke",
+  limit: 60,
+  windowSeconds: 3600,
+};
+
 // --- Data rights (S18, W2.8) --------------------------------------------------------------------
 
 const normaliseWord = (value: string) => value.normalize("NFKC").trim().toLocaleLowerCase("en");
