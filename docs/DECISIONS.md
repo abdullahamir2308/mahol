@@ -184,3 +184,12 @@ Context: six items block public sign-up (docs/phases/phase-2-report.md, "Known i
 - **Legal text** comes from a co-founder or lawyer. Until it is reviewed the pages are marked as drafts and public sign-up in production can't be opened. The contact address is still open; a marked placeholder stands in for it.
 - **Out of scope:** the Urdu text review (moved to the beta), anything in production, Better Stack alerts, the Android app.
 Owner: Abdullah. Revisit: when a provider account, the contact address or the reviewed legal text exists.
+
+## 2026-12-26 — Banning a deleted account also bans the account that uses the number now
+Context: a person can be reported, delete their account and join again with the same number before a moderator acts. Banning them then goes through the hashed phone kept with the evidence. The Phase 2.5 plan says that this blocks the number, but not what happens to an account that already uses it. **This default was chosen by Claude because the plan did not cover it. Abdullah has not decided it and can change it.** Working default:
+- **What happens:** the number is blocked, and the live account with that number is banned the same way as any other ban. It gets its own audit row (`user.linked_ban`: who, report, both accounts, source; no phone, no hash).
+- **Never through the link:** moderators, admins and the acting moderator. Then only the number is blocked, and the audit row of the report says that the link was skipped.
+- **Reason:** a number block only stops new sign-ups, so without this the banned person keeps using Mahol with the new account.
+- **Risk:** a number can be given to someone else inside the 30-day evidence window, and that person would be banned. An admin can undo it with `set_user_status(..., 'active')`, which restores the account and lifts the number block.
+- **Switching it off:** an admin sets `app_settings.ban_linked_accounts` to `false` (packages/db/README.md, "Linked ban"); no migration or deploy. From then on only the number is blocked. Accounts already banned stay banned until reinstated.
+Owner: Orchestrator. Revisit: when Abdullah reviews it.

@@ -70,25 +70,48 @@ export type Database = {
             };
             "app_settings": {
                 Row: {
+                    "allow_placeholder_legal": boolean;
+                    "ban_linked_accounts": boolean;
                     "id": boolean;
+                    "legal_version": string;
+                    "moderation_notices": boolean;
                     "public_signup": boolean;
                     "rate_limits": NonNullable<Json>;
                     "updated_at": string;
                 };
                 ComputedFields: never;
                 Insert: {
+                    "allow_placeholder_legal"?: boolean;
+                    "ban_linked_accounts"?: boolean;
                     "id"?: boolean;
+                    "legal_version"?: string;
+                    "moderation_notices"?: boolean;
                     "public_signup"?: boolean;
                     "rate_limits"?: NonNullable<Json>;
                     "updated_at"?: string;
                 };
                 Update: {
+                    "allow_placeholder_legal"?: boolean;
+                    "ban_linked_accounts"?: boolean;
                     "id"?: boolean;
+                    "legal_version"?: string;
+                    "moderation_notices"?: boolean;
                     "public_signup"?: boolean;
                     "rate_limits"?: NonNullable<Json>;
                     "updated_at"?: string;
                 };
                 Relationships: [
+                    {
+                        foreignKeyName: "app_settings_legal_version_fkey";
+                        columns: [
+                            "legal_version"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "legal_document_sets";
+                        referencedColumns: [
+                            "version"
+                        ];
+                    }
                 ];
             };
             "audit_log": {
@@ -719,6 +742,91 @@ export type Database = {
                             "id"
                         ];
                     }
+                ];
+            };
+            "legal_acceptances": {
+                Row: {
+                    "accepted_at": string;
+                    "id": string;
+                    "locale": string;
+                    "updated_at": string;
+                    "user_id": string;
+                    "version": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "accepted_at"?: string;
+                    "id"?: string;
+                    "locale": string;
+                    "updated_at"?: string;
+                    "user_id": string;
+                    "version": string;
+                };
+                Update: {
+                    "accepted_at"?: string;
+                    "id"?: string;
+                    "locale"?: string;
+                    "updated_at"?: string;
+                    "user_id"?: string;
+                    "version"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "legal_acceptances_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "legal_acceptances_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "legal_acceptances_version_fkey";
+                        columns: [
+                            "version"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "legal_document_sets";
+                        referencedColumns: [
+                            "version"
+                        ];
+                    }
+                ];
+            };
+            "legal_document_sets": {
+                Row: {
+                    "created_at": string;
+                    "is_placeholder": boolean;
+                    "updated_at": string;
+                    "version": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "is_placeholder"?: boolean;
+                    "updated_at"?: string;
+                    "version": string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "is_placeholder"?: boolean;
+                    "updated_at"?: string;
+                    "version"?: string;
+                };
+                Relationships: [
                 ];
             };
             "messages": {
@@ -1654,6 +1762,13 @@ export type Database = {
             };
         };
         Functions: {
+            "accept_legal_terms": {
+                Args: {
+                    "p_locale": string;
+                    "p_version": string;
+                };
+                Returns: undefined;
+            };
             "admin_lift_phone_block": {
                 Args: {
                     "p_phone": string;
@@ -1705,6 +1820,27 @@ export type Database = {
                     "phone_last4": string;
                     "role": Database["public"]['Enums']["user_role"];
                     "status": Database["public"]['Enums']["account_status"];
+                }[];
+            };
+            "admin_view_evidence": {
+                Args: {
+                    "p_report_ids": (string)[];
+                };
+                Returns: {
+                    "account_deleted": boolean;
+                    "can_ban": boolean;
+                    "captured_at": string;
+                    "content_created_at": string;
+                    "expires_at": string;
+                    "first_name": string;
+                    "message_body": string;
+                    "offender_id": string;
+                    "plan_description": string;
+                    "plan_starts_at": string;
+                    "plan_title": string;
+                    "report_id": string;
+                    "target_id": string;
+                    "target_type": Database["public"]['Enums']["report_target"];
                 }[];
             };
             "admin_view_verification": {
@@ -1837,6 +1973,7 @@ export type Database = {
                     "p_interest_ids": (string)[];
                     "p_is_adult": boolean;
                     "p_last_initial": string;
+                    "p_legal_version"?: string;
                     "p_locale": string;
                 };
                 Returns: undefined;
@@ -2034,6 +2171,17 @@ export type Database = {
                 Returns: Json;
             };
             "export_my_data": {
+                Args: Record<PropertyKey, never>;
+                Returns: Json;
+            };
+            "get_legal_version": {
+                Args: Record<PropertyKey, never>;
+                Returns: {
+                    "is_placeholder": boolean;
+                    "version": string;
+                }[];
+            };
+            "get_my_account_status": {
                 Args: Record<PropertyKey, never>;
                 Returns: Json;
             };

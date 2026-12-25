@@ -251,3 +251,42 @@ audited, only an HMAC.
   Restoring a backup into another project loses the key too (Vault's root key differs).
 - `mahol-phone-gate-cleanup` (every 15 minutes) deletes expired allowances, day-old webhook ids and
   expired blocks. `private.hook_send_sms` stays the Postgres hook for local and CI.
+
+### Evidence, notices and consent (migrations 20261226110000 to 110300)
+
+| RPC | Who | Result |
+|---|---|---|
+| `admin_view_evidence(p_report_ids uuid[])` → `adminViewEvidence` | moderator's own session | Kept copies for 1..100 reports (those without one are left out): text, first name, times, `captured_at`, `expires_at`, `account_deleted`, `can_ban`. Each copy returned writes an `evidence.view` audit row, so call it when a report is opened, not for every row of a list |
+| `moderate_report(id, 'ban')` | moderator | Also works when the account is gone: blocks the number from the kept hash (staff accounts still need an admin) and bans the live account that uses it now, see "Linked ban". `suspend` answers `user_not_found` then |
+| `get_legal_version()` → `getLegalVersion` | anyone (anon too) | `{ version, is_placeholder }` |
+| `accept_legal_terms(p_version text, p_locale text)` → `acceptLegalTerms` | signed-in, account not deleted | Records the acceptance; twice is harmless. `legal_version_outdated` if it isn't the current version |
+| `complete_onboarding(..., p_legal_version text default null)` → `completeOnboarding({ ..., legalVersion })` | the signed-in user | Same as before; with a version the acceptance is saved in the same transaction |
+| `get_my_account_status()` → `getMyAccountStatus` | the signed-in user, whatever their status | `{ status: active \| suspended \| banned \| deleted, legal_version, legal_accepted }`. No reason or note |
+
+- **Evidence** (`private.moderation_evidence`): triggers copy a message, plan or profile that has an
+  open report just before it is anonymised or deleted, whatever the route. `mahol-purge-evidence`
+  (hourly) deletes a copy when its last open report closes, and always within 30 days.
+- **Linked ban** (`app_settings.ban_linked_accounts`, on by default; a working default, see
+  `docs/DECISIONS.md` 2026-12-26). When a deleted account is banned, the live account that now has the
+  same number is banned too. Never moderators, admins or the acting moderator: then only the number is
+  blocked. The `report.ban` audit row says what happened in `linked_ban`: `banned`, `already_banned`,
+  `none` (no live account), `off`, `skipped_staff`, `skipped_self` or `unavailable` (hash key missing).
+  A linked ban also writes its own `user.linked_ban` row (target = the banned account; metadata
+  `report_id`, `offender_id`, `from`, `to`, `source`; no phone, no hash).
+  Undo: `set_user_status(<linked account>, 'active')`, which also lifts the number.
+  Switch off, as a signed-in admin (audited; no migration):
+  `client.from("app_settings").update({ ban_linked_accounts: false }).eq("id", true)`, or in the SQL
+  editor `update public.app_settings set ban_linked_accounts = false;`.
+- **Notices** are off until `app_settings.moderation_notices` is true. G4 turns them on with a
+  one-line migration in the PR that adds the templates:
+  `update public.app_settings set moderation_notices = true;`. Types and payloads:
+  `moderation_warning` `{}`; `moderation_message_hidden`, `moderation_plan_hidden` (host) and
+  `plan_removed` (members) `{ plan_id, plan_title }`. A host cancelling still sends `plan_cancelled`.
+  Suspended and banned people get no notification; use `get_my_account_status`.
+- **Legal versions:** `legal_document_sets` + `app_settings.legal_version` (`draft-1`, a placeholder).
+  Publish reviewed text by migration: `select private.publish_legal_version('2027-01', false);`.
+  A new version asks everyone again, so keep the version for a typo fix.
+- **Sign-up lock:** `public_signup` can't be true while the current text is a placeholder
+  (`legal_placeholder`, 23514), unless `app_settings.allow_placeholder_legal` is true. That setting is
+  for local, CI and staging (seed.sql sets it), is off by default and isn't writable through the API.
+  Never set it in production.

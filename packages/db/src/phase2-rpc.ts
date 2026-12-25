@@ -377,6 +377,8 @@ export interface MyDataExport {
   follows: { following: { user_id: string; created_at: string }[]; followers_count: number };
   blocks: { user_id: string; created_at: string }[];
   reports: Record<string, unknown>[];
+  /** Versions of the legal documents this person accepted (Phase 2.5). */
+  legal_acceptances?: { version: string; locale: string; accepted_at: string }[];
 }
 
 /**
