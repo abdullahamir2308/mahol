@@ -441,6 +441,7 @@ jobs:
         env:
           SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
           SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+          SMS_HOOK_PROBE_PHONE: ${{ secrets.SMS_HOOK_PROBE_PHONE }}
         run: |
           set -euo pipefail
           # Checks the shapes, the adapter and the project again, so this step is safe on its own.
