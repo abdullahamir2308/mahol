@@ -1,6 +1,6 @@
 # Mahol state
-Updated: 2026-12-22 PKT by Orchestrator (Phase 2 gate)
-Current phase: 2 — complete on staging; alerts and production deferred (report: docs/phases/phase-2-report.md). Next: Phase 3, awaiting Abdullah's "Start Phase 3" in a fresh session
+Updated: 2026-12-26 PKT by Orchestrator (Phase 2.5 start)
+Current phase: 2.5 (release gate) — in progress, approved 2026-12-25 (docs/phases/phase-2.5.md; live status in docs/phases/phase-2.5-plan.md). Phase 2 is complete on staging (docs/phases/phase-2-report.md)
 Last tag: phase-2-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free GitHub; DECISIONS 2026-12-20)
 ## Done (by workstream, PR links)
@@ -58,6 +58,9 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 - All workstreams merged: #51, #52, #54-#58, #62, #63, #66, #72, #73, #76, #77 (see docs/phases/phase-2-report.md). Deferred DoD items: §9.3 alerts (Better Stack), production release.
 - Release gate before public sign-up / Twilio: Send SMS hook or Supabase captcha (direct OTP bypass), hashed-phone ban list, keep reported messages until closed, D-2 moderation notices, enforce CSP.
 - Working rules from Abdullah: pause agents at ~80% of the 5-hour limit on his word, auto-resume on reset; at most 2 code agents at once; full e2e only in CI.
+## Phase 2.5
+- 2026-12-26: started after Abdullah's approval with the defaults (DECISIONS 2026-12-25). G1 to G5 run as in the phase file; at most 2 code agents.
+- Waiting on Abdullah, not blocking the build: contact address for appeals and privacy, reviewed legal text, a message provider account.
 ## Next step
-1. Abdullah opens a fresh session and types "Start Phase 3". Read docs/orchestration.md, docs/phases/phase-3.md and docs/phases/phase-2-report.md. Consider closing the release-gate items first.
-2. Production setup (Terraform, release.yml once, monitoring) when the accounts exist: one session, see the report's "Needs from Abdullah".
+1. Finish Phase 2.5, stop at its gate (docs/phases/phase-2.5-report.md) and wait for Abdullah.
+2. After the gate: production setup (Terraform, release.yml once, monitoring) when the accounts exist, and Phase 3 when Abdullah types "Start Phase 3".
