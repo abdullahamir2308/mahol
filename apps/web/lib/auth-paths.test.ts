@@ -3,10 +3,14 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  accountStatusPath,
+  consentPath,
   continuePath,
+  isGateExemptPath,
   isOnboardingPath,
   isPublicPath,
   LEGAL_PATHS,
+  needsAccountGate,
   SELF_GUARDING_API_ROUTES,
   onboardingPath,
   signInPath,
@@ -73,6 +77,72 @@ describe("auth paths", () => {
     expect(isOnboardingPath("/onboarding")).toBe(true);
     expect(isOnboardingPath("/onboarding/step")).toBe(true);
     expect(isOnboardingPath("/onboardingx")).toBe(false);
+  });
+});
+
+describe("the account gate (terms and account status)", () => {
+  it("builds the gate screens' paths and keeps the deep link", () => {
+    expect(consentPath(PLAN)).toBe(`/consent?next=${encodeURIComponent(PLAN)}`);
+    expect(accountStatusPath(PLAN)).toBe(`/account-status?next=${encodeURIComponent(PLAN)}`);
+    expect(consentPath()).toBe("/consent");
+    expect(accountStatusPath("https://evil.example")).toBe("/account-status");
+  });
+
+  it("exempts only the gate screens and the data export", () => {
+    for (const path of ["/consent", "/account-status", "/settings/safety/export"])
+      expect(isGateExemptPath(path), path).toBe(true);
+    // Look-alikes and the rest of Settings are not exempt.
+    for (const path of [
+      "/consent/",
+      "/account-status/x",
+      "/settings/safety",
+      "/settings/safety/export/x",
+    ])
+      expect(isGateExemptPath(path), path).toBe(false);
+  });
+
+  it.each([
+    "/discover",
+    "/plans",
+    "/plans/abc/requests",
+    "/create",
+    "/notifications",
+    "/profile",
+    "/onboarding",
+    "/admin",
+    "/admin/reports",
+    "/settings/safety",
+    "/verify",
+    "/u/abc",
+    // Public routes that are signed-in pages too: a plan page (join) and its chat.
+    `${PLAN}`,
+    `${PLAN}/chat`,
+  ])("%s goes through the gate when someone is signed in", (path) =>
+    expect(needsAccountGate(path)).toBe(true),
+  );
+
+  it.each([
+    "/",
+    "/sign-in",
+    "/terms",
+    "/privacy",
+    "/guidelines",
+    "/auth/continue",
+    "/auth/sign-out",
+    "/auth/account-deleted",
+    "/auth/otp",
+    "/api/health",
+    "/api/notifications/unread",
+    `/share/${"a".repeat(43)}`,
+    "/consent",
+    "/account-status",
+    "/settings/safety/export",
+  ])("%s skips the gate", (path) => expect(needsAccountGate(path)).toBe(false));
+
+  it("keeps the legal pages and sign-out public (reachable before consent)", () => {
+    for (const path of Object.values(LEGAL_PATHS)) expect(isPublicPath(path)).toBe(true);
+    expect(isPublicPath("/auth/sign-out")).toBe(true);
+    expect(isPublicPath("/auth/account-deleted")).toBe(true);
   });
 });
 

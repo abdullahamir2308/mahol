@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContactInfo } from "@/app/(auth)/account-status/_lib/contact";
 import { ChoiceCards, TextareaField } from "@/app/(shell)/create/_components/fields";
 import {
   ACCOUNT_STATUSES,
@@ -13,6 +14,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
+import { NoticePreview } from "../../_components/notice-preview";
 import { setUserRoleAction, setUserStatusAction } from "../actions";
 
 /** Change a person's status (suspend, ban, reinstate) and, for admins, their role. */
@@ -23,6 +25,7 @@ export function UserActions({
   role,
   canChangeStatus,
   canChangeRole,
+  contact,
 }: {
   userId: string;
   name: string;
@@ -30,10 +33,13 @@ export function UserActions({
   role: string;
   canChangeStatus: boolean;
   canChangeRole: boolean;
+  contact: ContactInfo;
 }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {canChangeStatus ? <StatusDialog userId={userId} name={name} current={status} /> : null}
+      {canChangeStatus ? (
+        <StatusDialog userId={userId} name={name} current={status} contact={contact} />
+      ) : null}
       {canChangeRole ? (
         <RoleDialog
           userId={userId}
@@ -51,10 +57,12 @@ function StatusDialog({
   userId,
   name,
   current,
+  contact,
 }: {
   userId: string;
   name: string;
   current: AccountStatusName;
+  contact: ContactInfo;
 }) {
   const t = useTranslations("admin.users");
   const tc = useTranslations("admin.common");
@@ -135,6 +143,19 @@ function StatusDialog({
             disabled: value === current,
           }))}
         />
+        {status === "suspended" || status === "banned" ? (
+          <div aria-live="polite">
+            <NoticePreview
+              action={status === "banned" ? "ban" : "suspend"}
+              targetType="user"
+              accountDeleted={false}
+              planTitle={null}
+              personName={name}
+              contact={contact}
+              linkedBan={null}
+            />
+          </div>
+        ) : null}
         <TextareaField
           label={tc("reasonLabel")}
           hint={tc("noteHint")}

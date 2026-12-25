@@ -11,6 +11,8 @@ import {
 import { Button, OtpInput, PhoneInput, type PhoneInputCountry } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { LegalLinks } from "../../(legal)/_components/legal-links";
+import { CONTACT_MARKER, ContactText } from "../account-status/_components/contact-address";
+import type { ContactInfo } from "../account-status/_lib/contact";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { authErrorCode, formatCountdown, resendSecondsLeft } from "../../../lib/auth-errors";
 import { identify, track } from "../../../lib/analytics";
@@ -56,12 +58,15 @@ export function SignInForm({
   next,
   locale,
   countries,
+  contact,
   turnstile,
 }: {
   next: string;
   locale: string;
   /** Enabled sign-in countries (database config), in display order. At least one. */
   countries: readonly PhoneCountry[];
+  /** Where to write for help (the blocked-number message); a marked placeholder until it is known. */
+  contact: ContactInfo;
   /** Cloudflare Turnstile site key and its strings (catalog namespace `safety.turnstile`). */
   turnstile: { siteKey: string | null; label: string; failed: string };
 }) {
@@ -226,13 +231,18 @@ export function SignInForm({
   }
 
   const text = country ? countryText(country) : null;
-  const errorText = !error
-    ? undefined
-    : error === "captcha_failed"
-      ? turnstile.failed
-      : error === "invalid_phone" && text
-        ? text.invalid
-        : t(`errors.${error}`, { brand });
+  const errorText = !error ? undefined : error === "captcha_failed" ? (
+    turnstile.failed
+  ) : error === "invalid_phone" && text ? (
+    text.invalid
+  ) : error === "phone_blocked" ? (
+    <ContactText
+      text={t("errors.phone_blocked", { brand, contact: CONTACT_MARKER })}
+      contact={contact}
+    />
+  ) : (
+    t(`errors.${error}`, { brand })
+  );
   // The widget lives outside both steps so its token survives the step change (resend needs it).
   const widget = (
     <div

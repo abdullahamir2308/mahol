@@ -1,4 +1,4 @@
--- Phase 2.5 G1 part B (20261226110100): moderation notices, off (default) and on.
+-- Phase 2.5 G1 part B (20261226110100): moderation notices, off (the switch set back) and on.
 begin;
 select plan(37);
 update public.app_settings set rate_limits = '{}'::jsonb;
@@ -39,7 +39,9 @@ end $$;
 select pg_temp.clear();
 
 -- ======================================== off: exactly as before ===============================
-select is((select moderation_notices from public.app_settings), false, 'notices are off by default');
+-- G4 (20261226120000) switched the notices on; the "off" section below is what setting it back gives.
+select is((select moderation_notices from public.app_settings), true, 'notices are on after the G4 migration');
+update public.app_settings set moderation_notices = false;
 select pg_temp.act('plan', tests.plan_id('MN 1'), 'hide_content');
 select is(pg_temp.got('mn_member', 'plan_cancelled'), 1, 'off: members of a hidden plan get plan_cancelled, as before');
 select is((select payload ->> 'actor_id' from public.notifications where type = 'plan_cancelled'), tests.user_id('mn_host')::text,

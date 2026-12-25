@@ -1,4 +1,4 @@
-import { pickMessages } from "@mahol/i18n";
+import { pickMessages, type Locale } from "@mahol/i18n";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
@@ -11,6 +11,7 @@ import { turnstileSiteKey } from "../../../lib/auth-turnstile";
 import { loadPhoneCountries } from "../../../lib/phone-countries";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import { AuthFrame } from "../_components/auth-frame";
+import { contactInfo } from "../account-status/_lib/contact";
 import { SignInForm } from "./sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -53,6 +54,7 @@ export default async function SignInPage({
           next={next}
           locale={locale}
           countries={countries}
+          contact={contactInfo(locale as Locale)}
           turnstile={{
             siteKey: smoke ? null : turnstileSiteKey(),
             label: tTurnstile("label"),

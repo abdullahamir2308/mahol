@@ -69,6 +69,22 @@ export const NOTIFY_MESSAGES: Record<"en" | "ur", NotifyCatalog> = {
       "title": "A plan was posted for you",
       "body": "Ambassador {actor} posted {plan} in your name. Open it to check the details."
     },
+    "moderation_warning": {
+      "title": "A note from {brand}.",
+      "body": "Something you posted or did goes against our community guidelines. Please read them before your next plan."
+    },
+    "moderation_message_hidden": {
+      "title": "Your message was removed.",
+      "body": "A message you sent in {plan} went against our community guidelines."
+    },
+    "moderation_plan_hidden": {
+      "title": "Your plan was removed.",
+      "body": "{plan} went against our community guidelines, so we took it down."
+    },
+    "plan_removed": {
+      "title": "Plan cancelled.",
+      "body": "{plan} is no longer going ahead. {brand} cancelled it."
+    },
     "fallback": {
       "plan": "a plan",
       "actor": "Someone",
@@ -139,6 +155,22 @@ export const NOTIFY_MESSAGES: Record<"en" | "ur", NotifyCatalog> = {
     "plan_created_on_behalf": {
       "title": "آپ کے نام سے ایک پلان لگایا گیا",
       "body": "ایمبیسیڈر {actor} نے آپ کے نام سے {plan} لگایا ہے۔ تفصیل دیکھنے کے لیے کھولیں۔"
+    },
+    "moderation_warning": {
+      "title": "{brand} کی طرف سے پیغام۔",
+      "body": "آپ کی کوئی پوسٹ یا رویہ ہمارے کمیونٹی اصولوں کے خلاف ہے۔ براہِ کرم اگلے پلان سے پہلے یہ اصول پڑھ لیں۔"
+    },
+    "moderation_message_hidden": {
+      "title": "آپ کا پیغام ہٹا دیا گیا۔",
+      "body": "{plan} میں آپ کا ایک پیغام ہمارے کمیونٹی اصولوں کے خلاف تھا۔"
+    },
+    "moderation_plan_hidden": {
+      "title": "آپ کا پلان ہٹا دیا گیا۔",
+      "body": "{plan} ہمارے کمیونٹی اصولوں کے خلاف تھا، اس لیے ہم نے اسے ہٹا دیا۔"
+    },
+    "plan_removed": {
+      "title": "پلان منسوخ۔",
+      "body": "{plan} اب نہیں ہوگا۔ اسے {brand} نے منسوخ کیا ہے۔"
     },
     "fallback": {
       "plan": "ایک پلان",

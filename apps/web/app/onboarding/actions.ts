@@ -1,6 +1,6 @@
 "use server";
 
-import { firstErrorByField, onboardingSchema, safeNextPath } from "@mahol/core";
+import { firstErrorByField, onboardingSubmitSchema, safeNextPath } from "@mahol/core";
 import { completeOnboarding as completeOnboardingRpc, MaholDbError } from "@mahol/db";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,8 +8,9 @@ import { after } from "next/server";
 import { localeCookie } from "../../i18n/locale-form";
 import { trackServer } from "../../lib/analytics/server";
 import { getSessionUser } from "../../lib/auth";
-import { ONBOARDED_COOKIE, onboardingPath, signInPath } from "../../lib/auth-paths";
+import { GATE_COOKIE, ONBOARDED_COOKIE, onboardingPath, signInPath } from "../../lib/auth-paths";
 import { onboardedCookieOptions } from "../../lib/auth-profile";
+import { gateCookieOptions } from "../../lib/auth-profile-gate";
 import { bindUser, withActionContext } from "../../lib/log";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
 import { onboardingErrorsFromDb, toOnboardingErrors, type OnboardingErrors } from "./errors";
@@ -21,8 +22,9 @@ export interface OnboardingActionResult {
 /**
  * Saves S3 onboarding for the signed-in user and redirects to `next`. Validates with the shared zod
  * schema (never trust the client), then calls the `complete_onboarding` RPC, which checks the same
- * rules again and writes the profile and interests in one transaction. Under-18 answers are
- * rejected before anything is written.
+ * rules again and writes the profile, the interests and the acceptance of the terms (the version the
+ * person was shown) in one transaction. Under-18 answers, an unticked box and an outdated version are
+ * rejected before or inside it, and nothing is written.
  */
 export async function completeOnboarding(
   input: unknown,
@@ -45,8 +47,9 @@ const saveOnboarding = withActionContext(
     if (!user) return { redirectTo: signInPath(onboardingPath(next)) };
     await bindUser(user.id);
 
-    const parsed = onboardingSchema.safeParse(input);
+    const parsed = onboardingSubmitSchema.safeParse(input);
     if (!parsed.success) return { errors: toOnboardingErrors(firstErrorByField(parsed.error)) };
+    // `data.legalVersion` is the version the person ticked the box for; the RPC records it.
     const data = parsed.data;
 
     const supabase = await createSupabaseServerClient();
@@ -63,6 +66,9 @@ const saveOnboarding = withActionContext(
     const cookieStore = await cookies();
     cookieStore.set(localeCookie(data.locale));
     cookieStore.set(ONBOARDED_COOKIE, user.id, onboardedCookieOptions());
+    // complete_onboarding needs an active account and recorded the acceptance in the same transaction,
+    // so the hint of the account gate is true right now (lib/auth-profile-gate.ts).
+    cookieStore.set(GATE_COOKIE, user.id, gateCookieOptions());
 
     const { data: city } = await supabase
       .from("cities")

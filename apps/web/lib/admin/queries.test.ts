@@ -3,6 +3,7 @@ import { chained, chainClient, type FakeCall } from "./fake-client";
 import {
   countPendingVerifications,
   loadAuditLog,
+  loadBanLinkedAccounts,
   loadReports,
   loadSlaSummary,
   loadVerifications,
@@ -192,6 +193,108 @@ describe("loadReports", () => {
   it("a rejected call becomes a typed database error", async () => {
     const { client } = chainClient(() => ({ error: { message: "forbidden", code: "42501" } }));
     await expect(loadReports(client, "open")).rejects.toMatchObject({ message: "forbidden" });
+  });
+
+  describe("targetGone (a kept copy may exist)", () => {
+    const messageRow = (senderId: string | null) => ({
+      id: "msg-1",
+      plan_id: "plan-1",
+      sender_id: senderId,
+      body: "[deleted]",
+      hidden_at: null,
+      flag_reason: null,
+    });
+    const withMessage = (senderId: string | null) => (call: FakeCall) =>
+      call.kind === "from" && call.name === "messages"
+        ? { data: [messageRow(senderId)] }
+        : undefined;
+
+    it("a live person, plan and message are not gone", async () => {
+      const { client } = setup(
+        [
+          report({ id: "u" }),
+          report({ id: "p", target_type: "plan", target_id: "plan-1" }),
+          report({ id: "m", target_type: "message", target_id: "msg-1" }),
+        ],
+        withMessage("u-target"),
+      );
+      const { items } = await loadReports(client, "open");
+      expect(items.map((r) => [r.id, r.targetGone, r.accountDeleted])).toEqual([
+        ["u", false, false],
+        ["p", false, false],
+        ["m", false, false],
+      ]);
+    });
+
+    it("a message whose author deleted their account is gone even though the row is still there", async () => {
+      const { client } = setup(
+        [report({ id: "m", target_type: "message", target_id: "msg-1" })],
+        (call) => {
+          if (call.kind === "from" && call.name === "messages") {
+            return { data: [{ ...messageRow("u-deleted") }] };
+          }
+          if (call.name === "admin_search_users") {
+            const ids = (call.args as { p_ids: string[] }).p_ids;
+            return { data: ids.map((id) => ({ ...USER(id, "Gone"), deleted_at: hoursAgo(1) })) };
+          }
+          return undefined;
+        },
+      );
+      const { items } = await loadReports(client, "open");
+      expect(items[0]).toMatchObject({ targetGone: true, accountDeleted: true });
+    });
+
+    it("a person who deleted their account, a deleted plan and an anonymised message are gone", async () => {
+      const { client } = setup(
+        [
+          report({ id: "u", target_id: "u-deleted" }),
+          report({ id: "u2", target_id: "u-hard-deleted" }),
+          report({ id: "p", target_type: "plan", target_id: "plan-deleted" }),
+          report({ id: "m", target_type: "message", target_id: "msg-1" }),
+        ],
+        (call) => {
+          if (call.name === "admin_search_users") {
+            const ids = (call.args as { p_ids: string[] }).p_ids;
+            // u-hard-deleted has no profile row at all, u-deleted is soft-deleted.
+            return {
+              data: ids
+                .filter((id) => id !== "u-hard-deleted")
+                .map((id) => ({
+                  ...USER(id, "Gone"),
+                  deleted_at: id === "u-deleted" ? hoursAgo(3) : null,
+                })),
+            };
+          }
+          return withMessage(null)(call);
+        },
+      );
+      const { items } = await loadReports(client, "open");
+      expect(items.map((r) => [r.id, r.targetGone, r.accountDeleted])).toEqual([
+        ["u", true, true],
+        ["u2", true, true],
+        ["p", true, false],
+        ["m", true, true],
+      ]);
+    });
+  });
+});
+
+describe("loadBanLinkedAccounts", () => {
+  it("reads the admin-only switch", async () => {
+    const { client, calls } = chainClient(() => ({ data: { ban_linked_accounts: false } }));
+    expect(await loadBanLinkedAccounts(client)).toBe(false);
+    expect(calls[0]).toMatchObject({ kind: "from", name: "app_settings" });
+    expect(chained(calls[0]!, "select")).toEqual(["ban_linked_accounts"]);
+  });
+
+  it("answers null when the viewer can't read it (a moderator: RLS returns no row)", async () => {
+    const { client } = chainClient(() => ({ data: null }));
+    expect(await loadBanLinkedAccounts(client)).toBeNull();
+  });
+
+  it("turns a database error into a typed error", async () => {
+    const { client } = chainClient(() => ({ error: { message: "boom", code: "XX000" } }));
+    await expect(loadBanLinkedAccounts(client)).rejects.toMatchObject({ message: "boom" });
   });
 });
 

@@ -2,24 +2,52 @@
 
 import { ChoiceCards } from "@/app/(shell)/create/_components/fields";
 import { TextareaField } from "@/app/(shell)/create/_components/fields";
-import { REPORT_NOTE_MAX, type ReportAction } from "@mahol/core";
+import type { ContactInfo } from "@/app/(auth)/account-status/_lib/contact";
+import { actionsForReport, type EvidenceView } from "@/lib/admin/evidence";
+import { REPORT_NOTE_MAX, type ReportAction, type ReportTargetType } from "@mahol/core";
 import { Button, Dialog, useToast } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
-import { moderateReportAction } from "../actions";
+import { NoticePreview } from "../../_components/notice-preview";
+import { moderateReportAction, viewEvidenceAction } from "../actions";
+import { EvidenceViewer } from "./evidence-viewer";
 
-/** "Take action" on one open report: choose warn, hide, suspend, ban or dismiss, add a note, save. */
+type EvidenceState =
+  | { kind: "closed" }
+  | { kind: "none" }
+  | { kind: "failed" }
+  | { kind: "open"; evidence: EvidenceView };
+
+/**
+ * "Take action" on one open report: choose warn, hide, suspend, ban or dismiss, see what the person will
+ * be told, add a note, save. When the reported thing is gone (the person deleted their account, the plan
+ * or the message) there is also "Open kept copy": it shows the copy that was kept, saves that the
+ * moderator opened it in the audit log, and narrows the actions to what still makes sense.
+ */
 export function ReportActions({
   reportId,
-  actions,
+  targetType,
   offenderName,
+  planTitle,
+  targetGone,
+  accountDeleted,
+  contact,
+  linkedBan,
 }: {
   reportId: string;
-  /** The actions that make sense for this kind of report (a message can be hidden, a person suspended). */
-  actions: readonly ReportAction[];
+  targetType: ReportTargetType;
   offenderName: string | null;
+  /** The plan the report is about or was posted in, for `{plan}` in the notices. */
+  planTitle: string | null;
+  /** A kept copy may exist: show "Open kept copy". */
+  targetGone: boolean;
+  /** Known from the report itself (the reported person is a soft-deleted account). */
+  accountDeleted: boolean;
+  contact: ContactInfo;
+  /** `app_settings.ban_linked_accounts`; null when the viewer can't read it (a moderator). */
+  linkedBan: boolean | null;
 }) {
   const t = useTranslations("admin.reports");
   const tc = useTranslations("admin.common");
@@ -31,11 +59,38 @@ export function ReportActions({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [evidence, setEvidence] = useState<EvidenceState>({ kind: "closed" });
+  const [loadingEvidence, startEvidence] = useTransition();
+
+  const copy = evidence.kind === "open" ? evidence.evidence : null;
+  const gone = accountDeleted || (copy?.accountDeleted ?? false);
+  const actions = actionsForReport(targetType, {
+    accountDeleted: gone,
+    canBan: copy?.canBan ?? true,
+  });
 
   function reset() {
     setAction(null);
     setNote("");
     setError(null);
+  }
+
+  function openEvidence() {
+    setEvidence({ kind: "closed" });
+    startEvidence(async () => {
+      let result;
+      try {
+        result = await viewEvidenceAction({ reportId });
+      } catch {
+        setEvidence({ kind: "failed" });
+        return;
+      }
+      if (!result.ok) setEvidence({ kind: "failed" });
+      else
+        setEvidence(
+          result.evidence ? { kind: "open", evidence: result.evidence } : { kind: "none" },
+        );
+    });
   }
 
   function submit() {
@@ -64,55 +119,94 @@ export function ReportActions({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) reset();
-      }}
-      trigger={<Button variant="secondary">{t("act")}</Button>}
-      title={t("dialogTitle")}
-      description={offenderName ? t("offender", { name: offenderName }) : t("dialogDescription")}
-      dismissible={!pending}
-      footer={
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-            {tc("cancel")}
+    <div className="flex flex-col gap-3">
+      {targetGone && evidence.kind !== "open" ? (
+        <div className="flex flex-col items-start gap-1">
+          <Button
+            variant="secondary"
+            onClick={openEvidence}
+            loading={loadingEvidence}
+            data-testid="open-evidence"
+          >
+            {t("evidence.open")}
           </Button>
-          <Button onClick={submit} loading={pending} disabled={!action}>
-            {t("submit")}
-          </Button>
+          <p className="text-meta text-muted">{t("evidence.openHint")}</p>
+          {evidence.kind === "none" ? (
+            <p role="status" className="text-meta">
+              {t("evidence.none")}
+            </p>
+          ) : null}
+          {evidence.kind === "failed" ? <FormError>{t("evidence.failed")}</FormError> : null}
         </div>
-      }
-    >
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <ChoiceCards
-          name={`action-${reportId}`}
-          legend={t("actionLegend")}
-          value={action}
-          onValueChange={setAction}
-          options={actions.map((value) => ({
-            value,
-            label: t(`actions.${value}`),
-            description: t(`actionHints.${value}`),
-          }))}
-        />
-        <TextareaField
-          label={tc("noteLabel")}
-          hint={tc("noteHint")}
-          optional
-          value={note}
-          maxLength={REPORT_NOTE_MAX}
-          onChange={(event) => setNote(event.target.value)}
-        />
-        {error ? <FormError>{error}</FormError> : null}
-      </form>
-    </Dialog>
+      ) : null}
+      {copy ? <EvidenceViewer evidence={copy} /> : null}
+      <div>
+        <Dialog
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) reset();
+          }}
+          trigger={<Button variant="secondary">{t("act")}</Button>}
+          title={t("dialogTitle")}
+          description={
+            offenderName ? t("offender", { name: offenderName }) : t("dialogDescription")
+          }
+          dismissible={!pending}
+          footer={
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+                {tc("cancel")}
+              </Button>
+              <Button onClick={submit} loading={pending} disabled={!action}>
+                {t("submit")}
+              </Button>
+            </div>
+          }
+        >
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <ChoiceCards
+              name={`action-${reportId}`}
+              legend={t("actionLegend")}
+              value={action}
+              onValueChange={setAction}
+              options={actions.map((value) => ({
+                value,
+                label: t(`actions.${value}`),
+                description: t(`actionHints.${value}`),
+              }))}
+            />
+            <div aria-live="polite">
+              {action ? (
+                <NoticePreview
+                  action={action}
+                  targetType={targetType}
+                  accountDeleted={gone}
+                  planTitle={copy?.planTitle ?? planTitle}
+                  personName={offenderName ?? copy?.firstName ?? null}
+                  contact={contact}
+                  linkedBan={linkedBan}
+                />
+              ) : null}
+            </div>
+            <TextareaField
+              label={tc("noteLabel")}
+              hint={tc("noteHint")}
+              optional
+              value={note}
+              maxLength={REPORT_NOTE_MAX}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            {error ? <FormError>{error}</FormError> : null}
+          </form>
+        </Dialog>
+      </div>
+    </div>
   );
 }

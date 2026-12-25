@@ -115,3 +115,47 @@ export const liveToggleInputSchema = z
   .object({ kind: z.enum(["city", "category"]), id: uuidSchema, isLive: z.boolean() })
   .strict();
 export type LiveToggleInput = z.output<typeof liveToggleInputSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Phase 2.5 (G4): kept evidence, number blocks and the linked-ban switch
+// ---------------------------------------------------------------------------------------------
+
+/** Opening one report's kept copy. One report at a time: every copy shown is an audit row. */
+export const evidenceViewInputSchema = z.object({ reportId: uuidSchema }).strict();
+export type EvidenceViewInput = z.output<typeof evidenceViewInputSchema>;
+
+/** `app_settings.ban_linked_accounts` (admin only). */
+export const banLinkedInputSchema = z.object({ enabled: z.boolean() }).strict();
+export type BanLinkedInput = z.output<typeof banLinkedInputSchema>;
+
+export const LIFT_BLOCK_REASON_MAX = 1000;
+
+/**
+ * True when the text holds 8 or more digits in a row once spaces, "+" and dashes are ignored (a phone
+ * number, or a date like 2026-12-26). Western, Arabic-Indic and Urdu digits count. The database
+ * refuses such a reason too (`admin_lift_phone_block`): the audit log must never hold a number.
+ */
+export function hasPhoneLikeDigits(text: string): boolean {
+  return /[0-9\u0660-\u0669\u06F0-\u06F9]{8}/.test(
+    text.replace(/[\s+\u2010\u2011\u2012\u2013\u2014\u2212-]/g, ""),
+  );
+}
+
+/** A number with its country code; spaces, dashes and brackets are allowed ("+92 300 1234567"). */
+const blockedPhoneSchema = z
+  .string({ error: "invalid_phone" })
+  .trim()
+  .transform((value) => value.replace(/[\s()-]/g, ""))
+  .pipe(z.string().regex(/^\+?[1-9][0-9]{7,14}$/, { error: "invalid_phone" }));
+
+/** "Lift number block" (admins only): the typed number, and why. Neither is ever logged. */
+export const liftPhoneBlockInputSchema = z
+  .object({
+    phone: blockedPhoneSchema,
+    reason: optionalNote(LIFT_BLOCK_REASON_MAX).refine(
+      (value) => value === null || !hasPhoneLikeDigits(value),
+      { error: "reason_has_number" },
+    ),
+  })
+  .strict();
+export type LiftPhoneBlockInput = z.output<typeof liftPhoneBlockInputSchema>;

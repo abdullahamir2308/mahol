@@ -1,4 +1,4 @@
-import type { OnboardingField } from "@mahol/core";
+import type { OnboardingSubmitField } from "@mahol/core";
 
 /** Codes the onboarding form can show (`onboarding.errors.<code>` in the catalogs). */
 export const ONBOARDING_ERROR_CODES = [
@@ -15,12 +15,17 @@ export const ONBOARDING_ERROR_CODES = [
   "interests_min",
   "interests_max",
   "language_required",
+  "terms_required",
+  "terms_outdated",
   "save_failed",
   "network",
 ] as const;
 
 export type OnboardingErrorCode = (typeof ONBOARDING_ERROR_CODES)[number];
-export type OnboardingErrors = Partial<Record<OnboardingField | "form", OnboardingErrorCode>>;
+/** `legalVersion` errors are shown at the terms box, so they are keyed `termsAccepted`. */
+export type OnboardingErrors = Partial<
+  Record<Exclude<OnboardingSubmitField, "legalVersion"> | "form", OnboardingErrorCode>
+>;
 
 const KNOWN = new Set<string>(ONBOARDING_ERROR_CODES);
 
@@ -34,11 +39,14 @@ export function toOnboardingErrors(raw: Partial<Record<string, string>>): Onboar
     cityId: "city_required",
     interestIds: "interests_min",
     locale: "language_required",
+    termsAccepted: "terms_required",
+    legalVersion: "terms_outdated",
   };
   const out: OnboardingErrors = {};
   for (const [field, code] of Object.entries(raw)) {
     if (!code) continue;
-    const key = field as keyof OnboardingErrors;
+    // A stale or malformed version is shown at the box, like a version the database refuses.
+    const key = (field === "legalVersion" ? "termsAccepted" : field) as keyof OnboardingErrors;
     out[key] = KNOWN.has(code) ? (code as OnboardingErrorCode) : (fallback[field] ?? "save_failed");
   }
   return out;
@@ -57,6 +65,8 @@ const DB_FIELD: Record<string, [keyof OnboardingErrors, OnboardingErrorCode]> = 
 export function onboardingErrorsFromDb(code: string, details: string | null): OnboardingErrors {
   if (code === "under_18") return { isAdult: "under_18" };
   if (code === "gender_locked") return { gender: "gender_locked" };
+  // A newer version of the terms was published while the form was open: show it and ask again.
+  if (code === "legal_version_outdated") return { termsAccepted: "terms_outdated" };
   if (code === "invalid_input" && details && DB_FIELD[details]) {
     const [field, error] = DB_FIELD[details];
     return { [field]: error };

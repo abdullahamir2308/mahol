@@ -13,6 +13,7 @@ import {
   type NotificationType,
 } from "../../../../supabase/functions/notify/prefs.ts";
 import {
+  BRAND_NAME,
   cleanUserText,
   normaliseLocale,
   notificationUrl,
@@ -59,14 +60,20 @@ describe("catalog snapshot", () => {
     }
   });
 
-  it("uses only {plan}, {actor} and {crew} placeholders, the same ones in en and ur", () => {
+  it("keeps the brand name out of the catalog, in one place that matches brand.name", () => {
+    expect(BRAND_NAME.en).toBe(en.brand.name);
+    expect(BRAND_NAME.ur).toBe(ur.brand.name);
+  });
+
+  it("uses only {plan}, {actor}, {crew} and {brand} placeholders, the same ones in en and ur", () => {
     const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     for (const type of NOTIFICATION_TYPES) {
       for (const field of ["title", "body"] as const) {
         const e = NOTIFY_MESSAGES.en[type]?.[field] as string;
         const u = NOTIFY_MESSAGES.ur[type]?.[field] as string;
         expect(placeholders(u), `${type}.${field}`).toEqual(placeholders(e));
-        for (const name of placeholders(e)) expect(["plan", "actor", "crew"]).toContain(name);
+        for (const name of placeholders(e))
+          expect(["plan", "actor", "crew", "brand"]).toContain(name);
       }
     }
   });
@@ -172,6 +179,11 @@ describe("notificationUrl", () => {
     expect(url("crew_invite")).toBe(`/p/${PLAN}`);
     expect(url("report_actioned")).toBe("/notifications");
     expect(url("plan_created_on_behalf")).toBe(`/p/${PLAN}`);
+    expect(url("moderation_warning")).toBe("/guidelines");
+    expect(url("moderation_message_hidden")).toBe(`/p/${PLAN}/chat`);
+    expect(url("moderation_plan_hidden")).toBe("/plans");
+    expect(url("plan_removed")).toBe("/plans");
+    expect(notificationUrl("moderation_message_hidden", {})).toBe("/notifications");
     expect(notificationUrl("plan_created_on_behalf", null)).toBe("/notifications");
     expect(notificationUrl("plan_created_on_behalf", { plan_id: "../x" })).toBe("/notifications");
   });

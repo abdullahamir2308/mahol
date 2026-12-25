@@ -15,7 +15,7 @@
       "resent": "New code sent.",
       "changeNumber": "Change number",
       "redirecting": "Signing you in",
-      "terms": "By continuing you confirm you are 18 or older and will use {brand} to make friends, not to date."
+      "terms": "{brand} is for people aged 18 and over who want to make friends, not to date. You'll accept our terms and guidelines after you sign in."
     },
     "errors": {
       "invalid_phone": "Enter a valid mobile number.",
@@ -24,6 +24,7 @@
       "network": "No connection. Check your internet and try again.",
       "sms_failed": "We could not send the SMS. Check the number or try again later.",
       "signup_closed": "{brand} is invite-only for now, and this number does not have an account yet.",
+      "phone_blocked": "This number can't be used to join {brand}. For help, write to {contact}.",
       "unknown": "Something went wrong. Please try again."
     },
     "countries": {
@@ -275,6 +276,40 @@
     "privacy": "Privacy",
     "guidelines": "Community guidelines"
   },
+  "consent": {
+    "title": "Before you continue",
+    "intro": "To keep using {brand}, please read and accept our terms, privacy policy and community guidelines. You only do this once, and again only if they change in a way that matters.",
+    "terms": {
+      "label": "I accept the <terms>terms</terms>, the <privacy>privacy policy</privacy> and the <guidelines>community guidelines</guidelines>.",
+      "newTab": "(opens in a new tab)"
+    },
+    "submit": "Accept and continue",
+    "errors": {
+      "terms_required": "Tick the box to accept the terms and guidelines.",
+      "terms_outdated": "The terms were updated while you were here. Read the latest version, then tick the box again.",
+      "save_failed": "We couldn't save your choice. Please try again.",
+      "network": "No connection. Check your internet and try again."
+    },
+    "leave": {
+      "heading": "Not ready to accept?",
+      "body": "You can sign out, download your data or delete your account without accepting."
+    }
+  },
+  "accountStatus": {
+    "pageTitle": "Your account",
+    "suspended": {
+      "title": "Your account is paused.",
+      "body": "You can't use {brand} for now because of activity against our community guidelines. To ask for a review, write to {contact}."
+    },
+    "banned": {
+      "title": "Your account is closed.",
+      "body": "We closed it because of activity against our community guidelines. To ask for a review, write to {contact}."
+    },
+    "rights": {
+      "heading": "Your account and data",
+      "body": "You can still sign out, download your data or delete your account."
+    }
+  },
   "locale": {
     "en": "English",
     "ur": "اردو",
@@ -388,6 +423,8 @@
       "interests_min": "Pick at least 3 interests.",
       "interests_max": "Pick 20 interests or fewer.",
       "language_required": "Choose a language.",
+      "terms_required": "Tick the box to accept the terms and guidelines.",
+      "terms_outdated": "The terms were updated while you were here. Read the latest version, then tick the box again.",
       "save_failed": "We could not save your profile. Please try again.",
       "network": "No connection. Check your internet and try again."
     }
@@ -985,6 +1022,22 @@
       "title": "A plan was posted for you",
       "body": "Ambassador {actor} posted {plan} in your name. Open it to check the details."
     },
+    "moderation_warning": {
+      "title": "A note from {brand}.",
+      "body": "Something you posted or did goes against our community guidelines. Please read them before your next plan."
+    },
+    "moderation_message_hidden": {
+      "title": "Your message was removed.",
+      "body": "A message you sent in {plan} went against our community guidelines."
+    },
+    "moderation_plan_hidden": {
+      "title": "Your plan was removed.",
+      "body": "{plan} went against our community guidelines, so we took it down."
+    },
+    "plan_removed": {
+      "title": "Plan cancelled.",
+      "body": "{plan} is no longer going ahead. {brand} cancelled it."
+    },
     "fallback": {
       "plan": "a plan",
       "actor": "Someone",
@@ -1063,6 +1116,9 @@
       "starts_in_past": "The start time must be in the future.",
       "category_requires_women_only": "Women's circles are always women only.",
       "verified_host_required": "Multi-day plans need a verified host.",
+      "invalid_phone": "Enter the number with its country code, for example +92 300 1234567.",
+      "reason_has_number": "The reason can't hold a phone number or a date (8 or more digits in a row).",
+      "phone_check_unavailable": "The number check isn't available right now. Try again later, or tell the team.",
       "unknown": "Something went wrong. Please try again.",
       "network": "No connection. Check your internet and try again."
     },
@@ -1181,10 +1237,28 @@
       },
       "actionHints": {
         "dismiss": "Nothing to act on. Closes the report.",
-        "warn": "Records a warning and closes the report. The person is told their content was reported.",
+        "warn": "Tells the person that something they did goes against the guidelines, and closes the report.",
         "hide_content": "Hides the message or cancels the plan, then closes the report.",
         "suspend": "Blocks the account from signing in until it is reinstated.",
-        "ban": "Permanently blocks the account."
+        "ban": "Permanently blocks the account and its phone number."
+      },
+      "evidence": {
+        "open": "Open kept copy",
+        "openHint": "The original is gone. A copy is kept until this report is closed, and for 30 days at most. Opening it is saved in the audit log.",
+        "title": "Kept copy",
+        "none": "There is no kept copy for this report.",
+        "failed": "We couldn't open the copy. Try again.",
+        "accountDeleted": "Account deleted",
+        "accountDeletedHint": "This person deleted their account. You can ban their phone number, or dismiss the report.",
+        "firstName": "First name",
+        "message": "Message",
+        "planTitle": "Plan title",
+        "planDescription": "Plan description",
+        "sent": "Sent {date}",
+        "planStarts": "Plan starts {date}",
+        "saved": "Copy saved {date}",
+        "deletedOn": "Account deleted {date}",
+        "deleteBy": "Deleted by {date} at the latest"
       }
     },
     "audit": {
@@ -1321,6 +1395,25 @@
         "save": "Save limits",
         "nothingChanged": "Nothing changed yet. Edit a field first.",
         "done": "Limits saved."
+      },
+      "linkedBan": {
+        "title": "Bans on a phone number",
+        "description": "When a person who deleted their account is banned, their number is blocked. With this on, the account that now uses that number is banned too. Moderators, admins and you are never banned this way.",
+        "label": "Also ban the account that uses the number now",
+        "on": "On",
+        "off": "Off",
+        "done": "Setting saved."
+      },
+      "phoneBlock": {
+        "title": "Lift a number block",
+        "intro": "A banned number can't join {brand} until you lift its block, for example when a SIM was reissued to someone else. Lifting is saved in the audit log, without the number.",
+        "phoneLabel": "Phone number with country code",
+        "phoneHint": "For example +92 300 1234567",
+        "reasonLabel": "Reason",
+        "reasonHint": "Saved in the audit log. Don't write a phone number or a date here.",
+        "submit": "Lift block",
+        "lifted": "Block lifted. This number can join again.",
+        "notBlocked": "That number wasn't blocked."
       }
     },
     "ambassador": {
@@ -1453,6 +1546,20 @@
         "add": "Add plans",
         "emptyCities": "No live cities."
       }
+    },
+    "notice": {
+      "heading": "What the person will be told",
+      "headingNamed": "What {name} will be told",
+      "none": "No one is told anything.",
+      "person": "The person",
+      "members": "Members of the plan",
+      "afterSignIn": "Shown when they next sign in.",
+      "language": "People read this in the language they use in the app.",
+      "accountGone": "Their account is deleted, so there is no one to tell.",
+      "numberBlocked": "Their phone number is blocked from joining again until an admin lifts the block.",
+      "linkedOn": "If they have already joined again with the same number, that account is banned too.",
+      "linkedMaybe": "If they have already joined again with the same number, that account is banned too, unless an admin has switched this off.",
+      "linkedOff": "Linked bans are switched off, so only the number is blocked."
     }
   },
   "notifications": {

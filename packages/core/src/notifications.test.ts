@@ -19,8 +19,15 @@ const ACTOR = "22222222-2222-4222-8222-222222222222";
 const CREW = "33333333-3333-4333-8333-333333333333";
 
 describe("notification types", () => {
-  it("knows the 16 types and rejects others", () => {
-    expect(NOTIFICATION_TYPES).toHaveLength(16);
+  it("knows the 20 types and rejects others", () => {
+    expect(NOTIFICATION_TYPES).toHaveLength(20);
+    for (const type of [
+      "moderation_warning",
+      "moderation_message_hidden",
+      "moderation_plan_hidden",
+      "plan_removed",
+    ])
+      expect(isNotificationType(type)).toBe(true);
     expect(isNotificationType("rate_plan")).toBe(true);
     expect(isNotificationType("nope")).toBe(false);
     expect(isNotificationType(5)).toBe(false);
@@ -31,6 +38,15 @@ describe("notification types", () => {
     expect(TYPE_CATEGORY.verification_decided).toBeNull();
     expect(TYPE_CATEGORY.confirm_request).toBe("reminders");
     expect(TYPE_CATEGORY.chat_message).toBe("chat");
+  });
+  it("never lets people switch off a moderation notice", () => {
+    for (const type of [
+      "moderation_warning",
+      "moderation_message_hidden",
+      "moderation_plan_hidden",
+      "plan_removed",
+    ] as const)
+      expect(TYPE_CATEGORY[type], type).toBeNull();
   });
 });
 
@@ -128,6 +144,14 @@ describe("notificationHref", () => {
     ]) {
       expect(notificationHref(type, payload)).toBe(`/p/${PLAN}`);
     }
+  });
+  it("sends a warning to the guidelines, a hidden message to its chat, a removed plan to My plans", () => {
+    expect(notificationHref("moderation_warning", {})).toBe("/guidelines");
+    expect(notificationHref("moderation_message_hidden", payload)).toBe(`/p/${PLAN}/chat`);
+    expect(notificationHref("moderation_message_hidden", {})).toBe("/notifications");
+    // The plan page of a hidden plan only says "not found": nobody is sent there.
+    expect(notificationHref("moderation_plan_hidden", payload)).toBe("/plans");
+    expect(notificationHref("plan_removed", payload)).toBe("/plans");
   });
   it("opens the plan of a crew invite, or the crew when no plan is named", () => {
     expect(notificationHref("crew_invite", payload)).toBe(`/p/${PLAN}`);

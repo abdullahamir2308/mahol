@@ -1,5 +1,6 @@
 import { LanguageSwitcher } from "@/app/(shell)/_components/language-switcher";
 import { requireStaff } from "@/lib/admin/access";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { countPendingVerifications } from "@/lib/admin/queries";
 import { canAccessSection, sectionsFor, type AdminSection } from "@mahol/core";
 import { pickMessages } from "@mahol/i18n";
@@ -37,6 +38,8 @@ const HREF: Record<AdminSection, string> = {
  * and rows a role may not have (RLS and the role checks inside the functions).
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
+  // The account gate first (paused or not accepted terms), so a suspended staff member sees why.
+  await enforceAccountGate();
   const ctx = await requireStaff();
 
   const [t, tBrand, messages] = await Promise.all([
@@ -104,7 +107,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         tabIndex={-1}
         className="mx-auto w-full max-w-[75rem] flex-1 px-4 py-6 pb-16 outline-none lg:px-8"
       >
-        <NextIntlClientProvider messages={pickMessages(messages, ["ui", "admin"])}>
+        <NextIntlClientProvider
+          messages={pickMessages(messages, ["ui", "admin", "brand", "notify", "accountStatus"])}
+        >
           <ToastProvider>{children}</ToastProvider>
         </NextIntlClientProvider>
       </main>

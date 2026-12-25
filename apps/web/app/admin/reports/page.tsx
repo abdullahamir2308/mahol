@@ -1,6 +1,6 @@
 import { requireAdminSection } from "@/lib/admin/access";
 import { nowMs } from "@/lib/admin/format";
-import { loadReports } from "@/lib/admin/queries";
+import { loadBanLinkedAccounts, loadReports } from "@/lib/admin/queries";
 import { REPORT_STATUS_FILTERS, type ReportStatusFilter } from "@mahol/core";
 import { buttonClassName, EmptyState } from "@mahol/ui";
 import { getTranslations } from "next-intl/server";
@@ -26,9 +26,11 @@ export default async function ReportsPage({
     status: typeof raw.status === "string" ? raw.status : undefined,
     before: typeof raw.before === "string" ? raw.before : undefined,
   });
-  const [t, { items, hasMore }] = await Promise.all([
+  const [t, { items, hasMore }, linkedBan] = await Promise.all([
     getTranslations("admin.reports"),
     loadReports(ctx.client, status, before),
+    // Only admins can read the setting; a moderator's preview says "unless an admin switched it off".
+    ctx.role === "admin" ? loadBanLinkedAccounts(ctx.client) : Promise.resolve(null),
   ]);
   const now = nowMs();
   const last = items.at(-1);
@@ -51,7 +53,7 @@ export default async function ReportsPage({
         <ul className="flex flex-col gap-3" data-testid="report-list">
           {items.map((report) => (
             <li key={report.id}>
-              <ReportCard report={report} now={now} />
+              <ReportCard report={report} now={now} linkedBan={linkedBan} />
             </li>
           ))}
         </ul>

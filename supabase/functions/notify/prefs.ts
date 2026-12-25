@@ -18,6 +18,12 @@ export const NOTIFICATION_TYPES = [
   "verification_decided",
   "report_actioned",
   "plan_created_on_behalf",
+  // Phase 2.5 (G4): moderation notices. Types the database may send before this function knows them
+  // are retried (handler.ts), so the deploy order migrations -> functions -> web loses nothing.
+  "moderation_warning",
+  "moderation_message_hidden",
+  "moderation_plan_hidden",
+  "plan_removed",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -50,6 +56,11 @@ export const TYPE_CATEGORY: Record<NotificationType, PrefCategory | null> = {
   verification_decided: null,
   report_actioned: null,
   plan_created_on_behalf: null,
+  // Safety messages are never optional.
+  moderation_warning: null,
+  moderation_message_hidden: null,
+  moderation_plan_hidden: null,
+  plan_removed: null,
 };
 
 /** Plan-day messages that are useless if held back until morning. */

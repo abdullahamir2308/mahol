@@ -10,6 +10,8 @@ import {
   Clock,
   Info,
   MessageCircle,
+  MessageSquareX,
+  ShieldAlert,
   ShieldCheck,
   Star,
   Ticket,
@@ -35,6 +37,10 @@ const ICONS: Record<string, LucideIcon> = {
   verification_decided: BadgeCheck,
   report_actioned: ShieldCheck,
   plan_created_on_behalf: CalendarPlus,
+  moderation_warning: ShieldAlert,
+  moderation_message_hidden: MessageSquareX,
+  moderation_plan_hidden: CalendarX,
+  plan_removed: CalendarX,
 };
 
 /** The line icon of a notification type, in ink on a sand circle. Never colour alone: the words say the rest. */

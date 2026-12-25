@@ -88,6 +88,37 @@ describe("authErrorCode", () => {
     expect(authErrorCode(badPhone, { step: "request" })).toBe("invalid_phone");
   });
 
+  it("maps a blocked number (the ban list) on sign-up, with or without an invite", () => {
+    // Local run: POST /auth/v1/otp answers {"code":403,"error_code":"unknown","msg":"phone_blocked"}.
+    const blocked = {
+      name: "AuthApiError",
+      status: 403,
+      code: "unknown",
+      message: "phone_blocked",
+    };
+    expect(authErrorCode(blocked, { step: "request" })).toBe("phone_blocked");
+    expect(authErrorCode(blocked, { step: "verify" })).toBe("phone_blocked");
+    expect(AUTH_ERROR_CODES).toContain("phone_blocked");
+  });
+
+  it('does not call a missing ban-list key "blocked": the person did nothing wrong', () => {
+    const unavailable = {
+      name: "AuthApiError",
+      status: 500,
+      code: "unknown",
+      message: "phone_check_unavailable",
+    };
+    expect(authErrorCode(unavailable, { step: "request" })).toBe("unknown");
+  });
+
+  it("shows the approved wording for a blocked number, with a place for the contact", () => {
+    expect(en.auth.errors.phone_blocked).toBe(
+      "This number can't be used to join {brand}. For help, write to {contact}.",
+    );
+    expect(ur.auth.errors.phone_blocked).toContain("{contact}");
+    expect(ur.auth.errors.phone_blocked).toContain("{brand}");
+  });
+
   it("falls back to unknown", () => {
     expect(authErrorCode(null, { step: "verify" })).toBe("unknown");
     expect(authErrorCode("boom", { step: "request" })).toBe("unknown");

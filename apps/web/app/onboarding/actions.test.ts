@@ -42,6 +42,8 @@ const valid = {
   cityId: CITY,
   interestIds: I,
   locale: "ur",
+  termsAccepted: true,
+  legalVersion: "2026-12-draft-1",
 };
 
 function citySlugQuery() {
@@ -73,11 +75,18 @@ describe("completeOnboarding (server action)", () => {
       p_city_id: CITY,
       p_interest_ids: I,
       p_locale: "ur",
+      p_legal_version: "2026-12-draft-1",
     });
     expect(mocks.cookieSet).toHaveBeenCalledWith(
       expect.objectContaining({ name: "NEXT_LOCALE", value: "ur" }),
     );
     expect(mocks.cookieSet).toHaveBeenCalledWith("mahol-onboarded", USER.id, expect.any(Object));
+    // The account gate hint is set too, so the first signed-in page does not ask again (<= 120 s).
+    expect(mocks.cookieSet).toHaveBeenCalledWith(
+      "mahol-gate",
+      USER.id,
+      expect.objectContaining({ maxAge: 120, httpOnly: true }),
+    );
     expect(mocks.after).toHaveBeenCalledTimes(1);
   });
 
@@ -86,6 +95,33 @@ describe("completeOnboarding (server action)", () => {
     expect(result).toEqual({ errors: { isAdult: "under_18" } });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("an unticked terms box writes nothing and shows the terms error at the box", async () => {
+    const result = await completeOnboarding({ ...valid, termsAccepted: false }, "/p/1");
+    expect(result).toEqual({ errors: { termsAccepted: "terms_required" } });
+    expect(await completeOnboarding({ ...valid, termsAccepted: undefined }, "/p/1")).toEqual({
+      errors: { termsAccepted: "terms_required" },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("a malformed or missing version writes nothing and asks again", async () => {
+    expect(await completeOnboarding({ ...valid, legalVersion: "" }, "/p/1")).toEqual({
+      errors: { termsAccepted: "terms_outdated" },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a version the database says is outdated saves nothing and asks again", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: "legal_version_outdated", code: "22023", details: null },
+    });
+    const result = await completeOnboarding(valid, "/p/1");
+    expect(result).toEqual({ errors: { termsAccepted: "terms_outdated" } });
     expect(mocks.cookieSet).not.toHaveBeenCalled();
   });
 

@@ -8,6 +8,7 @@ const CATALOG: Record<string, Record<string, string>> = {
     "fallback.actor": "Someone",
     "fallback.crew": "a crew",
   },
+  brand: { name: "Mahol" },
   "notifications.list": { unknownTitle: "New activity", unknownBody: "Open to see what's new." },
 };
 

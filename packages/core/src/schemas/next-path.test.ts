@@ -38,16 +38,23 @@ describe("safeNextPath", () => {
     expect(safeNextPath(input)).toBe(DEFAULT_NEXT_PATH);
   });
 
-  it.each(["/sign-in", "/onboarding", "/auth/continue", "/onboarding/", "/sign-in#x"])(
-    "never returns to the auth page %j (no loops)",
-    (input) => {
-      expect(safeNextPath(input)).toBe(DEFAULT_NEXT_PATH);
-    },
-  );
+  it.each([
+    "/sign-in",
+    "/onboarding",
+    "/auth/continue",
+    "/onboarding/",
+    "/sign-in#x",
+    "/consent",
+    "/account-status",
+  ])("never returns to the auth page %j (no loops)", (input) => {
+    expect(safeNextPath(input)).toBe(DEFAULT_NEXT_PATH);
+  });
 
   it.each([
     ["/onboarding?next=%2Fp%2F1", "/p/1"],
     ["/sign-in?next=/plans", "/plans"],
+    ["/consent?next=%2Fp%2F7", "/p/7"],
+    ["/account-status?next=https://evil.example", DEFAULT_NEXT_PATH],
     ["/sign-in?next=%2Fonboarding%3Fnext%3D%252Fp%252F9", "/p/9"],
     ["/onboarding?next=https://evil.example", DEFAULT_NEXT_PATH],
     ["/onboarding?next=//evil.example", DEFAULT_NEXT_PATH],

@@ -32,6 +32,8 @@ export interface NotifyTranslator {
 export interface ViewText {
   /** `notify` catalog: `<type>.title`, `<type>.body`, `fallback.plan|actor|crew`. */
   notify: NotifyTranslator;
+  /** `brand.name` in the viewer's language, for `{brand}` (the moderation notices say "{brand} cancelled it"). */
+  brand: string;
   /** `notifications.list.unknownTitle` / `unknownBody`. */
   unknownTitle: string;
   unknownBody: string;
@@ -78,6 +80,7 @@ export function toNotificationView(
     plan: isolateUserText(payloadText(row.payload, "plan_title")) || text.notify("fallback.plan"),
     actor: isolateUserText(payloadText(row.payload, "actor_name")) || text.notify("fallback.actor"),
     crew: isolateUserText(payloadText(row.payload, "crew_name")) || text.notify("fallback.crew"),
+    brand: text.brand,
   };
   return {
     id: row.id,

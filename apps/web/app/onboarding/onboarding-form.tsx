@@ -2,9 +2,9 @@
 
 import {
   firstErrorByField,
-  onboardingSchema,
+  onboardingSubmitSchema,
   type Gender,
-  type OnboardingField,
+  type OnboardingSubmitField,
   type ProfileLocale,
 } from "@mahol/core";
 import {
@@ -18,8 +18,10 @@ import {
 } from "@mahol/ui";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { completeOnboarding } from "./actions";
+import { TermsCheckbox } from "./terms-checkbox";
 import { toOnboardingErrors, type OnboardingErrorCode, type OnboardingErrors } from "./errors";
 
 export interface InterestGroup {
@@ -79,12 +81,15 @@ function ChoiceField({
 /** S3 onboarding form. Same zod schema as the server action; the server validates again. */
 export function OnboardingForm({
   next,
+  legalVersion,
   cities,
   interestGroups,
   lockedGender,
   initial,
 }: {
   next: string;
+  /** The version of the terms and guidelines the box is ticked for (`get_legal_version`). */
+  legalVersion: string;
   cities: SelectOption[];
   interestGroups: InterestGroup[];
   lockedGender: Gender | null;
@@ -94,6 +99,8 @@ export function OnboardingForm({
   const tLocale = useTranslations("locale");
   const brand = useTranslations("brand")("name");
   const [values, setValues] = useState<OnboardingValues>(initial);
+  const router = useRouter();
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [errors, setErrors] = useState<OnboardingErrors>({});
   const [pending, startTransition] = useTransition();
 
@@ -109,19 +116,26 @@ export function OnboardingForm({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || under18) return;
-    const parsed = onboardingSchema.safeParse(values);
+    const submitted = { ...values, termsAccepted, legalVersion };
+    const parsed = onboardingSubmitSchema.safeParse(submitted);
     if (!parsed.success) {
-      const found = toOnboardingErrors(firstErrorByField<OnboardingField>(parsed.error));
+      const found = toOnboardingErrors(firstErrorByField<OnboardingSubmitField>(parsed.error));
       setErrors(found);
       const first = Object.keys(found)[0];
-      if (first) document.getElementById(`onb-${first}`)?.focus();
+      if (first)
+        document.getElementById(first === "termsAccepted" ? "onb-terms" : `onb-${first}`)?.focus();
       return;
     }
     startTransition(async () => {
       try {
         // On success the action redirects to `next`; it only returns when something is wrong.
-        const result = await completeOnboarding(values, next);
+        const result = await completeOnboarding(submitted, next);
         setErrors(result.errors);
+        if (result.errors.termsAccepted === "terms_outdated") {
+          // A newer version was published while this form was open: show it and ask again.
+          setTermsAccepted(false);
+          router.refresh();
+        }
       } catch (err) {
         // redirect() is delivered as a thrown control-flow signal inside transitions; let it through.
         if (err && typeof err === "object" && "digest" in err) throw err;
@@ -265,6 +279,15 @@ export function OnboardingForm({
               />
             </div>
           </ChoiceField>
+          <TermsCheckbox
+            id="onb-terms"
+            checked={termsAccepted}
+            onCheckedChange={(checked) => {
+              setTermsAccepted(checked);
+              setErrors((e) => ({ ...e, termsAccepted: undefined, form: undefined }));
+            }}
+            error={message(errors.termsAccepted)}
+          />
           {errors.form ? (
             <p role="alert" className="text-meta font-medium text-accent-text">
               {message(errors.form)}
