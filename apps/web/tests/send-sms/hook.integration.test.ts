@@ -35,7 +35,8 @@ const CODE = "123456";
 const HOURLY_CAP = 4;
 
 describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth server", () => {
-  const apiUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  // A skipped describe still runs its body, so the client needs some URL without a stack too.
+  const apiUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
   const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
   const admin = createClient<Database>(apiUrl, ADMIN_KEY ?? "missing", noSession);
   const provider = createTestProvider();
