@@ -2010,8 +2010,7 @@ export type Database = {
             };
             "consume_otp_send_allowance": {
                 Args: {
-                    "p_new_phone": string;
-                    "p_phone": string;
+                    "p_user": Json;
                     "p_webhook_id": string;
                 };
                 Returns: Json;

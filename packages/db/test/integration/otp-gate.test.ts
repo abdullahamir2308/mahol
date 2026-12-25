@@ -50,7 +50,10 @@ describe("one-time send allowance", () => {
       expect((await createOtpSendAllowance(service, BANNED)).allowed).toBe(true);
       const decisions = await Promise.all(
         Array.from({ length: 20 }, () =>
-          consumeOtpSendAllowance(service, { phone: BANNED, webhookId: `wh_${randomUUID()}` }),
+          consumeOtpSendAllowance(service, {
+            user: { phone: BANNED },
+            webhookId: `wh_${randomUUID()}`,
+          }),
         ),
       );
       expect(decisions.filter((d) => d.allowed)).toHaveLength(1);
@@ -58,15 +61,16 @@ describe("one-time send allowance", () => {
     }
   });
 
-  it("gives simultaneous deliveries of one webhook id one answer, and only one is not a replay", async () => {
+  it("lets only one of many simultaneous deliveries of one webhook id send", async () => {
     await createOtpSendAllowance(service, BANNED);
     const webhookId = `wh_${randomUUID()}`;
     const decisions = await Promise.all(
       Array.from({ length: 10 }, () =>
-        consumeOtpSendAllowance(service, { phone: BANNED, webhookId }),
+        consumeOtpSendAllowance(service, { user: { phone: BANNED }, webhookId }),
       ),
     );
-    expect(decisions.every((d) => d.allowed)).toBe(true);
+    expect(decisions.every((d) => d.reason === "ok")).toBe(true);
+    expect(decisions.filter((d) => d.allowed)).toHaveLength(1);
     expect(decisions.filter((d) => !d.replayed)).toHaveLength(1);
   });
 
@@ -75,7 +79,7 @@ describe("one-time send allowance", () => {
       sqlState: "42501",
     });
     await expect(
-      consumeOtpSendAllowance(anon(), { phone: BANNED, webhookId: "wh_anon" }),
+      consumeOtpSendAllowance(anon(), { user: { phone: BANNED }, webhookId: "wh_anon" }),
     ).rejects.toMatchObject({ sqlState: "42501" });
   });
 });

@@ -18,15 +18,31 @@ describe("phone gate wrappers", () => {
     expect(rpcCalls[0]?.args).toEqual({ p_phone: PHONE });
   });
 
-  it("passes the pending phone and the webhook id", async () => {
+  it("passes the hook's user object unchanged, with the webhook id", async () => {
     const decision = { allowed: true, reason: "ok", country: "PK", replayed: false };
     const { client, rpcCalls } = createFakeClient({
       "rpc:consume_otp_send_allowance": [{ data: decision, error: null }],
     });
-    expect(await consumeOtpSendAllowance(client, { phone: PHONE, webhookId: "wh_1" })).toEqual(
-      decision,
-    );
-    expect(rpcCalls[0]?.args).toEqual({ p_phone: PHONE, p_new_phone: "", p_webhook_id: "wh_1" });
+    const user = { id: "u1", phone: PHONE, new_phone: "923000000092" };
+    expect(await consumeOtpSendAllowance(client, { user, webhookId: "wh_1" })).toEqual(decision);
+    expect(rpcCalls[0]?.args).toEqual({ p_user: user, p_webhook_id: "wh_1" });
+  });
+
+  it("never lets a replay, or an answer without the replayed flag, look sendable", async () => {
+    const first = { allowed: true, reason: "ok", country: "PK" };
+    const { client } = createFakeClient({
+      "rpc:consume_otp_send_allowance": [
+        { data: { ...first, replayed: true }, error: null },
+        { data: first, error: null },
+      ],
+    });
+    const args = { user: { phone: PHONE }, webhookId: "wh_1" };
+    expect(await consumeOtpSendAllowance(client, args)).toEqual({
+      ...first,
+      allowed: false,
+      replayed: true,
+    });
+    expect((await consumeOtpSendAllowance(client, args)).allowed).toBe(false);
   });
 
   it("throws on database errors and empty answers, so callers fail closed", async () => {

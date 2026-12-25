@@ -1,4 +1,5 @@
 import type { MaholClient } from "./client";
+import type { Json } from "./database.types";
 import { MaholDbError, toMaholDbError } from "./errors";
 
 /**
@@ -18,11 +19,13 @@ export interface OtpAllowanceResult {
 }
 
 export interface OtpSendDecision {
+  /** Send exactly when this is true. Always false for a replay, whatever the first answer was. */
   allowed: boolean;
+  /** For a replay: the reason of the first answer (so it can be "ok" while `allowed` is false). */
   reason: OtpSendReason;
   /** ISO country code for the log line; null when the number was refused before the allowance. */
   country: string | null;
-  /** This webhook id was already answered. Never send a second message for it. */
+  /** This webhook id was already answered; its message was sent, or refused, the first time. */
   replayed: boolean;
 }
 
@@ -46,18 +49,21 @@ export async function createOtpSendAllowance(
   ) as OtpAllowanceResult;
 }
 
-/** SERVICE ROLE, server only: the Send SMS hook, after it verified the webhook signature. */
+/**
+ * SERVICE ROLE, server only: the Send SMS hook, after it verified the webhook signature. Pass the
+ * event's `user` object unchanged: the database reads the phone and any pending phone change from it.
+ */
 export async function consumeOtpSendAllowance(
   serviceClient: MaholClient,
-  args: { phone: string; newPhone?: string | null; webhookId: string },
+  args: { user: object; webhookId: string },
 ): Promise<OtpSendDecision> {
-  return unwrap(
+  const decision = unwrap(
     await serviceClient.rpc("consume_otp_send_allowance", {
-      p_phone: args.phone,
-      p_new_phone: args.newPhone ?? "",
+      p_user: args.user as Json,
       p_webhook_id: args.webhookId,
     }),
   ) as OtpSendDecision;
+  return { ...decision, allowed: decision.allowed === true && decision.replayed === false };
 }
 
 /** Admins only (own session, audited): lets a blocked number join again. False = wasn't blocked. */
