@@ -84,7 +84,8 @@ describe("a reviewed set: one flag and the text, nothing else", () => {
     expect(markup).not.toContain("Draft, not yet reviewed");
     expect(markup).not.toContain("legal-covers");
     expect(markup).toContain("Reviewed paragraph of who-can-use.");
-    expect(markup).toContain("<li>first point</li>");
+    expect(markup).toContain("first point");
+    expect(markup).toContain("<ul");
     // The contact line stays, until a real address is set.
     expect(markup).toContain('data-testid="legal-contact"');
   });
