@@ -1,22 +1,26 @@
 /**
- * Security headers (W2.8 M1; docs/DECISIONS.md 2026-12-12 promised a strict CSP in Phase 2).
+ * Security headers (W2.8 M1; enforced in Phase 2.5, G2).
  *
- *  - Enforced on every route (next.config.ts `headers()`): no framing (`X-Frame-Options: DENY` and
- *    `frame-ancestors 'none'`), `nosniff`, `strict-origin-when-cross-origin` (the S15 share page keeps
- *    `no-referrer`), and a Permissions-Policy that turns powerful features off (camera stays allowed
- *    for our own pages on /verify only).
- *  - The full Content-Security-Policy runs in REPORT-ONLY mode first. It is static (the same string for
- *    every response, set by next.config.ts `headers()`) and has no nonce: a nonce must be fresh per
- *    request, which forces dynamic rendering and breaks prerendered/CDN-cached pages (a nonce baked in
- *    at build time blocks every script on them; docs/DECISIONS.md 2026-12-22). Violations show in the
- *    browser console and, when Sentry is configured, in Sentry. Switch to enforcing once staging is clean.
+ *  - Enforced on every route (next.config.ts `headers()`): no framing (`X-Frame-Options: DENY` and the
+ *    policy's `frame-ancestors 'none'`), `nosniff`, `strict-origin-when-cross-origin` (the S15 share
+ *    page keeps `no-referrer`), and a Permissions-Policy that turns powerful features off (camera stays
+ *    allowed for our own pages on /verify only).
+ *  - The full Content-Security-Policy is ENFORCED, one header that also carries `frame-ancestors`. It is
+ *    static (the same string for every response, set by next.config.ts `headers()`) and has no nonce: a
+ *    nonce must be fresh per request, which forces dynamic rendering and breaks prerendered/CDN-cached
+ *    pages (a nonce baked in at build time blocks every script on them; docs/DECISIONS.md 2026-12-22).
+ *    Violations show in the browser console and, when Sentry is configured, in Sentry.
+ *  - Fast rollback: building with `CSP_MODE=report-only` sends the same policy as report-only again
+ *    (plus a standalone enforced `frame-ancestors`, so framing stays blocked). docs/runbooks/rollback.md.
  *
  * Pure functions, no Next.js imports, so next.config.ts, the proxy and the tests share them.
  */
 
 type Env = Record<string, string | undefined>;
 
+export const CSP_ENFORCED = "Content-Security-Policy";
 export const CSP_REPORT_ONLY = "Content-Security-Policy-Report-Only";
+const FRAME_ANCESTORS = "frame-ancestors 'none'";
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 /** `https://host[:port]` of a URL, or null when it isn't one. */
@@ -60,7 +64,7 @@ export interface CspInput {
   env?: Env;
 }
 
-/** The Content-Security-Policy (sent report-only for now); identical for every response. */
+/** The Content-Security-Policy; identical for every response. */
 export function buildCsp({ dev = false, env = process.env }: CspInput = {}): string {
   const supabase = originOf(env.NEXT_PUBLIC_SUPABASE_URL);
   const sentry = originOf(env.NEXT_PUBLIC_SENTRY_DSN?.replace(/\/\/[^@/]*@/, "//"));
@@ -110,15 +114,42 @@ export const PERMISSIONS_POLICY = OFF;
 /** /verify takes the CNIC and selfie photos (file inputs with `capture`; camera for our origin only). */
 export const PERMISSIONS_POLICY_VERIFY = OFF.replace("camera=()", "camera=(self)");
 
-/** Headers enforced on every route; later entries in next.config.ts may override per path. */
+/** Headers enforced on every route besides the CSP; later entries in next.config.ts may override per path. */
 export const ENFORCED_SECURITY_HEADERS: { key: string; value: string }[] = [
   { key: "X-Frame-Options", value: "DENY" },
-  // Enforced on its own so framing is blocked even while the full policy is report-only.
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
 ];
+
+export type CspMode = "enforce" | "report-only";
+
+/**
+ * The build-time switch (`CSP_MODE`, read when next.config.ts runs): only the exact value
+ * `report-only` turns enforcement off, so a typo can never weaken the policy.
+ */
+export function cspMode(env: Env = process.env): CspMode {
+  return env.CSP_MODE?.trim().toLowerCase() === "report-only" ? "report-only" : "enforce";
+}
+
+/**
+ * The CSP response header(s) for a build. Enforced: one `Content-Security-Policy` that includes
+ * `frame-ancestors`. Report-only rollback: the same policy under the report-only key, plus an enforced
+ * header with `frame-ancestors` alone, so framing stays blocked exactly as before Phase 2.5.
+ */
+export function cspHeaders({ dev = false, env = process.env }: CspInput = {}): {
+  key: string;
+  value: string;
+}[] {
+  const policy = buildCsp({ dev, env });
+  if (cspMode(env) === "report-only") {
+    return [
+      { key: CSP_REPORT_ONLY, value: policy },
+      { key: CSP_ENFORCED, value: FRAME_ANCESTORS },
+    ];
+  }
+  return [{ key: CSP_ENFORCED, value: policy }];
+}
 
 /**
  * L6: staging and production must know their public origin (share links, Open Graph, the OTP route's

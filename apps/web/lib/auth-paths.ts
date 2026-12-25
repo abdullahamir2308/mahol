@@ -65,10 +65,26 @@ export const SELF_GUARDING_API_ROUTES = [
 ] as const;
 
 /**
- * Routes anyone may open logged out. Everything else needs a session (and a finished onboarding,
- * except /onboarding itself). New public pages (e.g. legal pages) must be added here.
+ * The legal pages (apps/web/app/(legal)/): public and static, signed in or out. Each folder under
+ * `(legal)` must be listed here; a test fails when one is missing.
  */
-const PUBLIC_EXACT = new Set(["/", SIGN_IN_PATH, "/manifest.webmanifest", "/sw.js"]);
+export const LEGAL_PATHS = {
+  terms: "/terms",
+  privacy: "/privacy",
+  guidelines: "/guidelines",
+} as const;
+
+/**
+ * Routes anyone may open logged out. Everything else needs a session (and a finished onboarding,
+ * except /onboarding itself). New public pages must be added here.
+ */
+const PUBLIC_EXACT = new Set([
+  "/",
+  SIGN_IN_PATH,
+  ...Object.values(LEGAL_PATHS),
+  "/manifest.webmanifest",
+  "/sw.js",
+]);
 // "/share/": S15 family pages (token in the path, no sign-in; W2.5).
 const PUBLIC_PREFIXES = ["/p/", "/share/", "/auth/", "/api/", "/icons/", "/brand/", "/_next/"];
 

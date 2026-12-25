@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCsp,
+  CSP_ENFORCED,
+  CSP_REPORT_ONLY,
+  cspHeaders,
+  cspMode,
   ENFORCED_SECURITY_HEADERS,
   PERMISSIONS_POLICY,
   PERMISSIONS_POLICY_VERIFY,
@@ -74,10 +78,12 @@ describe("helpers", () => {
     const byKey = Object.fromEntries(ENFORCED_SECURITY_HEADERS.map((h) => [h.key, h.value]));
     expect(byKey).toMatchObject({
       "X-Frame-Options": "DENY",
-      "Content-Security-Policy": "frame-ancestors 'none'",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
     });
+    // The policy is sent by cspHeaders, once, with frame-ancestors inside it (no second CSP header).
+    expect(byKey).not.toHaveProperty("Content-Security-Policy");
+    expect(byKey).not.toHaveProperty("Content-Security-Policy-Report-Only");
     expect(PERMISSIONS_POLICY).toContain("camera=()");
     expect(PERMISSIONS_POLICY).toContain("geolocation=()");
     expect(PERMISSIONS_POLICY).toContain("microphone=()");
@@ -102,5 +108,41 @@ describe("siteUrlProblem (L6)", () => {
     expect(siteUrlProblem({})).toBeNull();
     expect(siteUrlProblem({ NEXT_PUBLIC_APP_ENV: "test" })).toBeNull();
     expect(siteUrlProblem({ VERCEL_ENV: "preview" })).toBeNull();
+  });
+});
+
+describe("cspHeaders and the build-time rollback switch", () => {
+  const env = { NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co" };
+
+  it("enforces by default: one Content-Security-Policy header that includes frame-ancestors", () => {
+    const headers = cspHeaders({ env });
+    expect(headers).toEqual([{ key: CSP_ENFORCED, value: buildCsp({ env }) }]);
+    expect(headers[0]!.value).toContain("frame-ancestors 'none'");
+    expect(headers.map((h) => h.key)).not.toContain(CSP_REPORT_ONLY);
+  });
+
+  it("CSP_MODE=report-only falls back to report-only, with framing still blocked", () => {
+    const headers = cspHeaders({ env: { ...env, CSP_MODE: "report-only" } });
+    expect(headers).toEqual([
+      { key: CSP_REPORT_ONLY, value: buildCsp({ env }) },
+      { key: CSP_ENFORCED, value: "frame-ancestors 'none'" },
+    ]);
+    // The standalone header is the very directive the full policy carries.
+    expect(buildCsp({ env })).toContain(headers[1]!.value);
+  });
+
+  it("only the exact value report-only turns enforcement off; a typo never weakens the policy", () => {
+    expect(cspMode({})).toBe("enforce");
+    expect(cspMode({ CSP_MODE: "" })).toBe("enforce");
+    expect(cspMode({ CSP_MODE: "enforce" })).toBe("enforce");
+    expect(cspMode({ CSP_MODE: "report_only" })).toBe("enforce");
+    expect(cspMode({ CSP_MODE: "off" })).toBe("enforce");
+    expect(cspMode({ CSP_MODE: " Report-Only " })).toBe("report-only");
+  });
+
+  it("is the same static string every time, with no nonce", () => {
+    const [first] = cspHeaders({ env });
+    expect(cspHeaders({ env })[0]).toEqual(first);
+    expect(first!.value).not.toMatch(/nonce|strict-dynamic/);
   });
 });

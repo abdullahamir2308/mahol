@@ -6,12 +6,22 @@ import { canHideFromMen, verificationState, type PhotoVisibility } from "@mahol/
 import { listMyBlocks, toMaholDbError } from "@mahol/db";
 import { TIME_ZONE } from "@mahol/i18n";
 import { Badge, buttonClassName, ToastProvider } from "@mahol/ui";
-import { BadgeCheck, ChevronRight, Download, EyeOff, LogOut, ShieldBan, UserX } from "lucide-react";
+import {
+  BadgeCheck,
+  ChevronRight,
+  Download,
+  EyeOff,
+  FileText,
+  LogOut,
+  ShieldBan,
+  UserX,
+} from "lucide-react";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getFormatter, getMessages, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LegalLinks } from "../../../(legal)/_components/legal-links";
 import { BlockedList } from "./_components/blocked-list";
 import { DeleteAccount } from "./_components/delete-account";
 import { PrivacyForm } from "./_components/privacy-form";
@@ -73,9 +83,11 @@ export default async function SafetySettingsPage({
   const exportFailed = (await searchParams).export === "failed";
   const { user, profile } = await requireOnboardedUser("/settings/safety");
   const supabase = await createSupabaseServerClient();
-  const [t, tAuth, messages, format, blocks, verificationRes] = await Promise.all([
+  const [t, tAuth, tLegal, tBrand, messages, format, blocks, verificationRes] = await Promise.all([
     getTranslations("safety"),
     getTranslations("auth"),
+    getTranslations("legalLinks"),
+    getTranslations("brand"),
     getMessages(),
     getFormatter(),
     // Only your own blocks (the blocked person is never told); the name follows the privacy rules.
@@ -168,6 +180,15 @@ export default async function SafetySettingsPage({
         description={t("account.signOutHint")}
       >
         <SignOutButton label={tAuth("signOut")} className="self-start" />
+      </Card>
+
+      <Card
+        id="legal-heading"
+        icon={<FileText className="size-5" />}
+        title={tLegal("heading")}
+        description={tLegal("settingsHint", { brand: tBrand("name") })}
+      >
+        <LegalLinks />
       </Card>
 
       <Card
