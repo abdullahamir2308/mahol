@@ -4,6 +4,8 @@
 begin;
 select plan(109);
 update public.app_settings set public_signup = true;
+-- Sends by earlier test runs would count towards the hourly limit (280_send_cap.test.sql).
+delete from private.sms_hook_decisions;
 
 -- Fixture phones: the seed's own reserved test numbers (local and CI only).
 select tests.create_user('pg_admin', 'male', 'admin');

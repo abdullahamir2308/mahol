@@ -10,8 +10,8 @@ import type { AddressInfo } from "node:net";
 const docker = (...args: string[]): string =>
   execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** The Auth container of the stack behind `apiUrl`: same CLI project as the gateway on that port. */
-function stackAuthContainer(apiUrl: string): string {
+/** The CLI project of the stack behind `apiUrl`: the one whose gateway publishes that port. */
+function stackProject(apiUrl: string): string {
   const port = new URL(apiUrl).port;
   const project = docker(
     "ps",
@@ -21,7 +21,13 @@ function stackAuthContainer(apiUrl: string): string {
     '{{.Label "com.supabase.cli.project"}}',
   ).split("\n")[0];
   if (!project) throw new Error(`no local Supabase stack publishes port ${port}`);
-  return `supabase_auth_${project}`;
+  return project;
+}
+
+/** Runs SQL as postgres in that stack's database: for the private schema, which the API doesn't expose. */
+export function stackSql(apiUrl: string, sql: string): string {
+  const db = `supabase_db_${stackProject(apiUrl)}`;
+  return docker("exec", db, "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-qAtc", sql);
 }
 
 export interface AuthServer {
@@ -34,7 +40,7 @@ export async function startAuthServer(
   apiUrl: string,
   overrides: Record<string, string>,
 ): Promise<AuthServer> {
-  const source = stackAuthContainer(apiUrl);
+  const source = `supabase_auth_${stackProject(apiUrl)}`;
   const [inspected] = JSON.parse(docker("inspect", source)) as [
     {
       Config: { Env: string[]; Image: string };

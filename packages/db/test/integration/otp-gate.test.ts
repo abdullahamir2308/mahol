@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import type { Database } from "../../src/database.types";
 import {
   adminLiftPhoneBlock,
@@ -81,6 +81,65 @@ describe("one-time send allowance", () => {
     await expect(
       consumeOtpSendAllowance(anon(), { user: { phone: BANNED }, webhookId: "wh_anon" }),
     ).rejects.toMatchObject({ sqlState: "42501" });
+  });
+});
+
+describe("hourly limit", () => {
+  const phones = (count: number, block: number) =>
+    Array.from({ length: count }, (_, i) => `9230000${block}${String(i).padStart(4, "0")}`);
+  const allow = (numbers: string[]) =>
+    Promise.all(numbers.map((phone) => createOtpSendAllowance(service, phone)));
+  const send = (phone: string) =>
+    consumeOtpSendAllowance(service, { user: { phone }, webhookId: `wh_${randomUUID()}` });
+  const setCap = (cap: number) => sql`update public.app_settings set sms_sends_per_hour = ${cap}`;
+  let before: number;
+
+  beforeAll(async () => {
+    const [row] = await sql<{ cap: number }[]>`
+      select sms_sends_per_hour as cap from public.app_settings`;
+    before = row!.cap;
+  });
+  beforeEach(() => sql`delete from private.sms_hook_decisions`);
+  afterAll(async () => {
+    await setCap(before);
+    await sql`delete from private.sms_hook_decisions`;
+    await sql`delete from private.otp_send_allowances`;
+  });
+
+  it("lets exactly the limit through when more allowed sends arrive at once", async () => {
+    const cap = 12;
+    await setCap(cap);
+    for (let round = 0; round < 3; round++) {
+      await sql`delete from private.sms_hook_decisions`;
+      const numbers = phones(20, 1);
+      await allow(numbers);
+      // With direct calls in between, which must neither count nor take a place.
+      const [announced, direct] = await Promise.all([
+        Promise.all(numbers.map(send)),
+        Promise.all(phones(20, 2).map(send)),
+      ]);
+      expect(announced.filter((d) => d.allowed)).toHaveLength(cap);
+      expect(announced.filter((d) => d.reason === "send_cap_reached")).toHaveLength(20 - cap);
+      expect(direct.every((d) => d.reason === "no_allowance")).toBe(true);
+      const [row] = await sql<{ n: number }[]>`
+        select count(*)::int as n from private.sms_hook_decisions where allowed`;
+      expect(row?.n).toBe(cap);
+    }
+  });
+
+  it("while its lock is held, direct calls don't wait, and an allowed send fails instead of going out", async () => {
+    await setCap(5);
+    const [phone, stranger] = phones(2, 3) as [string, string];
+    await allow([phone]);
+    await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended('sms_send_cap', 0))`;
+      expect((await send(stranger)).reason).toBe("no_allowance");
+      await expect(send(phone)).rejects.toMatchObject({ sqlState: "55P03" });
+    });
+    const sent = await sql`select 1 from private.sms_hook_decisions where allowed`;
+    expect(sent).toHaveLength(0);
+    // Nothing was recorded, so the allowance is still there; using it now is counted.
+    expect((await send(phone)).allowed).toBe(true);
   });
 });
 

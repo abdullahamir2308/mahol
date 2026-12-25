@@ -8,7 +8,6 @@ import { describe, it } from "node:test";
 import {
   BEFORE_USER_CREATED_URI,
   PLACEHOLDER_TWILIO,
-  SMS_RATE_LIMIT_MAX,
   AUTH_PER_IP_RATE_LIMITS,
   desiredPatch,
   diffLines,
@@ -19,6 +18,7 @@ import {
   readTestOtp,
   run,
 } from "./hosted-auth-config.mjs";
+import { SMS_RATE_LIMIT_MAX } from "./auth-sms-cap.mjs";
 
 const TOKEN = "fake-access-token-for-unit-tests";
 const REF = "hhptefoldwnxcgdwmewy";
@@ -137,6 +137,7 @@ describe("parseArgs", () => {
       env: "staging",
       dryRun: true,
       checkProject: false,
+      lowSmsLimit: false,
       help: false,
     });
     assert.equal(parseArgs(["--env=staging"]).env, "staging");
@@ -273,7 +274,9 @@ describe("apply", () => {
     assert.equal(first.code, 0, first.err);
     assert.match(first.out, /Applied and verified/);
     assert.match(first.out, /real numbers cannot receive an SMS/);
-    const [patch] = patches(api);
+    // The hourly SMS limit goes first, alone (auth-sms-cap.mjs; order tests in send-sms-hook.test.mjs).
+    const [limit, patch] = patches(api);
+    assert.deepEqual(JSON.parse(limit.body), { rate_limit_sms_sent: SMS_RATE_LIMIT_MAX });
     const body = JSON.parse(patch.body);
     assert.equal(body.site_url, "https://mahol-staging.vercel.app");
     assert.equal(
@@ -289,14 +292,14 @@ describe("apply", () => {
     assert.equal(body.hook_before_user_created_uri, BEFORE_USER_CREATED_URI);
     assert.equal(body.hook_send_sms_enabled, false, "a Postgres Send SMS hook is switched off");
     assert.ok(!("hook_send_sms_uri" in body));
-    assert.equal(body.rate_limit_sms_sent, SMS_RATE_LIMIT_MAX);
+    assert.ok(!("rate_limit_sms_sent" in body));
     assert.equal(body.rate_limit_otp, AUTH_PER_IP_RATE_LIMITS.rate_limit_otp);
     assert.equal(body.rate_limit_verify, AUTH_PER_IP_RATE_LIMITS.rate_limit_verify);
 
     const second = await invoke(["--env", "staging"], { api });
     assert.equal(second.code, 0);
     assert.match(second.out, /already up to date/);
-    assert.equal(patches(api).length, 1, "the second run sends no PATCH");
+    assert.equal(patches(api).length, 2, "the second run sends no PATCH");
   });
 
   it("fails when the API accepts the PATCH but ignores a key", async () => {
@@ -394,9 +397,12 @@ describe("desiredPatch", () => {
     assert.equal(Date.parse(desiredPatch(soon, opts).sms_test_otp_valid_until), NOW + 90 * DAY);
   });
 
-  it("lowers a high SMS rate limit and keeps a lower one", () => {
-    assert.equal(desiredPatch({ ...upToDate, rate_limit_sms_sent: 360 }, opts).rate_limit_sms_sent, 30);
-    assert.deepEqual(desiredPatch({ ...upToDate, rate_limit_sms_sent: 5 }, opts), {});
+  it("lowers a high SMS rate limit and keeps a lower one", async () => {
+    for (const [now, wanted] of [[360, 30], [5, 5]]) {
+      const api = fakeApi({ auth: { rate_limit_sms_sent: now } });
+      assert.equal((await invoke(["--env", "staging"], { api })).code, 0);
+      assert.equal(api.state.rate_limit_sms_sent, wanted);
+    }
   });
 
   it("diffLines redacts secret values and test OTP codes", () => {

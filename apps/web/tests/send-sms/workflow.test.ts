@@ -203,6 +203,22 @@ describeWithBash("deploy-staging.yml: Send SMS hook", () => {
   });
 });
 
+describe("deploy-staging.yml: Auth's hourly SMS limit", () => {
+  it("goes back down right after the direct-call check fails, whatever its exit code", () => {
+    const order = names(staging);
+    const check = "Check that direct OTP calls are refused (staging)";
+    const lower = "Put Auth's low hourly SMS limit back (staging)";
+    expect(order.indexOf(lower)).toBe(order.indexOf(check) + 1);
+    expect(step(staging, check)).toContain("        id: direct_otp\n");
+    expect(step(staging, lower)).toContain(
+      "        if: failure() && steps.direct_otp.outcome == 'failure'\n",
+    );
+    expect(step(staging, lower)).toContain(
+      "run: node scripts/supabase/hosted-auth-config.mjs --env staging --low-sms-limit\n",
+    );
+  });
+});
+
 describeWithBash("release.yml: Send SMS hook", () => {
   const rollbackAt = release.indexOf("\n  rollback:\n");
   const deployJob = release.slice(release.indexOf("\n  deploy:\n"), rollbackAt);
@@ -344,7 +360,7 @@ describeWithBash("deploy-staging.yml: the web app's server key", () => {
   /** curl that accepts only the key named in GOOD, which it reads from the headers on stdin. */
   const stub =
     'curl() { local headers; headers="$(cat)"; echo "curl $*" >> log.txt; ' +
-    'if [ -n "$GOOD" ] && [[ "$headers" == *"Bearer $GOOD"* ]]; then printf 200; else printf 401; fi; }';
+    'if [ -n "$GOOD" ] && [[ "$headers" == *"Bearer $GOOD"* ]]; then printf 200; else printf "${DENY:-401}"; fi; }';
   const check = (env: Record<string, string>) => {
     const result = run(script(staging, name), { ...keys, ...env }, stub);
     for (const text of [result.out, result.file("log.txt"), result.file("output")])
@@ -368,6 +384,13 @@ describeWithBash("deploy-staging.yml: the web app's server key", () => {
       expect(out).toContain("::warning title=SUPABASE_SECRET_KEY refused");
     },
   );
+
+  it.each(["000", "503"])("an answer of %s is no reason to fall back", (status) => {
+    const { code, out, file } = check({ GOOD: "fake-service-key", DENY: status });
+    expect(code).toBe(1);
+    expect(file("output")).toBe("");
+    expect(out).toContain("::error title=Server key not checked");
+  });
 
   it("stops the deploy when neither key works, before the web is deployed", () => {
     const { code, out, file } = check({ GOOD: "" });
