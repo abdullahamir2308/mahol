@@ -39,7 +39,7 @@ end $$;
 select pg_temp.clear();
 
 -- ======================================== off: exactly as before ===============================
--- G4 (20261226120000) switched the notices on; the "off" section below is what setting it back gives.
+-- G4 (20261226140000) switched the notices on; the "off" section below is what setting it back gives.
 select is((select moderation_notices from public.app_settings), true, 'notices are on after the G4 migration');
 update public.app_settings set moderation_notices = false;
 select pg_temp.act('plan', tests.plan_id('MN 1'), 'hide_content');

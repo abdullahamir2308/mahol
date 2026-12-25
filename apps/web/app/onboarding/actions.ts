@@ -2,6 +2,7 @@
 
 import { firstErrorByField, onboardingSubmitSchema, safeNextPath } from "@mahol/core";
 import { completeOnboarding as completeOnboardingRpc, MaholDbError } from "@mahol/db";
+import { LEGAL_TEXT_VERSION } from "@mahol/i18n/legal";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -10,8 +11,8 @@ import { trackServer } from "../../lib/analytics/server";
 import { getSessionUser } from "../../lib/auth";
 import { GATE_COOKIE, ONBOARDED_COOKIE, onboardingPath, signInPath } from "../../lib/auth-paths";
 import { onboardedCookieOptions } from "../../lib/auth-profile";
-import { gateCookieOptions } from "../../lib/auth-profile-gate";
-import { bindUser, withActionContext } from "../../lib/log";
+import { gateCookieOptions, gateHint } from "../../lib/auth-profile-gate";
+import { bindUser, logger, withActionContext } from "../../lib/log";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
 import { onboardingErrorsFromDb, toOnboardingErrors, type OnboardingErrors } from "./errors";
 
@@ -52,6 +53,15 @@ const saveOnboarding = withActionContext(
     // `data.legalVersion` is the version the person ticked the box for; the RPC records it.
     const data = parsed.data;
 
+    // Never record an acceptance of a text this build doesn't show (docs/runbooks/deploy.md, "Terms").
+    if (data.legalVersion !== LEGAL_TEXT_VERSION) {
+      logger.error("legal.text_version_mismatch", {
+        published: data.legalVersion,
+        compiled: LEGAL_TEXT_VERSION,
+      });
+      return { errors: { form: "save_failed" } };
+    }
+
     const supabase = await createSupabaseServerClient();
     try {
       await completeOnboardingRpc(supabase, data);
@@ -68,7 +78,8 @@ const saveOnboarding = withActionContext(
     cookieStore.set(ONBOARDED_COOKIE, user.id, onboardedCookieOptions());
     // complete_onboarding needs an active account and recorded the acceptance in the same transaction,
     // so the hint of the account gate is true right now (lib/auth-profile-gate.ts).
-    cookieStore.set(GATE_COOKIE, user.id, gateCookieOptions());
+    const hint = gateHint(user.id, data.legalVersion);
+    if (hint) cookieStore.set(GATE_COOKIE, hint, gateCookieOptions());
 
     const { data: city } = await supabase
       .from("cities")

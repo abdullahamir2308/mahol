@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const USER = { id: "00000000-0000-4000-8000-0000000000aa" };
 
 const mocks = vi.hoisted(() => ({
+  logError: vi.fn(),
   user: null as { id: string } | null,
   rpc: vi.fn(),
   cookieSet: vi.fn(),
@@ -18,13 +19,14 @@ vi.mock("../../../lib/supabase/server", () => ({
 vi.mock("../../../lib/log", () => ({
   withActionContext: (_name: string, fn: unknown) => fn,
   bindUser: async () => undefined,
+  logger: { error: mocks.logError },
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: mocks.cookieSet }) }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 const { acceptTerms } = await import("./actions");
 
-const valid = { accepted: true, version: "2026-12-draft-1", locale: "ur" };
+const valid = { accepted: true, version: "draft-1", locale: "ur" };
 
 /** What `get_my_account_status` answers after the acceptance. */
 function status(value: string, accepted = true) {
@@ -43,6 +45,8 @@ beforeEach(() => {
     );
   mocks.cookieSet.mockReset();
   mocks.redirect.mockClear();
+  mocks.logError.mockClear();
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test-only-server-key");
 });
 
 describe("acceptTerms (the consent screen's server action)", () => {
@@ -54,9 +58,21 @@ describe("acceptTerms (the consent screen's server action)", () => {
     });
     expect(mocks.cookieSet).toHaveBeenCalledWith(
       "mahol-gate",
-      USER.id,
+      expect.stringMatching(/^\d+~draft-1~[\w-]+$/),
       expect.objectContaining({ maxAge: 120, httpOnly: true }),
     );
+  });
+
+  it("records nothing when the published version is not the text this build shows", async () => {
+    expect(await acceptTerms({ ...valid, version: "2027-01" }, "/plans")).toEqual({
+      error: "save_failed",
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+    expect(mocks.logError).toHaveBeenCalledWith("legal.text_version_mismatch", {
+      published: "2027-01",
+      compiled: "draft-1",
+    });
   });
 
   it("nothing is recorded without the tick, with a malformed version or for a stranger's locale", async () => {

@@ -66,7 +66,8 @@ export function ReportActions({
   const gone = accountDeleted || (copy?.accountDeleted ?? false);
   const actions = actionsForReport(targetType, {
     accountDeleted: gone,
-    canBan: copy?.canBan ?? true,
+    // A deleted account can be banned only once its kept copy was opened and holds a number.
+    canBan: copy?.canBan ?? false,
   });
 
   function reset() {

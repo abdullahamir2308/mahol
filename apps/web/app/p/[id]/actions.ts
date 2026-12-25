@@ -2,6 +2,7 @@
 
 import { trackServer } from "@/lib/analytics/server";
 import { requireOnboardedUser } from "@/lib/auth";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { withActionContext } from "@/lib/log";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
@@ -35,6 +36,7 @@ export const joinPlanAction = withActionContext(
 
     // Signed out -> sign-in, unfinished profile -> onboarding; both come back to this plan.
     const { user } = await requireOnboardedUser(`/p/${planId}`);
+    await enforceAccountGate();
     const supabase = await createSupabaseServerClient();
 
     const outcome = await performJoin(supabase, planId);

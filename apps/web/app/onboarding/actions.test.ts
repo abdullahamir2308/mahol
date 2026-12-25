@@ -9,6 +9,7 @@ const I = [
 ];
 
 const mocks = vi.hoisted(() => ({
+  logError: vi.fn(),
   user: null as { id: string } | null,
   rpc: vi.fn(),
   from: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("../../lib/supabase/server", () => ({
 vi.mock("../../lib/log", () => ({
   withActionContext: (_name: string, fn: unknown) => fn,
   bindUser: async () => undefined,
+  logger: { error: mocks.logError },
 }));
 vi.mock("../../lib/analytics/server", () => ({ trackServer: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: mocks.cookieSet }) }));
@@ -43,7 +45,7 @@ const valid = {
   interestIds: I,
   locale: "ur",
   termsAccepted: true,
-  legalVersion: "2026-12-draft-1",
+  legalVersion: "draft-1",
 };
 
 function citySlugQuery() {
@@ -62,6 +64,8 @@ describe("completeOnboarding (server action)", () => {
     mocks.cookieSet.mockReset();
     mocks.after.mockReset();
     mocks.redirect.mockClear();
+    mocks.logError.mockClear();
+    vi.stubEnv("SUPABASE_SECRET_KEY", "test-only-server-key");
   });
 
   it("saves through the atomic RPC, sets cookies and redirects to next", async () => {
@@ -75,7 +79,7 @@ describe("completeOnboarding (server action)", () => {
       p_city_id: CITY,
       p_interest_ids: I,
       p_locale: "ur",
-      p_legal_version: "2026-12-draft-1",
+      p_legal_version: "draft-1",
     });
     expect(mocks.cookieSet).toHaveBeenCalledWith(
       expect.objectContaining({ name: "NEXT_LOCALE", value: "ur" }),
@@ -84,10 +88,18 @@ describe("completeOnboarding (server action)", () => {
     // The account gate hint is set too, so the first signed-in page does not ask again (<= 120 s).
     expect(mocks.cookieSet).toHaveBeenCalledWith(
       "mahol-gate",
-      USER.id,
+      expect.stringMatching(/^\d+~draft-1~[\w-]+$/),
       expect.objectContaining({ maxAge: 120, httpOnly: true }),
     );
     expect(mocks.after).toHaveBeenCalledTimes(1);
+  });
+
+  it("records nothing when the published version is not the text this build shows", async () => {
+    const result = await completeOnboarding({ ...valid, legalVersion: "2027-01" }, "/p/1");
+    expect(result).toEqual({ errors: { form: "save_failed" } });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+    expect(mocks.logError).toHaveBeenCalledWith("legal.text_version_mismatch", expect.anything());
   });
 
   it("isAdult: false writes nothing", async () => {

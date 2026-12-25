@@ -2,6 +2,7 @@
 
 import { consentSchema, firstErrorByField, safeNextPath, type ConsentField } from "@mahol/core";
 import { acceptLegalTerms, MaholDbError } from "@mahol/db";
+import { LEGAL_TEXT_VERSION } from "@mahol/i18n/legal";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "../../../lib/auth";
@@ -11,8 +12,8 @@ import {
   GATE_COOKIE,
   signInPath,
 } from "../../../lib/auth-paths";
-import { gateCookieOptions, readAccountGate } from "../../../lib/auth-profile-gate";
-import { bindUser, withActionContext } from "../../../lib/log";
+import { gateCookieOptions, gateHint, readAccountGate } from "../../../lib/auth-profile-gate";
+import { bindUser, logger, withActionContext } from "../../../lib/log";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import type { ConsentErrorCode } from "./errors";
 
@@ -53,6 +54,15 @@ const save = withActionContext(
       return { error: code.accepted ? "terms_required" : "terms_outdated" };
     }
 
+    // Never record an acceptance of a text this build doesn't show (docs/runbooks/deploy.md, "Terms").
+    if (parsed.data.version !== LEGAL_TEXT_VERSION) {
+      logger.error("legal.text_version_mismatch", {
+        published: parsed.data.version,
+        compiled: LEGAL_TEXT_VERSION,
+      });
+      return { error: "save_failed" };
+    }
+
     const supabase = await createSupabaseServerClient();
     try {
       await acceptLegalTerms(supabase, parsed.data.version, parsed.data.locale);
@@ -68,9 +78,9 @@ const save = withActionContext(
     // Accepted just now: the proxy can skip its database read for a while (lib/auth-profile-gate.ts).
     // Only for an active account: the database lets a paused person record an acceptance too, and the
     // hint must never say "active" for them.
-    if ((await readAccountGate(supabase))?.route === "ok") {
-      (await cookies()).set(GATE_COOKIE, user.id, gateCookieOptions());
-    }
+    const gate = await readAccountGate(supabase);
+    const hint = gate?.route === "ok" ? gateHint(user.id, gate.legalVersion) : null;
+    if (hint) (await cookies()).set(GATE_COOKIE, hint, gateCookieOptions());
     return { redirectTo: next };
   },
 );

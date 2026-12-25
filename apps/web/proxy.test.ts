@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { gateHint, gateHintIsFor } from "./lib/auth-profile-gate";
 import { GATE_COOKIE, ONBOARDED_COOKIE, PATHNAME_HEADER } from "./lib/auth-paths";
 
 const USER = "00000000-0000-4000-8000-000000000001";
@@ -71,6 +72,7 @@ function location(response: Response): string | null {
 }
 
 beforeEach(() => {
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test-only-server-key");
   state.userId = null;
   state.profile = null;
   state.profileError = null;
@@ -207,14 +209,16 @@ describe("proxy: account gate (Phase 2.5, G4)", () => {
     expect(location(response)).toBeNull();
     expect(state.gateReads).toBe(1);
     const hint = response.cookies.get(GATE_COOKIE);
-    expect(hint?.value).toBe(USER);
+    expect(gateHintIsFor(hint?.value, USER)).toBe(true);
     expect(hint?.httpOnly).toBe(true);
     expect(hint?.maxAge).toBe(120);
   });
 
   it("asks the database nothing while a hint for this user is fresh", async () => {
     state.gate = { status: "banned", legal_version: "v1", legal_accepted: true };
-    const response = await proxy(request("/plans", { ...onboardedCookies, [GATE_COOKIE]: USER }));
+    const response = await proxy(
+      request("/plans", { ...onboardedCookies, [GATE_COOKIE]: gateHint(USER, "v1")! }),
+    );
     expect(location(response)).toBeNull();
     expect(state.gateReads).toBe(0);
   });
@@ -222,7 +226,7 @@ describe("proxy: account gate (Phase 2.5, G4)", () => {
   it("ignores a hint that belongs to someone else", async () => {
     state.gate = { status: "active", legal_version: "v2", legal_accepted: false };
     const response = await proxy(
-      request("/plans", { ...onboardedCookies, [GATE_COOKIE]: "someone-else" }),
+      request("/plans", { ...onboardedCookies, [GATE_COOKIE]: gateHint("someone-else", "v1")! }),
     );
     expect(state.gateReads).toBe(1);
     expect(location(response)).toBe(`/consent?next=${encodeURIComponent("/plans")}`);

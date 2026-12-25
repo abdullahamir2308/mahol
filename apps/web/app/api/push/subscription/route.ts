@@ -1,3 +1,4 @@
+import { passesAccountGate } from "@/lib/auth-profile-enforce";
 import { withRequestContext } from "@/lib/log";
 import { PUSH_DEVICE_COOKIE, pushDeviceCookieOptions } from "@/lib/push/device-cookie";
 import { deletePushSubscription, readJsonBody, savePushSubscription } from "@/lib/push/server";
@@ -27,6 +28,7 @@ export const POST = withRequestContext("/api/push/subscription", async (request:
   if (!parsed.success) return reply(400, { error: "invalid_subscription" });
   const session = await signedIn();
   if (!session) return reply(401, { error: "not_authenticated" });
+  if (!(await passesAccountGate())) return reply(403, { error: "account_gate" });
 
   const status = await savePushSubscription(
     session.db,

@@ -11,7 +11,7 @@ import {
   onboardingPath,
 } from "./auth-paths";
 import { isProfileOnboarded } from "./auth-profile";
-import { gateHintIsFor } from "./auth-profile-gate";
+import { gateHintIsFor, readAccountGate } from "./auth-profile-gate";
 import { createSupabaseServerClient } from "./supabase/server";
 
 /**
@@ -39,4 +39,18 @@ export async function enforceAccountGate(): Promise<void> {
   // Not accepted yet: new accounts do that inside onboarding, everyone else on the consent screen.
   const profile = await getMyProfile();
   redirect(isProfileOnboarded(profile) ? consentPath(here) : onboardingPath(here));
+}
+
+/**
+ * The same question for API routes, which answer with a status instead of a redirect. False when the
+ * account may not pass or the answer can't be read. True for signed-out callers, whom the route
+ * refuses itself.
+ */
+export async function passesAccountGate(): Promise<boolean> {
+  const user = await getSessionUser();
+  if (!user) return true;
+  const jar = await cookies();
+  if (gateHintIsFor(jar.get(GATE_COOKIE)?.value, user.id)) return true;
+  const gate = await readAccountGate(await createSupabaseServerClient());
+  return gate?.route === "ok";
 }

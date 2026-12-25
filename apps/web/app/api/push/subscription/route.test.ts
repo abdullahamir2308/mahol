@@ -10,8 +10,10 @@ const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
   save: vi.fn(),
   remove: vi.fn(),
+  passes: vi.fn(),
 }));
 
+vi.mock("@/lib/auth-profile-enforce", () => ({ passesAccountGate: mocks.passes }));
 vi.mock("@/lib/log", () => ({ withRequestContext: (_route: string, fn: unknown) => fn }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
@@ -46,6 +48,7 @@ const call = (
   );
 
 beforeEach(() => {
+  mocks.passes.mockReset().mockResolvedValue(true);
   mocks.user = { id: ME };
   mocks.save.mockReset().mockResolvedValue("saved");
   mocks.remove.mockReset().mockResolvedValue(undefined);
@@ -117,5 +120,14 @@ describe("DELETE /api/push/subscription", () => {
       (await call(DELETE, { endpoint: ENDPOINT }, { "content-type": "text/plain" })).status,
     ).toBe(415);
     expect(mocks.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("the account gate on /api/push/subscription", () => {
+  it("saves nothing for someone who may not pass, but still lets them unsubscribe", async () => {
+    mocks.passes.mockResolvedValue(false);
+    expect((await call(POST, body)).status).toBe(403);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect((await call(DELETE, { endpoint: ENDPOINT })).status).toBe(200);
   });
 });

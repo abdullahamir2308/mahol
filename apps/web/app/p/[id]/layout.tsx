@@ -1,6 +1,7 @@
 import { DesktopTopBar } from "@/app/(shell)/_components/desktop-top-bar";
 import { LanguageSwitcher } from "@/app/(shell)/_components/language-switcher";
 import { getSessionUser } from "@/lib/auth";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { pickMessages } from "@mahol/i18n";
 import { Mark, ToastProvider } from "@mahol/ui";
 import { NextIntlClientProvider } from "next-intl";
@@ -15,6 +16,8 @@ import type { ReactNode } from "react";
  * (join and share); the rest of the page is server-rendered with no client JavaScript.
  */
 export default async function PlanLayout({ children }: { children: ReactNode }) {
+  // Public to signed-out visitors; with a session, the same account gate as the rest of the app.
+  await enforceAccountGate();
   const [t, brand, messages, user] = await Promise.all([
     getTranslations("shell"),
     getTranslations("brand"),

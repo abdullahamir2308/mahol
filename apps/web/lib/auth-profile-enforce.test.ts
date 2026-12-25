@@ -35,7 +35,8 @@ vi.mock("./supabase/server", () => ({
   }),
 }));
 
-const { enforceAccountGate } = await import("./auth-profile-enforce");
+const { enforceAccountGate, passesAccountGate } = await import("./auth-profile-enforce");
+const { gateHint } = await import("./auth-profile-gate");
 
 const onboarded = {
   first_name: "Ali",
@@ -46,6 +47,7 @@ const onboarded = {
 };
 
 beforeEach(() => {
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test-only-server-key");
   mocks.user = USER;
   mocks.cookie = undefined;
   mocks.gate = { status: "active", legal_version: "v1", legal_accepted: true };
@@ -58,14 +60,14 @@ beforeEach(() => {
 
 describe("enforceAccountGate (the layouts' second line behind the proxy)", () => {
   it("costs no database read while the hint for this user is fresh", async () => {
-    mocks.cookie = USER.id;
+    mocks.cookie = gateHint(USER.id, "v1")!;
     mocks.gate = { status: "banned", legal_version: "v1", legal_accepted: true };
     await expect(enforceAccountGate()).resolves.toBeUndefined();
     expect(mocks.gateReads).toBe(0);
   });
 
   it("ignores a hint that belongs to someone else", async () => {
-    mocks.cookie = "someone-else";
+    mocks.cookie = gateHint("someone-else", "v1")!;
     mocks.gate = { status: "banned", legal_version: "v1", legal_accepted: true };
     await expect(enforceAccountGate()).rejects.toThrow(
       `REDIRECT /account-status?next=${encodeURIComponent("/plans?tab=going")}`,
@@ -115,5 +117,15 @@ describe("enforceAccountGate (the layouts' second line behind the proxy)", () =>
     mocks.user = null;
     await expect(enforceAccountGate()).resolves.toBeUndefined();
     expect(mocks.gateReads).toBe(0);
+  });
+});
+
+describe("passesAccountGate (API routes)", () => {
+  it("is true only for an active account that accepted, and false when it can't be read", async () => {
+    expect(await passesAccountGate()).toBe(true);
+    mocks.gate = { status: "active", legal_version: "v2", legal_accepted: false };
+    expect(await passesAccountGate()).toBe(false);
+    mocks.gateError = true;
+    expect(await passesAccountGate()).toBe(false);
   });
 });

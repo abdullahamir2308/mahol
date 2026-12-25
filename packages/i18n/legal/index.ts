@@ -12,6 +12,13 @@ export * from "./types";
  */
 export const CONTACT_ADDRESS: string | null = null;
 
+/**
+ * The version of the text compiled into this build, as published in the database
+ * (`private.publish_legal_version`). The web app records an acceptance only when the two match. Change
+ * it together with the text, and deploy the web before publishing (docs/runbooks/deploy.md, "Terms").
+ */
+export const LEGAL_TEXT_VERSION = "draft-1";
+
 const SETS: Record<Locale, LegalSet> = { en, ur };
 
 /** The legal documents for a language. */

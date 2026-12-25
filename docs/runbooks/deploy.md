@@ -242,6 +242,15 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 
 Changes to `seed.sql` therefore do not reach staging automatically. Demo plan dates are relative to the seed run, so they age. To re-seed staging (Abdullah, or a session with his OK; never production): in the dashboard SQL editor delete the seed users, `delete from auth.users where raw_user_meta_data ->> 'seed' = 'true';` (profiles, interests links, plans and memberships cascade), and the 13 demo interests listed under "Demo interests" in `seed.sql` (`delete from public.interests where slug in (...)`; their slugs are unique, so the seed fails while they exist), then run Deploy staging.
 
+## Terms: publishing a new version
+
+The legal text is compiled into the web app (`packages/i18n/legal`, `LEGAL_TEXT_VERSION`). The version people accept is in the database. The app records an acceptance only when the two match, so keep this order:
+
+1. Change the text and `LEGAL_TEXT_VERSION` in one pull request, and **deploy the web with the new text first**.
+2. **Then publish**: `select private.publish_legal_version('<the same version>', p_is_placeholder => false);`.
+
+Between the two steps (and if they are done the wrong way round) nobody can accept: `/consent` and onboarding say the choice could not be saved, and the web logs `legal.text_version_mismatch`. Do step 2 right after step 1.
+
 ## Opening public sign-up
 
 Sign-up is invite-only by default, and two switches control it. **Flip both** to open it, and both to close it again:

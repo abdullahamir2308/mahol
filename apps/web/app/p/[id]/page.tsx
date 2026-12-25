@@ -1,5 +1,6 @@
 import type { PlanViewSource } from "@/lib/analytics";
 import { getSessionUser } from "@/lib/auth";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
 import { CURRENCY, TIME_ZONE } from "@mahol/i18n";
@@ -104,6 +105,8 @@ export default async function PlanPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   // Anything that isn't a plan id is "not available" (same page as a plan the viewer may not see).
   if (!uuidSchema.safeParse(id).success) notFound();
+  // The layout checks too, but a layout is not re-run on a client navigation.
+  await enforceAccountGate();
 
   const locale = await getLocale();
   const [supabase, user] = await Promise.all([createSupabaseServerClient(), getSessionUser()]);

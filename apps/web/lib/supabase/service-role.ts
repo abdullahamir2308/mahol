@@ -12,6 +12,7 @@
 import "server-only";
 import type { Database } from "@mahol/db";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createHmac } from "node:crypto";
 import { supabasePublicEnv } from "./env";
 
 type Env = Record<string, string | undefined>;
@@ -19,6 +20,15 @@ type Env = Record<string, string | undefined>;
 /** The service-role (secret) key, or undefined. New-style `sb_secret_…` keys are preferred. */
 export function serverSecretKey(env: Env = process.env): string | undefined {
   return env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
+}
+
+/**
+ * A key for one server-side purpose, derived from the service-role key so no new secret is needed and
+ * the key itself never leaves this module. null without the service-role key.
+ */
+export function derivedServerKey(purpose: "gate-hint", env: Env = process.env): Buffer | null {
+  const key = serverSecretKey(env);
+  return key ? createHmac("sha256", key).update(`mahol:${purpose}:v1`).digest() : null;
 }
 
 export type ServiceRoleClient = SupabaseClient<Database>;

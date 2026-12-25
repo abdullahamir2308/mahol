@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MaholClient } from "@mahol/db";
 import {
   GATE_HINT_SECONDS,
   gateCookieOptions,
+  gateHint,
   gateHintIsFor,
   readAccountGate,
 } from "./auth-profile-gate";
@@ -18,6 +19,11 @@ const client = (answer: { data?: unknown; error?: { message: string } | null } |
     },
   }) as unknown as MaholClient;
 
+beforeEach(() => {
+  vi.stubEnv("SUPABASE_SECRET_KEY", "test-only-server-key");
+});
+afterEach(() => vi.unstubAllEnvs());
+
 describe("the gate hint", () => {
   it("lives two minutes: that is the staleness bound of a ban, a suspension or a new terms version", () => {
     expect(GATE_HINT_SECONDS).toBe(120);
@@ -29,11 +35,42 @@ describe("the gate hint", () => {
     });
   });
 
-  it("only counts for the user it names", () => {
-    expect(gateHintIsFor(USER, USER)).toBe(true);
-    expect(gateHintIsFor("someone-else", USER)).toBe(false);
-    expect(gateHintIsFor("", USER)).toBe(false);
-    expect(gateHintIsFor(undefined, USER)).toBe(false);
+  const NOW = 1_800_000_000_000;
+
+  it("counts for the user it names until it expires", () => {
+    const hint = gateHint(USER, "draft-1", NOW)!;
+    expect(gateHintIsFor(hint, USER, NOW)).toBe(true);
+    expect(gateHintIsFor(hint, USER, NOW + 119_000)).toBe(true);
+    expect(gateHintIsFor(hint, USER, NOW + 120_000)).toBe(false);
+  });
+
+  it("is refused for another user", () => {
+    expect(gateHintIsFor(gateHint(USER, "draft-1", NOW)!, "someone-else", NOW)).toBe(false);
+  });
+
+  it("is refused when forged: the bare user id, a stretched expiry, another version or key", () => {
+    const [expires, version, signature] = gateHint(USER, "draft-1", NOW)!.split("~");
+    for (const forged of [
+      USER,
+      "",
+      `${Number(expires) + 60_000}~${version}~${signature}`,
+      `${expires}~draft-2~${signature}`,
+      `${expires}~${version}~AAAA`,
+      `${expires}~${version}~${signature}~more`,
+    ]) {
+      expect(gateHintIsFor(forged, USER, NOW), forged).toBe(false);
+    }
+    const hint = gateHint(USER, "draft-1", NOW)!;
+    vi.stubEnv("SUPABASE_SECRET_KEY", "a-different-key");
+    expect(gateHintIsFor(hint, USER, NOW)).toBe(false);
+  });
+
+  it("is neither made nor believed without the server key", () => {
+    const hint = gateHint(USER, "draft-1", NOW)!;
+    vi.stubEnv("SUPABASE_SECRET_KEY", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    expect(gateHint(USER, "draft-1", NOW)).toBeNull();
+    expect(gateHintIsFor(hint, USER, NOW)).toBe(false);
   });
 });
 
@@ -44,6 +81,7 @@ describe("readAccountGate", () => {
       route: "ok",
       status: "active",
       legalAccepted: true,
+      legalVersion: "v1",
     });
     expect((await readAccountGate(client({ data: { ...ok, legal_accepted: false } })))?.route).toBe(
       "consent",

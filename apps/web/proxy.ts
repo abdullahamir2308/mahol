@@ -13,7 +13,12 @@ import {
   signInPath,
 } from "./lib/auth-paths";
 import { isProfileOnboarded, ONBOARDING_COLUMNS, onboardedCookieOptions } from "./lib/auth-profile";
-import { gateCookieOptions, gateHintIsFor, readAccountGate } from "./lib/auth-profile-gate";
+import {
+  gateCookieOptions,
+  gateHint,
+  gateHintIsFor,
+  readAccountGate,
+} from "./lib/auth-profile-gate";
 import { REQUEST_ID_HEADER, resolveRequestId } from "./lib/log/context";
 import { updateSession } from "./lib/supabase/proxy";
 
@@ -73,7 +78,7 @@ export async function proxy(request: NextRequest) {
   // `accepted` stays null when the database can't be read: the request goes on (the layouts check
   // again and fail closed) rather than locking everyone out of a page the database would still serve.
   let accepted: boolean | null = true;
-  let verified = false;
+  let hint: string | null = null;
   if (!gateHintIsFor(request.cookies.get(GATE_COOKIE)?.value, userId)) {
     const gate = await readAccountGate(session.supabase);
     if (!gate) {
@@ -84,16 +89,16 @@ export async function proxy(request: NextRequest) {
       return redirectTo(ACCOUNT_DELETED_PATH);
     } else {
       accepted = gate.route === "ok";
-      verified = accepted;
+      if (accepted) hint = gateHint(userId, gate.legalVersion);
     }
   }
 
   // The hint is written on the request too, so this request's layouts see it and don't ask again.
   const withHint = (response: NextResponse) => {
-    if (verified) response.cookies.set(GATE_COOKIE, userId, gateCookieOptions());
+    if (hint) response.cookies.set(GATE_COOKIE, hint, gateCookieOptions());
     return response;
   };
-  if (verified) request.cookies.set(GATE_COOKIE, userId);
+  if (hint) request.cookies.set(GATE_COOKIE, hint);
 
   // New accounts accept the terms inside onboarding, so onboarding itself needs no acceptance.
   if (isOnboardingPath(pathname)) return withHint(pass());

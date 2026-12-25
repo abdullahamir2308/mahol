@@ -1,5 +1,6 @@
 import { getMyProfile, getSessionUser, type MyProfile } from "@/lib/auth";
 import { isProfileOnboarded } from "@/lib/auth-profile";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { MaholClient } from "@mahol/db";
 import type { User } from "@supabase/supabase-js";
@@ -20,6 +21,8 @@ export async function getActor(): Promise<Actor> {
   if (!user) return { ok: false, code: "not_authenticated" };
   const profile = await getMyProfile();
   if (!profile || !isProfileOnboarded(profile)) return { ok: false, code: "profile_incomplete" };
+  // Actions can be posted without rendering a layout, so each checks the account gate itself.
+  await enforceAccountGate();
   const client: MaholClient = await createSupabaseServerClient();
   return { ok: true, user, profile, client };
 }

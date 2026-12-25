@@ -201,3 +201,10 @@ Context: Supabase Auth's project-wide hourly SMS limit (30) counts every call to
 - **Not chosen:** Auth's built-in captcha. Auth would then check the Turnstile token itself. A token works only once, so `/auth/otp` could no longer check it before touching the database, and the staging smoke run, which signs in without a token, would need another way in. Also not chosen: leaving Auth's limit at 30 (keeps the weakness), or raising it without a limit of our own (no ceiling on cost).
 - **What remains:** someone who passes Turnstile and stays under the per-number and per-address limits from many addresses can use up our limit with real sends, which blocks sign-in and costs up to that many messages an hour. And if the hook is switched off by hand without lowering Auth's limit first, direct calls can send at our cost until someone notices (docs/runbooks/deploy.md, "Hourly message limit").
 Owner: Orchestrator. Revisit: when a message provider account exists.
+
+## 2026-12-26 — The consent gate covers the web app, not direct API calls
+Context: acceptance of the terms is checked by the web app (proxy, layouts, pages and server actions). Someone who signs in can also call the database API with their own token and skip those screens.
+- **Decision:** leave direct API calls outside the consent gate. RLS and the RPCs still decide what an account may read and write, and paused, banned and deleted accounts are refused there. Nothing is ever recorded as accepted without the person's own call.
+- **Also:** the gate's cached "yes" is a signed cookie valid for 120 seconds; without the server key nothing is cached.
+- **Not chosen:** checking acceptance in every policy and RPC (a large change to all write paths for someone who is deliberately bypassing their own screen).
+Owner: Claude (engineering choice, not Abdullah's). Revisit: when a second client (the Android app) is built, or if counsel requires acceptance to be enforced in the database.

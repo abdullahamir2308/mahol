@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
   count: vi.fn(),
+  passes: vi.fn(),
 }));
 
+vi.mock("@/lib/auth-profile-enforce", () => ({ passesAccountGate: mocks.passes }));
 vi.mock("@/lib/log", () => ({ withRequestContext: (_route: string, fn: unknown) => fn }));
 vi.mock("@/lib/auth", () => ({ getSessionUser: async () => mocks.user }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({}) }));
@@ -15,6 +17,7 @@ const request = () => new Request("http://localhost/api/notifications/unread");
 
 beforeEach(() => {
   mocks.user = null;
+  mocks.passes.mockReset().mockResolvedValue(true);
   mocks.count.mockReset().mockResolvedValue(5);
 });
 
@@ -31,6 +34,13 @@ describe("GET /api/notifications/unread", () => {
     const response = await GET(request());
     expect(await response.json()).toEqual({ count: 5 });
     expect(mocks.count).toHaveBeenCalledWith({}, "00000000-0000-4000-8000-000000000001");
+  });
+
+  it("answers 0 to someone the account gate holds back, without reading", async () => {
+    mocks.user = { id: "00000000-0000-4000-8000-000000000001" };
+    mocks.passes.mockResolvedValue(false);
+    expect(await (await GET(request())).json()).toEqual({ count: 0 });
+    expect(mocks.count).not.toHaveBeenCalled();
   });
 
   it("never lets the badge grow past two digits", async () => {

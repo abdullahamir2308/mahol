@@ -1,5 +1,6 @@
 "use server";
 
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { logger, withActionContext } from "@/lib/log";
 import { decodeCursor } from "@mahol/db";
 import { getLocale } from "next-intl/server";
@@ -26,6 +27,7 @@ export const loadMorePlans = withActionContext(
 
     const { supabase, user } = await getViewer();
     if (!user) return { ok: false };
+    await enforceAccountGate();
 
     const filters = parseDiscoverFilters(Object.fromEntries(new URLSearchParams(query)));
     const locale = await getLocale();
