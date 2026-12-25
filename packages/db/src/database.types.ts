@@ -71,6 +71,7 @@ export type Database = {
             "app_settings": {
                 Row: {
                     "allow_placeholder_legal": boolean;
+                    "ban_linked_accounts": boolean;
                     "id": boolean;
                     "legal_version": string;
                     "moderation_notices": boolean;
@@ -81,6 +82,7 @@ export type Database = {
                 ComputedFields: never;
                 Insert: {
                     "allow_placeholder_legal"?: boolean;
+                    "ban_linked_accounts"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
                     "moderation_notices"?: boolean;
@@ -90,6 +92,7 @@ export type Database = {
                 };
                 Update: {
                     "allow_placeholder_legal"?: boolean;
+                    "ban_linked_accounts"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
                     "moderation_notices"?: boolean;

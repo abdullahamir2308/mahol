@@ -13,6 +13,9 @@
 -- Kept until the target has no open report, and never more than 30 days (§3.5). Moderators read it
 -- only through admin_view_evidence, which is audited.
 
+-- Rather fail (and be run again) than queue behind a long transaction. One transaction per file.
+set local lock_timeout = '3s';
+
 create table private.moderation_evidence (
   id uuid primary key default gen_random_uuid(),
   target_type public.report_target not null,
@@ -104,6 +107,18 @@ as $$
 declare
   v_row record;
 begin
+  -- Lock everything the deletion will take, in the order the cascade takes it, BEFORE looking for reports.
+  -- A report being filed right now holds a share lock on its target (reports_lock_target): it is waited
+  -- for and then seen here, while the name and phone of this account can still be read. In the cascade
+  -- itself it would be too late for those: the auth user is already gone.
+  perform 1 from public.profiles p where p.id = p_user_id for update;
+  perform 1 from public.plans p where p.host_id = p_user_id order by p.id for update;
+  perform 1 from public.messages m
+   where m.id in (select s.id from public.messages s where s.sender_id = p_user_id
+                  union
+                  select h.id from public.messages h join public.plans p on p.id = h.plan_id where p.host_id = p_user_id)
+   order by m.id
+     for update;
   for v_row in
     select distinct r.target_type, r.target_id
       from public.reports r

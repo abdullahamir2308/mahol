@@ -15,6 +15,9 @@
 --    migration turns it on only where sign-up is ALREADY open (the existing staging project). A new
 --    production project has sign-up closed here, so it starts locked.
 
+-- Rather fail (and be run again) than queue behind a long transaction. One transaction per file.
+set local lock_timeout = '3s';
+
 create table public.legal_document_sets (
   version text primary key check (version ~ '^[a-z0-9][a-z0-9.-]{0,31}$'),
   is_placeholder boolean not null default true,

@@ -5,6 +5,7 @@ begin;
 select plan(55);
 update public.app_settings set rate_limits = '{}'::jsonb;
 delete from public.reports;
+delete from private.moderation_evidence;
 
 select tests.create_user('ev_host', 'male');
 select tests.create_user('ev_sender', 'male');

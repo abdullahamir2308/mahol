@@ -16,6 +16,7 @@ const service = createClient(apiUrl, serviceRoleKey, {
 const created: string[] = [];
 const targets: string[] = [];
 let reporter = "";
+const PHONE = "923000000091"; // reserved test number (config.jsonc test_otp)
 
 async function createUser(name: string): Promise<string> {
   const id = randomUUID();
@@ -59,9 +60,27 @@ const report = (db: postgres.Sql | postgres.TransactionSql, type: string, id: st
 
 async function evidence(id: string) {
   const [row] = await sql<
-    { message_body: string | null; plan_title: string | null; first_name: string | null }[]
-  >`select message_body, plan_title, first_name from private.moderation_evidence where target_id = ${id}`;
+    {
+      message_body: string | null;
+      plan_title: string | null;
+      first_name: string | null;
+      has_hash: boolean;
+    }[]
+  >`select message_body, plan_title, first_name, offender_phone_hash is not null as has_hash
+      from private.moderation_evidence where target_id = ${id}`;
   return row;
+}
+
+/** Until another connection waits for a row lock (the deletion has reached a reported row). */
+async function waitUntilBlocked() {
+  for (let i = 0; i < 100; i++) {
+    const [row] = await sql<{ n: number }[]>`
+      select count(*)::int as n from pg_stat_activity
+       where wait_event_type = 'Lock' and usename = 'supabase_auth_admin'`;
+    if (row && row.n > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("the deletion never waited for the report");
 }
 
 beforeAll(async () => {
@@ -120,5 +139,40 @@ describe("evidence through auth.admin.deleteUser", () => {
       { body: "[deleted]" },
     ]);
     expect(await evidence(message)).toMatchObject({ message_body: "kept: race" });
+  });
+
+  it("reports being filed while the host's auth user is deleted are not missed", async () => {
+    const host = await createUser("Host");
+    await sql`delete from auth.users where phone = ${PHONE}`;
+    await sql`update auth.users set phone = ${PHONE} where id = ${host}`;
+    const sender = await createUser("Member");
+    const plan = await createPlan(host);
+    const members = await createMessage(plan, sender, "kept: member, host race");
+    const hosts = await createMessage(plan, host, "kept: host, host race");
+    let deletion: ReturnType<typeof service.auth.admin.deleteUser> | undefined;
+    await sql.begin(async (tx) => {
+      await report(tx, "message", members); // not committed yet, holds the share locks
+      await report(tx, "message", hosts);
+      await report(tx, "plan", plan);
+      deletion = service.auth.admin.deleteUser(host);
+      await waitUntilBlocked();
+    });
+    expect((await deletion)?.error).toBeNull();
+    expect(await sql`select 1 from public.plans where id = ${plan}`).toHaveLength(0);
+    expect(await evidence(members)).toMatchObject({
+      message_body: "kept: member, host race",
+      first_name: "Member",
+    });
+    // The host's own rows go after their auth user: the name and the hash a ban needs must still be there.
+    expect(await evidence(hosts)).toMatchObject({
+      message_body: "kept: host, host race",
+      first_name: "Host",
+      has_hash: true,
+    });
+    expect(await evidence(plan)).toMatchObject({
+      plan_title: "Evidence plan",
+      first_name: "Host",
+      has_hash: true,
+    });
   });
 });

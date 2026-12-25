@@ -1,5 +1,4 @@
 -- Phase 2.5, G1 part B, tasks 3 and 4: moderation notices, and "ban" on a deleted account.
--- contract: widens the notifications.type check (drops and re-adds it with four more allowed values); every existing row still passes and nothing is removed.
 --
 --  * New types (§5A.3): moderation_warning {} , moderation_message_hidden {plan_id},
 --    moderation_plan_hidden {plan_id} (host), plan_removed {plan_id} (members, instead of plan_cancelled
@@ -11,20 +10,23 @@
 --  * Suspended and banned people get no notification (enqueue_notification drops inactive people):
 --    the web app shows them a screen from get_my_account_status (next migration).
 --  * moderate_report(..., 'ban') works when the account is gone: it blocks the number from the hash
---    kept with the evidence.
+--    kept with the evidence. If the person has already joined again with that number, the new account is
+--    banned too (app_settings.ban_linked_accounts, on by default; see moderate_report below).
+-- The notifications.type check gets the new types in its own file, 20261226110150.
+
+-- Rather fail (and be run again) than queue behind a long transaction. One transaction per file.
+set local lock_timeout = '3s';
 
 alter table public.app_settings add column moderation_notices boolean not null default false;
 comment on column public.app_settings.moderation_notices is
   'Send moderation_* and plan_removed notifications. Off until the notify templates exist (Phase 2.5 G4). Not writable through the API.';
 
--- NOT VALID here (short lock), validated in 20261226110300.
-alter table public.notifications drop constraint notifications_type_check;
-alter table public.notifications add constraint notifications_type_check check (type in (
-  'request_received', 'request_approved', 'request_declined', 'waitlist_promoted',
-  'plan_cancelled', 'plan_updated', 'chat_message', 'reminder_24h', 'reminder_2h',
-  'confirm_request', 'rate_plan', 'crew_invite', 'new_follower', 'verification_decided',
-  'report_actioned', 'plan_created_on_behalf',
-  'moderation_warning', 'moderation_message_hidden', 'moderation_plan_hidden', 'plan_removed')) not valid;
+-- A working default chosen by Claude, not a decision by Abdullah (docs/DECISIONS.md, 2026-12-26). Admins
+-- change it through the API (the existing admin-only policies; changes are audited), without a migration.
+alter table public.app_settings add column ban_linked_accounts boolean not null default true;
+comment on column public.app_settings.ban_linked_accounts is
+  'Banning a person whose account was deleted also bans the live account that now uses the same number. Off: only the number is blocked.';
+grant update (ban_linked_accounts) on public.app_settings to authenticated;
 
 create function private.moderation_notices_on()
 returns boolean
@@ -140,6 +142,69 @@ end;
 $$;
 
 -- =============================================================================================
+-- Ban a person whose account is gone, from the hash kept with the evidence
+-- =============================================================================================
+-- Always blocks the number. With app_settings.ban_linked_accounts it also bans the live account that uses
+-- the number now, through apply_user_status like any other ban, so an admin undoes it the usual way:
+-- set_user_status(<linked account>, 'active') restores the account and lifts the block. Staff accounts and
+-- the acting moderator are never banned this way. Returns what happened, for the audit row of the report:
+-- banned | already_banned | none | off | skipped_staff | skipped_self | unavailable (no hash key).
+-- Callers check the moderator. Reads every auth.users phone once: fine for a rare moderator action.
+create function private.ban_deleted_account(
+  p_caller public.profiles,
+  p_hash bytea,
+  p_report_id uuid,
+  p_offender_id uuid
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_key text;
+  v_linked public.profiles;
+  v_result text;
+begin
+  if not coalesce((select s.ban_linked_accounts from public.app_settings s where s.id), false) then
+    v_result := 'off';
+  else
+    v_key := private.vault_secret('phone_hash_key');
+    if v_key is null then
+      v_result := 'unavailable';
+    else
+      -- Same hash as private.phone_hash, with the key read once. The profile is locked before the number is
+      -- blocked: the order every other status change uses, so the two can't deadlock.
+      select p.* into v_linked
+        from auth.users u join public.profiles p on p.id = u.id
+       where p.deleted_at is null and u.phone <> ''
+         and extensions.hmac(convert_to(regexp_replace(u.phone, '^\+', ''), 'UTF8'), convert_to(v_key, 'UTF8'), 'sha256') = p_hash
+       limit 1
+         for update of p;
+      v_result := case
+        when v_linked.id is null then 'none'
+        when v_linked.id = p_caller.id then 'skipped_self'
+        when v_linked.role in ('moderator', 'admin') then 'skipped_staff'
+        when v_linked.status = 'banned' then 'already_banned'
+        else 'banned' end;
+    end if;
+  end if;
+
+  perform private.block_phone_hash(p_hash, 'banned');
+  if v_result = 'banned' then
+    perform private.apply_user_status(p_caller, v_linked.id, 'banned');
+    perform private.write_audit(p_caller.id, 'user.linked_ban', 'user', v_linked.id,
+      jsonb_strip_nulls(jsonb_build_object(
+        'report_id', p_report_id, 'offender_id', p_offender_id, 'from', v_linked.status, 'to', 'banned',
+        'source', 'evidence_phone_match')));
+  end if;
+  return v_result;
+end;
+$$;
+
+revoke all on function private.ban_deleted_account(public.profiles, bytea, uuid, uuid) from public, anon, authenticated;
+
+-- =============================================================================================
 -- moderate_report: warn and hide notices, ban from kept evidence (the rest is unchanged)
 -- =============================================================================================
 create or replace function public.moderate_report(p_report_id uuid, p_action text, p_note text default null)
@@ -155,6 +220,7 @@ declare
   v_offender uuid;
   v_evidence private.moderation_evidence;
   v_hidden_host uuid;
+  v_linked_ban text;
 begin
   v_caller := private.require_moderator();
   if p_report_id is null or p_action is null
@@ -206,11 +272,12 @@ begin
     end if;
     if p_action = 'ban' and v_evidence.offender_phone_hash is not null
        and not exists (select 1 from public.profiles p where p.id = v_offender) then
-      -- The account is gone: ban the number from the kept hash (same staff rule as apply_user_status).
+      -- The account is gone: ban from the kept hash (same staff rule as apply_user_status).
       if v_evidence.offender_was_staff and v_caller.role <> 'admin' then
         raise exception 'forbidden' using errcode = '42501', detail = 'staff accounts need an admin';
       end if;
-      perform private.block_phone_hash(v_evidence.offender_phone_hash, 'banned');
+      v_linked_ban := private.ban_deleted_account(
+        v_caller, v_evidence.offender_phone_hash, p_report_id, v_offender);
     else
       perform private.apply_user_status(v_caller, v_offender,
         (case when p_action = 'ban' then 'banned' else 'suspended' end)::public.account_status);
@@ -231,7 +298,7 @@ begin
   perform private.write_audit(v_caller.id, 'report.' || p_action, 'report', p_report_id,
     jsonb_strip_nulls(jsonb_build_object(
       'target_type', v_report.target_type, 'target_id', v_report.target_id,
-      'offender_id', v_offender, 'note', v_note)));
+      'offender_id', v_offender, 'note', v_note, 'linked_ban', v_linked_ban)));
   return v_report;
 end;
 $$;
