@@ -522,7 +522,13 @@ jobs:
             code="$(printf 'apikey: %s\nAuthorization: Bearer %s\n' "$1" "$1" | curl -sS -o /dev/null -w '%{http_code}' \
               --retry 3 --max-time 20 -H @- "https://${SUPABASE_PROJECT_REF}.supabase.co/rest/v1/app_settings?select=id&limit=1" || true)"
             echo "$2: HTTP $code"
-            [ "$code" = 200 ]
+            case "$code" in
+              200) return 0 ;;
+              401 | 403) return 1 ;;
+            esac
+            # A timeout or a server error says nothing about the key: don't fall back because of it.
+            echo "::error title=Server key not checked::The staging project didn't answer the check of $2 (HTTP $code). Run Deploy staging again."
+            exit 1
           }
           if accepted "$SECRET_KEY" SUPABASE_SECRET_KEY; then
             name=SUPABASE_SECRET_KEY

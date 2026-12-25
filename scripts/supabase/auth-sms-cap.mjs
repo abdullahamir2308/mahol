@@ -13,8 +13,9 @@
 //
 // "Really using": Auth's settings say that the hook is on some seconds before the running Auth acts on it
 // (seen on staging: about 5 s, in which it still used its own provider). Staging proves it with a direct
-// call to Auth that must be refused. Production is never called like that, because without the hook the
-// call would text a real person; there we wait SETTLE_MS instead.
+// call to Auth that must be refused. Production does the same only for a number of our own, given on purpose
+// (SMS_HOOK_PROBE_PHONE), after waiting SETTLE_MS: without the hook the call would text whoever has it.
+// Without that number nothing is proven there, so the limit stays low.
 
 import { createHmac, randomUUID } from "node:crypto";
 
@@ -128,13 +129,13 @@ export const refusedWith = ({ status, json }, reason) =>
   status === 403 && (json.msg ?? json.message) === `sms_refused: ${reason}`;
 
 /**
- * STAGING ONLY. Asks Auth for a code directly, for nobody's number, until our function's refusal comes
- * back. "refused", "accepted" (at once: trying again would only hide it), "limited" (HTTP 429: proves
+ * Asks Auth for a code directly until our function's refusal comes back: on staging for nobody's number, in
+ * production only for the number of an account of our own (`createUser` false, so it can't sign anyone up). "refused", "accepted" (at once: trying again would only hide it), "limited" (HTTP 429: proves
  * nothing) or "not refused".
  */
-export async function directCall({ auth, sleep, log }) {
+export async function directCall({ auth, sleep, log, phone = NOBODY, createUser = true }) {
   for (let attempt = 0; ; attempt++) {
-    const reply = await auth("POST", "/otp", { phone: NOBODY, create_user: true });
+    const reply = await auth("POST", "/otp", { phone, create_user: createUser });
     log(`Direct /auth/v1/otp call: ${showReply(reply)}`);
     if (refusedWith(reply, "no_allowance")) return "refused";
     if (reply.status === 429) return "limited";
@@ -185,14 +186,17 @@ async function restoreLowLimit({ request, ref, log }) {
 /**
  * Applies `patchOf(current)` (which must not contain the limit) and the limit that goes with the hook.
  * `hook` is `{ secret }` to switch it on; "off" or undefined (left alone, so not proven) mean the low limit.
- * `callAuth` (staging only) proves the hook through Auth itself. Returns `{ auth, changed }`; throws after
- * restoring the low limit.
+ * The hook is proven through Auth itself: with `callAuth` (staging only) for nobody's number, else for
+ * `probePhone`, a number of our own. Without a proof the limit is the low one. That is an error on staging;
+ * in production only if Auth took the call or never refused it as we do, because then the hook doesn't work.
+ * Returns `{ auth, changed, proven }`; throws after restoring the low limit.
  */
 export async function applyAuthSettings({
   request,
   ref,
   hook,
   callAuth = false,
+  probePhone,
   patchOf,
   showPatch,
   fetchImpl,
@@ -226,23 +230,33 @@ export async function applyAuthSettings({
         throw new Error(`PATCH accepted but these keys did not take effect: ${left.join(", ")}`);
       }
     }
-    if (!on) return { auth, changed };
+    if (!on) return { auth, changed, proven: false };
 
     if (!(await functionRefuses({ ref, secret: hook.secret, fetchImpl, sleep, log }))) {
       throw new Error("send-sms did not refuse a signed call for a number without an allowance");
     }
-    if (callAuth) {
+    if (!callAuth && ("hook_send_sms_enabled" in patch || "hook_send_sms_uri" in patch)) {
+      log(`Waiting ${SETTLE_MS / 1000} s for the running Auth to take over the hook.`);
+      await sleep(SETTLE_MS);
+    }
+    let answer = "not made";
+    if (callAuth || probePhone) {
       const client = await publicAuthClient({ request, ref, fetchImpl });
-      const answer = await directCall({ auth: client, sleep, log });
-      if (answer !== "refused") {
+      const target = callAuth ? {} : { phone: probePhone, createUser: false };
+      answer = await directCall({ auth: client, sleep, log, ...target });
+      if (answer !== "refused" && (callAuth || answer !== "limited")) {
         throw new Error(
           `the hook is not proven, so Auth's hourly SMS limit stays low: a direct call was ${answer}` +
             (answer === "limited" ? " by Auth's own rate limit; run this again in an hour" : ""),
         );
       }
-    } else if ("hook_send_sms_enabled" in patch || "hook_send_sms_uri" in patch) {
-      log(`Waiting ${SETTLE_MS / 1000} s for the running Auth to take over the hook.`);
-      await sleep(SETTLE_MS);
+    }
+    if (answer !== "refused") {
+      if (!isLow(auth.rate_limit_sms_sent)) {
+        changed = true;
+        auth = await lowerSmsLimit({ request, ref, log });
+      }
+      return { auth, changed, proven: false };
     }
     if (auth.rate_limit_sms_sent !== SMS_RATE_LIMIT_BEHIND_HOOK) {
       log(`Auth's hourly SMS limit: ${auth.rate_limit_sms_sent} -> ${SMS_RATE_LIMIT_BEHIND_HOOK}`);
@@ -254,7 +268,7 @@ export async function applyAuthSettings({
       throw new Error(`rate_limit_sms_sent did not take effect: Auth has ${auth.rate_limit_sms_sent}`);
     }
     if (!hookActive(auth, uri)) throw new Error("the Send SMS hook was switched off meanwhile");
-    return { auth, changed };
+    return { auth, changed, proven: true };
   } catch (err) {
     await restoreLowLimit({ request, ref, log });
     throw err;

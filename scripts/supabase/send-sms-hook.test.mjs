@@ -19,6 +19,7 @@ const REF = "abcdefghijklmnopqrst";
 const KEY = Buffer.alloc(32, 7).toString("base64").replace("=", "");
 const SECRET = `v1,whsec_${KEY}=`;
 const URI = `https://${REF}.supabase.co/functions/v1/send-sms`;
+const OWN_PHONE = "+923451234567";
 const ENV = {
   SUPABASE_ACCESS_TOKEN: TOKEN,
   SUPABASE_PROJECT_REF: REF,
@@ -37,6 +38,7 @@ function api({ name, auth = {}, readSecret = (value) => value, ignore = [], hook
   const state = { ...auth };
   const patches = [];
   const steps = [];
+  const directBodies = [];
   const short = (body) => {
     const parts = [];
     if ("hook_send_sms_enabled" in body) parts.push(`hook ${body.hook_send_sms_enabled ? "on" : "off"}`);
@@ -47,6 +49,7 @@ function api({ name, auth = {}, readSecret = (value) => value, ignore = [], hook
     if (url.endsWith("/api-keys")) return Response.json([{ type: "publishable", api_key: "sb_publishable_x" }]);
     if (url === `https://${REF}.supabase.co/auth/v1/otp`) {
       steps.push("direct call");
+      directBodies.push(JSON.parse(init.body));
       return (
         direct?.() ??
         Response.json({ code: 403, msg: "sms_refused: no_allowance" }, { status: 403 })
@@ -72,7 +75,7 @@ function api({ name, auth = {}, readSecret = (value) => value, ignore = [], hook
     if (shown.hook_send_sms_secrets) shown.hook_send_sms_secrets = readSecret(shown.hook_send_sms_secrets);
     return Response.json(shown);
   };
-  return { fetchImpl, patches, steps, state };
+  return { fetchImpl, patches, steps, state, directBodies };
 }
 
 async function invoke(run, argv, { env = ENV, fetchImpl }) {
@@ -81,6 +84,7 @@ async function invoke(run, argv, { env = ENV, fetchImpl }) {
   const code = await run({ argv, env, fetchImpl, stdout: print, stderr: print, sleep: async () => {} });
   const out = lines.join("\n");
   assert.ok(!out.includes(TOKEN) && !out.includes(KEY), "no secret is printed");
+  assert.ok(!out.includes(OWN_PHONE.slice(1)), "our own number is not printed");
   return { code, out };
 }
 
@@ -235,7 +239,7 @@ describe("staging: hosted-auth-config.mjs and the Send SMS hook", () => {
 });
 
 describe("production: release-send-sms-hook.mjs", () => {
-  const PROD_ENV = { ...ENV, SMS_PROVIDER: "someprovider" };
+  const PROD_ENV = { ...ENV, SMS_PROVIDER: "someprovider", SMS_HOOK_PROBE_PHONE: OWN_PHONE };
   const apply = (argv, fake) => invoke(applyProduction, argv, { env: PROD_ENV, ...fake });
 
   it("changes the three hook keys and, last, the limit; then nothing", async () => {
@@ -253,10 +257,53 @@ describe("production: release-send-sms-hook.mjs", () => {
     assert.equal(fake.patches.length, 3);
   });
 
-  it("never calls Auth, but waits a minute between switching the hook on and raising the limit", async () => {
+  it("without a number of our own: never calls Auth, the hook goes on, the limit stays or comes down low", async () => {
+    const env = { ...PROD_ENV, SMS_HOOK_PROBE_PHONE: "" };
+    for (const auth of [{}, ACTIVE]) {
+      const fake = api({ name: "mahol-prod", auth });
+      const { code, out } = await invoke(applyProduction, [], { ...fake, env });
+      assert.equal(code, 0, out);
+      assert.match(out, /::warning title=Auth's hourly SMS limit stays low/);
+      assert.ok(!fake.steps.includes("direct call") && !fake.steps.includes(`limit ${HIGH}`));
+      assert.equal(fake.state.hook_send_sms_enabled, true);
+      assert.equal(fake.state.rate_limit_sms_sent, LOW);
+    }
+  });
+
+  it("Auth's own rate limit proves nothing: the limit is low, and the release goes on", async () => {
+    const fake = api({ name: "mahol-prod", auth: ACTIVE, direct: () => Response.json({}, { status: 429 }) });
+    const { code, out } = await apply([], fake);
+    assert.equal(code, 0, out);
+    assert.match(out, /::warning/);
+    assert.equal(fake.state.rate_limit_sms_sent, LOW);
+  });
+
+  it("a direct call that is accepted, or refused by something else, fails with the low limit", async () => {
+    for (const [direct, calls] of [
+      [() => Response.json({}), 1], // one code to our own phone; not tried again
+      [() => Response.json({ msg: "Signups not allowed for otp" }, { status: 422 }), 5], // no such account
+    ]) {
+      const fake = api({ name: "mahol-prod", auth: ACTIVE, direct });
+      assert.equal((await apply([], fake)).code, 1);
+      assert.equal(fake.directBodies.length, calls);
+      assert.equal(fake.state.rate_limit_sms_sent, LOW);
+    }
+  });
+
+  it("refuses a number that can't be ours before any request", async () => {
+    for (const phone of ["03451234567", "+14155550100", NOBODY, NOBODY_ELSE]) {
+      const { code } = await invoke(applyProduction, [], {
+        env: { ...PROD_ENV, SMS_HOOK_PROBE_PHONE: phone },
+        fetchImpl: () => assert.fail("no request expected"),
+      });
+      assert.equal(code, 2, phone);
+    }
+  });
+
+  it("waits a minute after switching the hook on, then proves it with our own number, never signing it up", async () => {
     const fake = api({ name: "mahol-prod" });
     const waits = [];
-    const sleep = async (ms) => void waits.push([ms, fake.steps.includes("hook on"), fake.steps.includes(`limit ${HIGH}`)]);
+    const sleep = async (ms) => void waits.push([ms, fake.steps.includes("hook on"), fake.steps.includes("direct call")]);
     const code = await applyProduction({
       env: PROD_ENV,
       fetchImpl: fake.fetchImpl,
@@ -265,7 +312,8 @@ describe("production: release-send-sms-hook.mjs", () => {
     });
     assert.equal(code, 0);
     assert.deepEqual(waits, [[60_000, true, false]]);
-    assert.ok(!fake.steps.includes("direct call"));
+    assert.deepEqual(fake.directBodies, [{ phone: OWN_PHONE, create_user: false }]);
+    assert.ok(fake.steps.indexOf("direct call") < fake.steps.indexOf(`limit ${HIGH}`));
   });
 
   it("refuses the disabled and test adapters, a missing one and a bad secret before any request", async () => {
@@ -344,7 +392,7 @@ describe("production: release-send-sms-hook.mjs", () => {
 });
 
 describe("Auth's hourly limit follows the hook, in both scripts", () => {
-  const PROD_ENV = { ...ENV, SMS_PROVIDER: "someprovider" };
+  const PROD_ENV = { ...ENV, SMS_PROVIDER: "someprovider", SMS_HOOK_PROBE_PHONE: OWN_PHONE };
   const down = () => Response.json({ message: "down" }, { status: 503 });
   for (const [label, name, script, argv, env] of [
     ["staging", "mahol-staging", applyStaging, STAGING, ENV],

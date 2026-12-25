@@ -139,7 +139,7 @@ Make a secret with `echo "v1,whsec_$(openssl rand -base64 32)" | gh secret set S
 
 1. Before the tag: the settings are checked, and the release stops if production Auth has any test OTP number. Without `on` that check doesn't run, so look in the dashboard (Authentication, Providers, Phone).
 2. Migrations, function, build, smoke tests, promote. The hook hasn't been touched, so a failure up to here changes nothing for sign-in.
-3. Function secrets, a signed call that the function must refuse, Auth pointed at the function, the signed call again, a minute's wait, Auth's hourly SMS limit raised (all in `scripts/supabase/release-send-sms-hook.mjs`), then a check of Auth's settings and the function again.
+3. Function secrets, a signed call that the function must refuse, Auth pointed at the function, the signed call again, a minute's wait, a direct call to Auth for our own number that must be refused, Auth's hourly SMS limit raised (all in `scripts/supabase/release-send-sms-hook.mjs`), then a check of Auth's settings and the function again.
 4. If any of step 3 or the 15-minute watch fails: Auth's limit down, hook off, web back, in that order. Mode `rollback` also starts with the first two, always.
 
 After either rollback the hook stays off until a release with `SEND_SMS_HOOK=on`, and direct calls are not refused by us meanwhile. **Keep Auth's own SMS provider configured in production**: with the hook off, it is what delivers the codes, before the hook step as well as after a rollback. Without it nobody can sign in at those moments.
@@ -171,11 +171,14 @@ Auth's limit used to be the only one, but anyone can use it up with refused dire
 
 **A high limit without the hook would let anyone make Auth send up to a million messages an hour at our cost.** So the scripts keep this order and read every change back:
 
-- **On:** hook on; the function refuses a signed call; the running Auth uses the hook; then the limit up. Auth's settings are not proof of the third point: on staging Auth used its own provider for about 5 seconds after the change. Staging therefore calls Auth directly until our refusal comes back. Production is never called like that, because without the hook it could text a real person; there the script waits a minute.
+- **On:** hook on; the function refuses a signed call; the running Auth uses the hook; then the limit up. Auth's settings are not proof of the third point: on staging Auth used its own provider for about 5 seconds after the change. Staging therefore calls Auth directly until our refusal comes back. Production is only called for a number of our own, after a minute's wait, because without the hook the call would text whoever has it.
+- **Production needs our own number for that:** `gh secret set SMS_HOOK_PROBE_PHONE --env production` (typed at the prompt, never in chat), in the form `+923XXXXXXXXX`, of a phone in the team's hands that already has a production account. No account is created. If the hook doesn't work after all, that phone gets one real code and the release rolls back. Without the secret, or when Auth's own rate limit answers, the hook still goes on, the limit stays 30, and the run shows a warning: direct calls can then block sign-ins until a release with the number.
 - **Off:** the limit down to 30, then the hook off. If the limit can't be lowered, the hook stays on and the step fails.
 - **Anything that fails or can't be checked** ends with 30: no hook secret, a function that doesn't answer, a setting that didn't take, a direct call that isn't refused, or one that Auth's own rate limit answers (then run the deploy again in an hour). If lowering fails too, the log says `ACTION NEEDED`: set 30 in the dashboard at once. The next good deploy raises it again.
 
 With the hook off, 30 is the limit for all real sign-ins together, and direct calls count towards it again.
+
+**Before public sign-up, look at two numbers together:** one address may ask for 30 codes an hour (`otp_ip`), and 30 is also our limit for everyone. So one person who passes Turnstile can use it all up. Set `sms_sends_per_hour` well above 30, at what the provider's spending limit allows, or lower `otp_ip`.
 
 **Change our limit** (admins; 0 to 500, more needs a migration): in the SQL editor `update public.app_settings set sms_sends_per_hour = 60;`, or with an admin session `client.from("app_settings").update({ sms_sends_per_hour: 60 }).eq("id", true)`. It works at once. Only the second leaves an audit row.
 

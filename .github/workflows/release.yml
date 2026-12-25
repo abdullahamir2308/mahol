@@ -207,6 +207,7 @@ jobs:
         env:
           SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
           SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+          SMS_HOOK_PROBE_PHONE: ${{ secrets.SMS_HOOK_PROBE_PHONE }}
         run: node scripts/supabase/release-send-sms-hook.mjs --dry-run
 
       - name: Create the tag
@@ -455,14 +456,16 @@ jobs:
         env:
           SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
         run: node scripts/supabase/check-send-sms-gate.mjs --env production --function-only
-      # Hook on, read back, the function refuses a signed call, a minute's wait, and only then Auth's own
-      # hourly SMS limit up (docs/runbooks/deploy.md, "Hourly message limit"). Any failure puts the low limit back. Every
-      # other Auth setting in production is made by hand.
+      # Hook on, read back, the function refuses a signed call, a minute's wait, Auth refuses a direct call
+      # for our own number (SMS_HOOK_PROBE_PHONE), and only then Auth's own hourly SMS limit up
+      # (docs/runbooks/deploy.md, "Hourly message limit"). Without that number the limit stays low. Any
+      # failure puts the low limit back. Every other Auth setting in production is made by hand.
       - name: Point production Auth at the send-sms function
         if: steps.sms.outputs.hook == 'true'
         env:
           SEND_SMS_HOOK_SECRET: ${{ secrets.SEND_SMS_HOOK_SECRET }}
           SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+          SMS_HOOK_PROBE_PHONE: ${{ secrets.SMS_HOOK_PROBE_PHONE }}
         run: node scripts/supabase/release-send-sms-hook.mjs
       # Reads Auth's settings and calls the function. Never calls Auth: that could text a real person.
       - name: Check the Send SMS hook in production

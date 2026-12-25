@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Points PRODUCTION Auth at the send-sms Edge Function, or switches that hook off. Run by release.yml
 // only (docs/runbooks/deploy.md, "Send SMS hook"). It changes the three hook keys and Auth's hourly SMS limit,
-// which goes with them (auth-sms-cap.mjs: raised last, after the function refused a signed call; lowered
+// which goes with them (auth-sms-cap.mjs: raised last, after Auth itself refused a direct call; lowered
 // first, before the hook goes off; low after any failure). Every other Auth setting in production is made by
 // hand or by Terraform.
 //
@@ -10,7 +10,9 @@
 //
 // Environment: SUPABASE_ACCESS_TOKEN (never printed) and SUPABASE_PROJECT_REF; to switch the hook on also
 // SEND_SMS_HOOK_SECRET (never printed) and SMS_PROVIDER. --off needs neither, so a rollback can't fail
-// because one of them is missing.
+// because one of them is missing. Optional: SMS_HOOK_PROBE_PHONE (never printed), the number of a production
+// account of our own. Auth is asked for a code for it, which the hook must refuse; without it Auth's hourly
+// limit stays low. If the hook didn't work after all, that phone gets one real code.
 //
 // Switching on refuses, before changing anything: an adapter that delivers nothing (`disabled`, `test` or
 // none: every real sign-in would fail), and any test OTP number in the project (each is a sign-in with a
@@ -41,7 +43,8 @@ export async function run({
   const secret = env.SEND_SMS_HOOK_SECRET ?? "";
   const ref = env.SUPABASE_PROJECT_REF ?? "";
   const provider = env.SMS_PROVIDER ?? "";
-  const scrub = scrubber(token, secret);
+  const probePhone = (env.SMS_HOOK_PROBE_PHONE ?? "").trim();
+  const scrub = scrubber(token, secret, probePhone, probePhone.replace(/^\+/, ""));
   const log = (text) => stdout(scrub(text));
   const refuse = (text, code = 2) => {
     stderr(scrub(`release-send-sms-hook: ${text}`));
@@ -62,6 +65,9 @@ export async function run({
     if (!/^[a-z][a-z0-9_-]*$/.test(provider)) return refuse("SMS_PROVIDER is not set");
     if (provider === "test" || provider === "disabled") {
       return refuse(`refusing SMS_PROVIDER=${provider}: with the hook on, nobody could sign in`);
+    }
+    if (probePhone && (!/^\+923\d{9}$/.test(probePhone) || probePhone.startsWith("+9230000000"))) {
+      return refuse("SMS_HOOK_PROBE_PHONE must be a real number of our own, like +923XXXXXXXXX");
     }
   }
 
@@ -102,16 +108,28 @@ export async function run({
     const wanted = { uri: sendSmsHookUri(ref), secret };
     if (dryRun) {
       showPatch(current, sendSmsHookPatch(current, wanted));
-      log(`Then, once the function refuses a signed call: rate_limit_sms_sent ${SMS_RATE_LIMIT_BEHIND_HOOK}.`);
+      log(
+        probePhone
+          ? `Then, once Auth refuses a direct call: rate_limit_sms_sent ${SMS_RATE_LIMIT_BEHIND_HOOK}.`
+          : `SMS_HOOK_PROBE_PHONE is not set: rate_limit_sms_sent stays low, not ${SMS_RATE_LIMIT_BEHIND_HOOK}.`,
+      );
       log("Dry run: nothing applied.");
       return 0;
     }
-    const { changed } = await applyAuthSettings({
+    const { changed, proven } = await applyAuthSettings({
       ...shared,
       hook: { secret },
+      probePhone,
       patchOf: (auth) => sendSmsHookPatch(auth, wanted),
     });
     log(changed ? "Send SMS hook applied and verified." : "Send SMS hook already up to date.");
+    if (!proven) {
+      log(
+        "::warning title=Auth's hourly SMS limit stays low::The hook is on but not proven through Auth " +
+          "(SMS_HOOK_PROBE_PHONE is not set, or Auth's own rate limit answered), so direct calls can still use " +
+          "up Auth's limit and block sign-ins. docs/runbooks/deploy.md, 'Hourly message limit'.",
+      );
+    }
     return 0;
   } catch (err) {
     return refuse(err.message, 1);

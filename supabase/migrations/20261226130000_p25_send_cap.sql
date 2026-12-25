@@ -21,7 +21,7 @@ grant update (sms_sends_per_hour) on public.app_settings to authenticated;
 create index sms_hook_decisions_allowed_idx on private.sms_hook_decisions (created_at) where allowed;
 
 comment on table private.sms_hook_decisions is
-  'The answer given to each webhook id. The allowed rows of the last hour are also the count for app_settings.sms_sends_per_hour: never delete rows younger than an hour (cleanup_phone_gate keeps a day).';
+  'The answer given to each webhook id. The allowed rows of the last hour are also the count for app_settings.sms_sends_per_hour: never delete allowed rows younger than an hour (cleanup_phone_gate keeps them a day, refused ones an hour).';
 
 -- As in 20261226100000, plus the hourly limit: reasons send_cap_reached and send_cap_missing, and
 -- near_cap = true in the answer to a send that brings the last hour to 80% of the limit or more.
@@ -117,3 +117,30 @@ $$;
 
 comment on function public.consume_otp_send_allowance(jsonb, text) is
   'Service role only, called by the Send SMS hook. Uses up the allowance and counts the send towards app_settings.sms_sends_per_hour. {allowed, reason, country, replayed, near_cap?}: send only when allowed and not replayed.';
+
+-- As in 20261226100000, but refused answers go after an hour instead of a day: with Auth's own limit out of
+-- the way, anyone can cause any number of them. A webhook older than 5 minutes is refused by its timestamp,
+-- so an hour is long enough to recognise a repeat. The job (every 15 minutes) stays as it is.
+create or replace function private.cleanup_phone_gate(p_now timestamptz default now())
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_total integer := 0;
+  v_count integer;
+begin
+  delete from private.otp_send_allowances a where a.expires_at <= p_now;
+  get diagnostics v_count = row_count;
+  v_total := v_total + v_count;
+  delete from private.sms_hook_decisions d
+   where d.created_at < p_now - interval '1 day'
+      or (not d.allowed and d.created_at < p_now - interval '1 hour');
+  get diagnostics v_count = row_count;
+  v_total := v_total + v_count;
+  delete from private.phone_blocks b where b.expires_at <= p_now;
+  get diagnostics v_count = row_count;
+  return v_total + v_count;
+end;
+$$;

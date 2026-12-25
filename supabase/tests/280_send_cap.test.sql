@@ -1,7 +1,7 @@
 -- Phase 2.5 G3b (20261226130000): the project-wide hourly limit on sign-in codes. Parallel sends are
 -- tested with real connections in packages/db/test/integration/otp-gate.test.ts.
 begin;
-select plan(44);
+select plan(46);
 
 select tests.create_user('sc_admin', 'male', 'admin');
 select tests.create_user('sc_mod', 'male', 'moderator');
@@ -83,6 +83,15 @@ select is(public.consume_otp_send_allowance('{"phone": "923000000006"}', 'sc_6b'
 select is(public.consume_otp_send_allowance('{"phone": "923000000006"}', 'sc_6') ->> 'reason', 'send_cap_reached',
   'nor does its webhook id');
 select is(pg_temp.send(6, 'sc_6c') ->> 'allowed', 'true', 'a new request is sent');
+select private.cleanup_phone_gate();
+select is((select array_agg(webhook_id order by webhook_id) from private.sms_hook_decisions
+            where webhook_id in ('sc_1', 'sc_6', 'sc_6c')), array['sc_1', 'sc_6', 'sc_6c'],
+  'the cleanup job keeps sent codes for a day and refusals for an hour');
+update private.sms_hook_decisions set created_at = created_at - interval '2 minutes' where webhook_id = 'sc_6';
+select private.cleanup_phone_gate();
+select is((select array_agg(webhook_id order by webhook_id) from private.sms_hook_decisions
+            where webhook_id in ('sc_1', 'sc_6', 'sc_6c')), array['sc_1', 'sc_6c'],
+  'a refusal older than an hour is removed');
 
 -- ======================================== fails closed =========================================
 update public.app_settings set sms_sends_per_hour = 0;
