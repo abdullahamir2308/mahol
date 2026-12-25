@@ -2,9 +2,10 @@
 // release-send-sms-hook.mjs (production) and check-send-sms-gate.mjs. fetch is mocked: no network.
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { run as checkGate, TEST_NUMBER } from "./check-send-sms-gate.mjs";
-import { run as applyStaging, scrubber } from "./hosted-auth-config.mjs";
+import { NOBODY, NOBODY_ELSE, run as checkGate, TEST_NUMBER } from "./check-send-sms-gate.mjs";
+import { readTestOtp, run as applyStaging, scrubber } from "./hosted-auth-config.mjs";
 import { run as applyProduction } from "./release-send-sms-hook.mjs";
 
 const TOKEN = "fake-access-token-for-unit-tests";
@@ -316,7 +317,7 @@ describe("check-send-sms-gate.mjs", () => {
   });
 
   it("staging: fails when a phone change is accepted or left pending; 429 is not a pass", async () => {
-    for (const replies of [{ change: () => Response.json({}) }, { pending: "923000000009" }]) {
+    for (const replies of [{ change: () => Response.json({}) }, { pending: "923000000099" }]) {
       assert.equal((await invoke(checkGate, STAGING, { ...project(replies), env })).code, 1);
     }
     for (const replies of [{ otp: limited }, { change: limited }]) {
@@ -385,5 +386,19 @@ describe("check-send-sms-gate.mjs", () => {
     ]) {
       assert.equal((await invoke(checkGate, argv, { env: bad, fetchImpl })).code, 2);
     }
+  });
+});
+
+describe("the numbers the gate check uses", () => {
+  // A taken number gets `phone_exists` from Auth before the hook is asked, so nothing would be proven
+  // (this failed the first staging deploy of the hook).
+  it("belong to no seeded demo user and are not test numbers", async () => {
+    const seed = await readFile(new URL("../../supabase/seed.sql", import.meta.url), "utf8");
+    const last = Number(/from generate_series\(1, (\d+)\) as n/.exec(seed)?.[1]);
+    assert.ok(last >= 40, "the seed's phone range was not found");
+    const taken = new Set(Object.keys(await readTestOtp()));
+    for (let n = 1; n <= last; n++) taken.add(`9230000000${String(n).padStart(2, "0")}`);
+    assert.ok(taken.has(TEST_NUMBER));
+    for (const number of [NOBODY, NOBODY_ELSE]) assert.ok(!taken.has(number.slice(1)), number);
   });
 });

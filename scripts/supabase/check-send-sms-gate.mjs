@@ -35,9 +35,12 @@ import {
   STAGING_NAME,
 } from "./hosted-auth-config.mjs";
 
-/** Fits the Pakistani pattern; 300 0000000 and 300 0000009 are nobody's, and not test numbers. */
+/**
+ * Fit the Pakistani pattern and are nobody's: not test numbers and not seeded demo users (01 to 40), for
+ * which Auth answers a phone change with `phone_exists` before it asks the hook.
+ */
 export const NOBODY = "+923000000000";
-export const NOBODY_ELSE = "+923000000009";
+export const NOBODY_ELSE = "+923000000099";
 /** The seeded female host: the staging smoke run signs in as other users. */
 export const TEST_NUMBER = "923000000004";
 /** A changed Auth setting or function secret takes a moment to reach the running service. */
