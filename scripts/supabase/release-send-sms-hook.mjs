@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// Points PRODUCTION Auth at the send-sms Edge Function. Run by release.yml only, after the function and
-// its secret are in place (docs/runbooks/deploy.md, "Send SMS hook"). It changes the three hook keys and
-// nothing else; every other Auth setting in production is made by hand or by Terraform.
+// Points PRODUCTION Auth at the send-sms Edge Function, or switches that hook off. Run by release.yml
+// only (docs/runbooks/deploy.md, "Send SMS hook"). It changes the three hook keys and nothing else; every
+// other Auth setting in production is made by hand or by Terraform.
 //
-//   node scripts/supabase/release-send-sms-hook.mjs [--dry-run]
+//   node scripts/supabase/release-send-sms-hook.mjs [--dry-run]   after the web that writes allowances is live
+//   node scripts/supabase/release-send-sms-hook.mjs --off         before an older web comes back
 //
-// Environment: SUPABASE_ACCESS_TOKEN and SEND_SMS_HOOK_SECRET (never printed), SUPABASE_PROJECT_REF,
-// SMS_PROVIDER.
+// Environment: SUPABASE_ACCESS_TOKEN (never printed) and SUPABASE_PROJECT_REF; to switch the hook on also
+// SEND_SMS_HOOK_SECRET (never printed) and SMS_PROVIDER. --off needs neither, so a rollback can't fail
+// because one of them is missing.
 //
-// It refuses, before changing anything: the `test` adapter or none, any test OTP number in the project
-// (each is a sign-in with a public code), and a staging project (hosted-auth-config.mjs does those).
+// Switching on refuses, before changing anything: an adapter that delivers nothing (`disabled`, `test` or
+// none: every real sign-in would fail), and any test OTP number in the project (each is a sign-in with a
+// public code). Both directions refuse a staging project (hosted-auth-config.mjs does those).
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -44,14 +47,21 @@ export async function run({
   };
 
   const dryRun = argv.includes("--dry-run");
-  if (argv.some((arg) => arg !== "--dry-run")) return refuse("the only argument is --dry-run");
+  const off = argv.includes("--off");
+  if (argv.length > 1 || (argv.length === 1 && !dryRun && !off)) {
+    return refuse("usage: [--dry-run | --off]");
+  }
   if (!token) return refuse("SUPABASE_ACCESS_TOKEN is not set");
   if (!/^[a-z0-9]{20}$/.test(ref)) return refuse("SUPABASE_PROJECT_REF is missing or malformed");
-  if (!HOOK_SECRET_SHAPE.test(secret)) {
-    return refuse("SEND_SMS_HOOK_SECRET is missing or doesn't look like v1,whsec_<base64>");
+  if (!off) {
+    if (!HOOK_SECRET_SHAPE.test(secret)) {
+      return refuse("SEND_SMS_HOOK_SECRET is missing or doesn't look like v1,whsec_<base64>");
+    }
+    if (!/^[a-z][a-z0-9_-]*$/.test(provider)) return refuse("SMS_PROVIDER is not set");
+    if (provider === "test" || provider === "disabled") {
+      return refuse(`refusing SMS_PROVIDER=${provider}: with the hook on, nobody could sign in`);
+    }
   }
-  if (!/^[a-z][a-z0-9_-]*$/.test(provider)) return refuse("SMS_PROVIDER is not set");
-  if (provider === "test") return refuse("refusing SMS_PROVIDER=test in production");
 
   const request = managementApi({ token, fetchImpl, log, ...(sleep ? { sleep } : {}) });
   try {
@@ -60,6 +70,17 @@ export async function run({
       return refuse(`refusing: project ${ref} has no name or is a staging project`);
     }
     const current = await request("GET", `/v1/projects/${ref}/config/auth`);
+    if (off) {
+      if (current.hook_send_sms_enabled === false) {
+        log("Send SMS hook is already off.");
+        return 0;
+      }
+      await request("PATCH", `/v1/projects/${ref}/config/auth`, { hook_send_sms_enabled: false });
+      const now = await request("GET", `/v1/projects/${ref}/config/auth`);
+      if (now.hook_send_sms_enabled !== false) return refuse("the hook is still on", 1);
+      log("Send SMS hook switched off and verified. Auth sends codes through its own provider again.");
+      return 0;
+    }
     const testNumbers = Object.keys(parseTestOtp(current.sms_test_otp)).length;
     if (testNumbers > 0 || String(current.sms_test_otp ?? "").trim() !== "") {
       return refuse(
@@ -70,9 +91,6 @@ export async function run({
 
     const wanted = { uri: sendSmsHookUri(ref), secret };
     const patch = sendSmsHookPatch(current, wanted);
-    if (provider === "disabled") {
-      log("Note: SMS_PROVIDER is `disabled`, so nobody can receive a sign-in code in production.");
-    }
     for (const line of diffLines(current, patch)) log(line);
     if (dryRun) {
       log("Dry run: nothing applied.");

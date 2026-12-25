@@ -461,8 +461,7 @@ jobs:
           echo "$report"
           { echo "### Direct OTP calls"; echo '```'; echo "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" = 3 ]; then
-            echo "::warning title=Direct OTP check inconclusive::Auth's own rate limit answered first. Run Deploy staging again in an hour."
-            exit 0
+            echo "::error title=Direct OTP check not proven::Auth's own rate limit answered first (HTTP 429), which says nothing about the hook. Run Deploy staging again in an hour."
           fi
           exit "$code"
 

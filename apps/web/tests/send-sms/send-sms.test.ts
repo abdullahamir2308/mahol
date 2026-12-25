@@ -22,6 +22,8 @@ import {
   createAllowanceStore,
   type RpcClient,
 } from "../../../../supabase/functions/send-sms/store.ts";
+// @ts-expect-error a plain Node script, without type declarations
+import { run as checkGate } from "../../../../scripts/supabase/check-send-sms-gate.mjs";
 import { captureLogs } from "../notify/fixtures";
 import { hookRequest, OTHER_SECRET, SECRET } from "./fixtures";
 
@@ -126,7 +128,55 @@ describe("send-sms: refusals", () => {
     expect(s.consume).not.toHaveBeenCalled();
   });
 
-  it("reports the disabled adapter, a failing one and a hanging one", async () => {
+  it("answers the release check as it expects, and sends nothing even with an allowance", async () => {
+    const check = async (decision: SendDecision) => {
+      const s = setup({}, decision);
+      const code = await checkGate({
+        argv: ["--env", "production", "--function-only"],
+        env: {
+          SUPABASE_ACCESS_TOKEN: "t",
+          SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+          SEND_SMS_HOOK_SECRET: SECRET,
+        },
+        fetchImpl: async (url: string, init: RequestInit) =>
+          url.endsWith("/functions/v1/send-sms")
+            ? s.handle(new Request(url, init))
+            : Response.json({ name: "mahol-prod" }),
+        stdout: () => {},
+        stderr: () => {},
+        sleep: async () => {},
+      });
+      expect(s.consume).toHaveBeenCalled();
+      expect(s.provider.messages).toEqual([]);
+      return code;
+    };
+    expect(await check({ ...OK, allowed: false, reason: "no_allowance" })).toBe(0);
+    expect(await check(OK)).toBe(1);
+  });
+
+  it("logs a provider timeout as its own event, since that message may still arrive", async () => {
+    for (const send of [
+      () => new Promise<never>(() => {}),
+      // Stops on the signal, as adapters should, and reports it as a plain failure.
+      (_message: unknown, { signal }: { signal: AbortSignal }) =>
+        new Promise<{ ok: false; reason: "unavailable" }>((done) =>
+          signal.addEventListener("abort", () => done({ ok: false, reason: "unavailable" })),
+        ),
+    ]) {
+      const s = setup({
+        provider: { name: "x", send },
+        timeouts: { databaseMs: 20, providerMs: 20 },
+      });
+      const reply = await s.handle(await hookRequest(EVENT));
+      await expectRefusal(reply, 500, "provider_unavailable");
+      expect(s.logs()).toContain("sms.timeout");
+      expect(s.logs()).not.toContain("sms.failed");
+      expect(s.logs()).not.toContain(CODE);
+      expect(s.logs()).not.toContain(PHONE);
+    }
+  });
+
+  it("reports the disabled adapter and a failing one", async () => {
     const failing = (send: SmsProvider["send"]): SmsProvider => ({ name: "x", send });
     for (const [provider, reason] of [
       [disabledProvider, "provider_disabled"],
@@ -136,10 +186,11 @@ describe("send-sms: refusals", () => {
         }),
         "provider_unavailable",
       ],
-      [failing(() => new Promise<never>(() => {})), "provider_unavailable"],
     ] as const) {
       const s = setup({ provider, timeouts: { databaseMs: 20, providerMs: 20 } });
       await expectRefusal(await s.handle(await hookRequest(EVENT)), 500, reason);
+      expect(s.logs()).toContain("sms.failed");
+      expect(s.logs()).not.toContain("sms.timeout");
       expect(s.logs()).not.toContain(CODE);
       expect(s.logs()).not.toContain(PHONE);
     }

@@ -45,10 +45,10 @@ Only the owner can run `release.yml`. It is `workflow_dispatch` only.
    or Actions, Release, Run workflow from `main`: `mode` release, `tag` and `confirm` both `v0.1.0`.
 4. Job `gate` fails fast unless: the actor is `abdullahamir2308`, the run is from `main`, the tag looks like `v1.2.3`, and `confirm` equals `tag`. This is the software approval used while GitHub Pro is off (see below).
 5. Job `verify` checks that the commit is on `main`, that `ci.yml` and `deploy-staging.yml` succeeded for it, lists pending migrations, and enforces the contract rule (a `-- contract:` migration needs the previous release live 24 hours, §10.3). Read its summary.
-6. Job `deploy` (environment `production`) creates the tag, records the latest backup, applies migrations, deploys Edge Functions, builds web with production variables, deploys it without domains, runs the smoke tests against that URL, promotes it, then watches `/api/health` for 15 minutes. If the watch fails after promotion it rolls web back and opens a P1 issue. The database is fix-forward.
+6. Job `deploy` (environment `production`) creates the tag, records the latest backup, applies migrations, deploys Edge Functions, builds web with production variables, deploys it without domains, runs the smoke tests against that URL, promotes it, switches the Send SMS hook on if `SEND_SMS_HOOK` is `on`, then watches `/api/health` for 15 minutes. If anything fails after promotion it switches that hook off again, rolls web back and opens a P1 issue. The database is fix-forward.
 7. On success it publishes the GitHub Release with generated notes. Note the previous tag as the rollback target.
 
-Production needs every credential; unlike staging it fails instead of skipping. Environment `production` holds: vars `SUPABASE_PROJECT_REF`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`, `PRODUCTION_URL`, `PRODUCTION_DOMAIN`; secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, `SEND_SMS_HOOK_SECRET`, optionally `VERCEL_AUTOMATION_BYPASS_SECRET`; and the variable `SMS_PROVIDER` ("Send SMS hook").
+Production needs every credential; unlike staging it fails instead of skipping. Environment `production` holds: vars `SUPABASE_PROJECT_REF`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`, `PRODUCTION_URL`, `PRODUCTION_DOMAIN`; secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, optionally `VERCEL_AUTOMATION_BYPASS_SECRET`. The Send SMS hook's settings are needed only when `SEND_SMS_HOOK` is `on` ("Send SMS hook").
 
 ### Sign-in protection: Turnstile and the OTP limiter (W2.5)
 
@@ -123,36 +123,49 @@ Supabase's own `/auth/v1/otp` can be called by anyone with the public key, past 
 2. Auth calls `send-sms`, signed with Standard Webhooks (`SEND_SMS_HOOK_SECRET`).
 3. The function checks the signature and the timestamp (5 minutes), then `consume_otp_send_allowance` checks the country, refuses any phone change, and uses up the allowance. Only then does the provider adapter send.
 
-Everything else is refused: a bad signature, no allowance, a repeated webhook, a missing setting, a database error. Logs (Dashboard, Edge Functions, `send-sms`) carry the outcome and the country only: `sms.sent`, `sms.refused`, `sms.failed`, `sms.replayed`, `sms.unauthorized`, `sms.misconfigured`.
+Everything else is refused: a bad signature, no allowance, a repeated webhook, a missing setting, a database error. Logs (Dashboard, Edge Functions, `send-sms`) carry the outcome and the country only: `sms.sent`, `sms.refused`, `sms.failed`, `sms.timeout` (the provider took too long; the message may still arrive, with a code that no longer works), `sms.replayed`, `sms.unauthorized`, `sms.misconfigured`.
 
 | Setting | Where | Staging | Production |
 |---|---|---|---|
-| `SEND_SMS_HOOK_SECRET` | GitHub Environment secret; the workflow copies it to the function and to Auth | required, else the hook step is skipped with a notice | required, else the release stops |
-| `SMS_PROVIDER` | GitHub Environment variable; copied to the function | `disabled` when unset | required; the release refuses `test` |
-| `SEND_SMS_HOOK` | GitHub Environment variable | `off` switches the hook off and keeps it off | not used |
+| `SEND_SMS_HOOK_SECRET` | GitHub Environment secret; the workflow copies it to the function and to Auth | required, else the hook step is skipped with a notice | required when `SEND_SMS_HOOK` is `on`, else not read |
+| `SMS_PROVIDER` | GitHub Environment variable; copied to the function | `disabled` when unset | a real adapter when `SEND_SMS_HOOK` is `on` (`disabled`, `test` and unset stop the release), else not read |
+| `SEND_SMS_HOOK` | GitHub Environment variable | `off` switches the hook off and keeps it off | exactly `on` makes a release switch the hook on. Anything else: the release leaves the hook as it is, with a notice |
 
 Make a secret with `echo "v1,whsec_$(openssl rand -base64 32)" | gh secret set SEND_SMS_HOOK_SECRET --env <environment>`. To rotate it, set a new one and run the deploy. For the seconds between the function and Auth getting the new value, codes to real numbers are refused; test numbers are not affected.
 
-**Order in both workflows:** migrations, function, function secrets, a check that the function answers, Auth pointed at it, a check that a direct call is refused, web. `release.yml` changes only the three hook keys of production Auth (`scripts/supabase/release-send-sms-hook.mjs`) and stops, before the tag and the migrations, if production Auth has any test OTP number.
+**Order on staging:** migrations, function, function secrets, a check that the function answers, Auth pointed at it, a check that a direct call is refused, web.
+
+**Order in production** (`release.yml`, only with `SEND_SMS_HOOK=on`). The hook refuses every sign-in that has no allowance, so it is never on while a web that may not write allowances is live:
+
+1. Before the tag: the settings are checked, and the release stops if production Auth has any test OTP number. Without `on` that check doesn't run, so look in the dashboard (Authentication, Providers, Phone).
+2. Migrations, function, build, smoke tests, promote. The hook hasn't been touched, so a failure up to here changes nothing for sign-in.
+3. Function secrets, a signed call that the function must refuse, Auth pointed at the function (`scripts/supabase/release-send-sms-hook.mjs`, the three hook keys only), then a check of Auth's settings and the function again.
+4. If any of step 3 or the 15-minute watch fails: hook off, then web back. Mode `rollback` also switches the hook off first, always.
+
+After either rollback the hook stays off until a release with `SEND_SMS_HOOK=on`, and direct calls are not refused by us meanwhile. **Keep Auth's own SMS provider configured in production**: with the hook off, it is what delivers the codes, before the hook step as well as after a rollback. Without it nobody can sign in at those moments.
 
 **The 8 test numbers keep signing in on staging at every step**, because Auth answers a test number before it looks at the hook. Measured with the hook unreachable, and repeated by a test (below). So it doesn't matter that the previous web build, which writes no allowances, is live until the new one is, or comes back when the smoke tests fail. Other numbers get nothing in either case: there is no provider.
 
 ### Check that direct calls are refused
 
-Each staging deploy runs `scripts/supabase/check-send-sms-gate.mjs` and puts its report in the run summary under "Direct OTP calls". By hand, with the project's publishable key (public, Dashboard, Settings, API Keys):
+Each staging deploy runs `scripts/supabase/check-send-sms-gate.mjs` and puts its report in the run summary under "Direct OTP calls". By hand (needs `SUPABASE_ACCESS_TOKEN` in the environment, never pasted in chat):
 
 ```bash
-SUPABASE_PROJECT_REF=<ref> SUPABASE_PUBLISHABLE_KEY=<key> node scripts/supabase/check-send-sms-gate.mjs --env staging
+SUPABASE_PROJECT_REF=<ref> node scripts/supabase/check-send-sms-gate.mjs --env staging
 ```
 
-It calls Auth directly for +923000000000, which is nobody's number, and expects `HTTP 403 "sms_refused: no_allowance"`. Then test number 04 signs in and asks for a phone change, expecting `"sms_refused: phone_change_not_supported"`. Exit code 0 is a pass, 1 a failure, 3 inconclusive (Auth's own rate limit answered first).
+It first reads Auth's settings: the hook must be on, with this project's function as its address. Then it calls Auth directly for +923000000000, which is nobody's number, and expects `HTTP 403 "sms_refused: no_allowance"`; any 2xx fails at once. Then test number 04 signs in and asks for a phone change, expecting `"sms_refused: phone_change_not_supported"`. Exit code 0 is a pass, 1 a failure, 3 not proven (Auth's own rate limit answered first, HTTP 429). The deploy fails on both 1 and 3.
+
+With `--env production` it never calls Auth, because with the hook off that would text a real person. It reads the same settings, then sends the function itself a signed event for a number without an allowance and expects the refusal. The event names two different numbers, which the function never delivers, so nothing can be sent even by accident.
 
 ### Turn the hook off by hand (staging)
 
 - **At once:** Dashboard, Authentication, Hooks, Send SMS, disable. The next deploy switches it on again.
 - **To keep it off:** `gh variable set SEND_SMS_HOOK --env staging --body off`, then run Deploy staging. Delete the variable and deploy to undo it.
 
-With the hook off, direct calls are no longer refused by us. Never leave it off once Auth itself has a working SMS provider.
+With the hook off, direct calls are no longer refused by us. Never leave it off on staging once Auth there has a working SMS provider.
+
+**Production:** Dashboard, Authentication, Hooks, Send SMS, disable, and delete the variable `SEND_SMS_HOOK` in the environment `production`, or the next release switches it on again. Check first that Auth's own SMS provider is configured.
 
 ### Message provider
 
@@ -160,10 +173,11 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 
 1. Write `supabase/functions/send-sms/<name>.ts` with a function that returns an `SmsProvider`: `send({ to, code, locale }, { signal })`. It gets the code and the language, not text, because WhatsApp sign-in messages are templates the provider approved beforehand; map `en` and `ur` to template names inside the adapter.
 2. Pass `signal` to `fetch`: the function gives an adapter 2.5 s of Auth's 5 s. Don't retry. Return `{ ok: false, reason: "rejected" }` when the provider says no and `"unavailable"` when it fails. Never log or throw the number, the code or the provider's reply.
+   - **Timeouts:** after 2.5 s the user is told the code couldn't be sent and Auth discards it, but the provider may already have taken the message, so it can still arrive with a dead code (and cost money). The log then says `sms.timeout`, not `sms.failed`. Watch how often it appears before opening sign-up; if it is more than rare, choose a faster endpoint or provider. If the provider lets a message expire, set that to a few minutes.
 3. Add its name to `selectProvider`, reading its credentials there; return a `problem` when one is missing.
 4. Add tests to `apps/web/tests/send-sms/` with a fake `fetch`: both languages, a refusal, a timeout, and nothing secret in the logs.
 5. In both workflows' "Configure send-sms" steps, add the credentials to the environment file the same way as `SEND_SMS_HOOK_SECRET`. Set them with `gh secret set`, never in chat.
-6. Limit the provider account to Pakistan and set a spending limit. Then `gh variable set SMS_PROVIDER --env staging --body <name>`, deploy, and sign in with your own phone.
+6. Limit the provider account to Pakistan and set a spending limit. Then `gh variable set SMS_PROVIDER --env staging --body <name>`, deploy, and sign in with your own phone. Production: the same variable plus `SEND_SMS_HOOK_SECRET` in the environment `production`, then `SEND_SMS_HOOK` set to `on`, then a release.
 
 ### How Supabase Auth behaves (measured on v2.199.0, the local stack's version)
 
@@ -215,10 +229,11 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| "Check that direct OTP calls are refused" fails | the report shows what Auth answered: `not_configured` = function secrets; HTTP 500 = the two copies of the secret differ, or the function is down; anything without `sms_refused` = Auth isn't using the hook | run Deploy staging again; then compare Dashboard, Authentication, Hooks with "Send SMS hook" |
+| "Check that direct OTP calls are refused" fails | the report shows what Auth answered: HTTP 429 = Auth's hourly SMS limit is used up (wait an hour); `not_configured` = function secrets; HTTP 500 = the two copies of the secret differ, or the function is down; anything without `sms_refused` = Auth isn't using the hook | run Deploy staging again; then compare Dashboard, Authentication, Hooks with "Send SMS hook" |
 | Sign-in says the code couldn't be sent | `send-sms` logs: `no_allowance`, `provider_disabled`, `provider_unavailable` | "Send SMS hook" |
 | `/auth/otp` answers 503 with `auth.otp.allowance_refused` in the web logs | the allowance couldn't be written: wrong or missing `SUPABASE_SECRET_KEY`, or the database is down | fix the key, redeploy |
-| Release stops at "Check the Send SMS hook settings" | `SEND_SMS_HOOK_SECRET` or `SMS_PROVIDER` missing, `SMS_PROVIDER=test`, or a test OTP number in production Auth | the message names it |
+| Release stops at "Check the Send SMS hook settings" | `SEND_SMS_HOOK` is `on`, and `SEND_SMS_HOOK_SECRET` is missing, `SMS_PROVIDER` is missing, `disabled` or `test`, or production Auth has a test OTP number | the message names it. To ship without the hook, delete the variable `SEND_SMS_HOOK` |
+| "Turn the Send SMS hook off" fails in a release or rollback | the Management API didn't answer, or the token lacks access | switch it off in the dashboard at once (Authentication, Hooks, Send SMS): with an older web live, every sign-in is refused until then |
 | `gate` fails with "only abdullahamir2308" | wrong account ran it | run it as the owner |
 | `gate` fails with "run from main" | picked a feature branch in the UI | choose `main` |
 | `verify` says no successful `deploy-staging.yml` for the SHA | staging deploy skipped (credentials missing) or failed | fix staging credentials, run Deploy staging on that commit |

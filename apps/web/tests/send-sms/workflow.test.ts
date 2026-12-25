@@ -90,7 +90,7 @@ describeWithBash.each([
     guard: "node scripts/supabase/release-send-sms-hook.mjs --dry-run",
   },
 ])("$file: function secrets", ({ source, name, guard }) => {
-  const good = { SEND_SMS_HOOK_SECRET: SECRET, SMS_PROVIDER: "disabled" };
+  const good = { SEND_SMS_HOOK_SECRET: SECRET, SMS_PROVIDER: "someprovider" };
 
   it("checks the project first, then sets both secrets through a file it removes", () => {
     const { code, out, file } = run(script(source, name), good);
@@ -99,7 +99,9 @@ describeWithBash.each([
       guard,
       `supabase secrets set --env-file runner/send-sms.env --remote=${REF} --yes`,
     ]);
-    expect(file("captured.env")).toBe(`SEND_SMS_HOOK_SECRET=${SECRET}\nSMS_PROVIDER=disabled\n`);
+    expect(file("captured.env")).toBe(
+      `SEND_SMS_HOOK_SECRET=${SECRET}\nSMS_PROVIDER=someprovider\n`,
+    );
     expect(file("runner/send-sms.env")).toBe("");
     for (const text of [out, file("log.txt"), file("summary.md")])
       expect(text).not.toContain(SECRET);
@@ -184,16 +186,17 @@ describeWithBash("deploy-staging.yml: Send SMS hook", () => {
     );
   });
 
-  it("passes, warns or fails with the direct-call check, and puts its report in the summary", () => {
+  it("passes only when the direct-call check does, and puts its report in the summary", () => {
     const check = script(staging, "Check that direct OTP calls are refused (staging)");
-    for (const [stub, code, warns] of [
-      ["0", 0, false],
-      ["1", 1, false],
-      ["3", 0, true],
+    for (const [stub, code] of [
+      ["0", 0],
+      ["1", 1],
+      // Auth's rate limit answered first: not a pass.
+      ["3", 3],
     ] as const) {
       const result = run(check, { STUB_NODE_CODE: stub, STUB_NODE_OUT: "the report" });
       expect(result.code).toBe(code);
-      expect(result.out.includes("::warning")).toBe(warns);
+      expect(result.out.includes("::error title=Direct OTP check not proven::")).toBe(stub === "3");
       expect(result.file("summary.md")).toContain("the report");
       expect(result.file("log.txt")).toContain("check-send-sms-gate.mjs --env staging");
     }
@@ -201,34 +204,102 @@ describeWithBash("deploy-staging.yml: Send SMS hook", () => {
 });
 
 describeWithBash("release.yml: Send SMS hook", () => {
-  it("refuses bad settings before the tag and the migrations, and needs an explicit provider", () => {
-    const order = names(release);
-    const wanted = [
+  const rollbackAt = release.indexOf("\n  rollback:\n");
+  const deployJob = release.slice(release.indexOf("\n  deploy:\n"), rollbackAt);
+  const rollbackJob = release.slice(rollbackAt);
+  const hookSteps = [
+    "Configure send-sms in production (function secrets)",
+    "Check that send-sms refuses a number without an allowance",
+    "Point production Auth at the send-sms function",
+    "Check the Send SMS hook in production",
+  ];
+  const webBack = "Roll production web back to the previous deployment";
+  const hookOff = "Turn the Send SMS hook off (before the web goes back)";
+  const inOrder = (source: string, wanted: string[]) => {
+    const order = names(source);
+    for (const name of wanted) expect(order).toContain(name);
+    expect(order.filter((name) => wanted.includes(name))).toEqual(wanted);
+  };
+
+  it("touches the hook only after the web that writes allowances is live, and before the watch", () => {
+    inOrder(deployJob, [
+      "Decide whether this release turns the Send SMS hook on",
       "Check the Send SMS hook settings",
       "Create the tag",
       "Apply migrations and deploy Edge Functions",
-      "Configure send-sms in production (function secrets)",
       "Check the send-sms function answers",
-      "Point production Auth at the send-sms function",
-      "Check that direct OTP calls are refused (production)",
-      "Build and stage the production deployment (no domain yet)",
-    ].map((name) => order.indexOf(name));
-    expect(wanted[0]).toBeGreaterThan(-1);
-    expect(wanted).toEqual([...wanted].sort((a, b) => a - b));
-    expect(step(release, "Check the Send SMS hook settings")).toContain(
-      "run: node scripts/supabase/release-send-sms-hook.mjs --dry-run",
+      "Smoke tests against the staged deployment (read-only)",
+      "Promote to production domains",
+      ...hookSteps,
+      "Watch production for 15 minutes",
+      hookOff,
+      webBack,
+    ]);
+  });
+
+  it("skips every hook step unless SEND_SMS_HOOK is exactly `on`, with a notice", () => {
+    for (const name of ["Check the Send SMS hook settings", ...hookSteps]) {
+      expect(step(deployJob, name)).toContain("        if: steps.sms.outputs.hook == 'true'\n");
+    }
+    const name = "Decide whether this release turns the Send SMS hook on";
+    expect(step(deployJob, name)).toContain("SEND_SMS_HOOK: ${{ vars.SEND_SMS_HOOK }}");
+    const decide = (value: string) => {
+      const env = { SEND_SMS_HOOK: value, GITHUB_OUTPUT: "output.txt" };
+      const result = run(script(deployJob, name), env);
+      expect(result.code, result.out).toBe(0);
+      return { output: result.file("output.txt"), out: result.out };
+    };
+    expect(decide("on")).toEqual({ output: "hook=true\n", out: "" });
+    for (const value of ["", "off", "ON", "true", "on "]) {
+      const { output, out } = decide(value);
+      expect(output).toBe("hook=false\n");
+      expect(out).toContain("::notice title=Send SMS hook skipped::");
+    }
+  });
+
+  it("needs no hook setting in a step that always runs", () => {
+    const users = names(release).filter((name) =>
+      /(secrets\.SEND_SMS_HOOK_SECRET|vars\.SMS_PROVIDER)/.test(step(release, name)),
     );
-    expect(release).toContain("SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}");
+    expect(users).toEqual(["Check the Send SMS hook settings", ...hookSteps]);
     expect(release).not.toContain("vars.SMS_PROVIDER ||");
     // The staging script, which sets test numbers, never runs here.
     expect(release).not.toMatch(/run:.*hosted-auth-config/);
   });
 
-  it("fails or warns with the direct-call check", () => {
-    const check = script(release, "Check that direct OTP calls are refused (production)");
-    expect(run(check).code).toBe(0);
-    expect(run(check, { STUB_NODE_CODE: "1" }).code).toBe(1);
-    expect(run(check, { STUB_NODE_CODE: "3" }).out).toContain("::warning");
+  it("checks the function before Auth uses it, then the settings too, and lets no failure pass", () => {
+    const gate = "node scripts/supabase/check-send-sms-gate.mjs --env production";
+    expect(step(deployJob, hookSteps[1]!)).toContain(`run: ${gate} --function-only\n`);
+    expect(step(deployJob, hookSteps[3]!)).toContain(`run: ${gate}\n`);
+    expect(deployJob).not.toContain("continue-on-error");
+    expect(deployJob).not.toContain("--env staging");
+  });
+
+  it("turns the hook off before a failed release puts the previous web back", () => {
+    const off = step(deployJob, hookOff);
+    expect(off).toContain("run: node scripts/supabase/release-send-sms-hook.mjs --off\n");
+    expect(off).toContain(
+      "if: failure() && steps.promote.outcome == 'success' && steps.sms.outputs.hook == 'true'\n",
+    );
+    expect(step(deployJob, webBack)).toContain(
+      "if: failure() && steps.promote.outcome == 'success'\n",
+    );
+  });
+
+  it("turns the hook off first in a rollback, with main's script and not the tag's", () => {
+    const off = "Turn the Send SMS hook off";
+    inOrder(rollbackJob, [
+      off,
+      "Redeploy Edge Functions from the tag",
+      "Return production web to the deployment built for the tag",
+    ]);
+    expect(step(rollbackJob, off)).toContain(
+      "run: node scripts/supabase/release-send-sms-hook.mjs --off\n",
+    );
+    expect(step(rollbackJob, off)).not.toContain("if:");
+    const before = rollbackJob.slice(0, rollbackJob.indexOf(`- name: ${off}\n`));
+    expect(before.match(/uses: actions\/checkout/g)).toHaveLength(1);
+    expect(before).not.toContain("ref:");
   });
 });
 

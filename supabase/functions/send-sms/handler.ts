@@ -68,14 +68,17 @@ function refuse(reason: string) {
   });
 }
 
+class DeadlineError extends Error {}
+
 /** Runs `work` with a deadline, even if it ignores the signal. */
 async function withTimeout<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      // Reject first: an adapter that stops on the signal must not hide that this was a timeout.
+      reject(new DeadlineError("timed out"));
       controller.abort();
-      reject(new Error("timed out"));
     }, ms);
   });
   try {
@@ -190,7 +193,12 @@ export function createSendSmsHandler(deps: SendSmsDeps): (request: Request) => P
           { signal },
         ),
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof DeadlineError) {
+        // The provider may have taken the message: it can still arrive, with a code Auth has discarded.
+        log.error("sms.timeout", { country, provider: provider.name });
+        return refuse("provider_unavailable");
+      }
       // Not even the error text: an adapter's error may quote the number or the code.
       result = { ok: false, reason: "unavailable" };
     }

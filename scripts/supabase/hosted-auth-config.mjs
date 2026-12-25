@@ -298,10 +298,14 @@ function normaliseSiteUrl(raw) {
   return value;
 }
 
-/** Replaces every given secret in a text (empty ones are ignored). */
+/**
+ * Replaces every given secret in a text (empty ones are ignored). Of a webhook secret
+ * (`v1,whsec_<base64>`) the base64 part alone is the key, so it is replaced on its own too.
+ */
 export function scrubber(...secrets) {
+  const parts = secrets.map((secret) => /whsec_([A-Za-z0-9+/]{8,})/.exec(secret ?? "")?.[1]);
   return (text) =>
-    secrets
+    [...secrets, ...parts]
       .filter(Boolean)
       .reduce((out, secret) => out.split(secret).join("[redacted]"), String(text));
 }
