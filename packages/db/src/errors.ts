@@ -30,6 +30,8 @@ export const RPC_ERROR_CODES = [
   "file_not_found",
   "already_verified",
   "verification_pending",
+  // Phase 2.5: the phone hash key is missing from Vault (packages/db/README.md).
+  "phone_check_unavailable",
   "plan_not_started",
   "attendance_closed",
   "not_eligible",

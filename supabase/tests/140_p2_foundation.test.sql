@@ -40,9 +40,9 @@ select is(
 select is(
   (select string_agg(jobname || ' ' || schedule, ', ' order by jobname) from cron.job where jobname like 'mahol-%'),
   'mahol-auto-complete */15 * * * *, mahol-expire-family-links 7 * * * *, '
-  || 'mahol-notifications-sweep */5 * * * *, mahol-plan-reminders */5 * * * *, '
+  || 'mahol-notifications-sweep */5 * * * *, mahol-phone-gate-cleanup */15 * * * *, mahol-plan-reminders */5 * * * *, '
   || 'mahol-purge-verifications 17 * * * *, mahol-rate-limit-cleanup 37 * * * *',
-  'pg_cron: the six Mahol jobs are scheduled');
+  'pg_cron: the seven Mahol jobs are scheduled');
 select is_empty(
   $$ select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
      where n.nspname = 'private' and c.relkind = 'r' and not c.relrowsecurity $$,
