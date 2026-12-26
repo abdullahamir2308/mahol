@@ -321,6 +321,14 @@ audited, only an HMAC.
 - **No passwords** on accounts with an address: one given at sign-up isn't kept, setting one fails.
 - **Unconfirmed accounts** can't get a gender or 18+ (`email_not_confirmed`), so nothing in the app opens. They
   are deleted after a day (`mahol-signup-cleanup`, which also clears the connection hashes).
+- **After a deletion** (20261230100000) no plain address or number stays: a trigger on `auth.users` removes the
+  person's invites and their rows in Auth's own log (`auth.audit_log_entries`), for every way to delete, the replay
+  after a restore included. An unconfirmed account never takes an invite along. `account-traces.test.ts`
+  searches every table. Coming back while sign-up is by invite needs a new invite; the sign-in page says so. We
+  don't remember that somebody was invited. Bans stay: they are hashes.
+- **Periods:** an e-mail invite nobody used goes after 90 days (`expires_at`, shown to the admin; inviting again starts
+  anew; `mahol-invite-cleanup`). Auth's log keeps 30 days (`mahol-auth-log-cleanup`). `export_my_data()` lists
+  the person's own invites. Phone invites (`signup_invites`) have no period.
 - **Pasted addresses** (invites, `make_first_admin`): `private.clean_email` takes off invisible characters, no-break
   spaces and `mailto:`, takes the part inside the brackets of "Ali Khan <ali@x.pk>", and refuses other brackets,
   quotes and any character outside ASCII. `splitEmails` in core does the same.

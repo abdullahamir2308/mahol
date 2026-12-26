@@ -170,7 +170,7 @@ for (const locale of ["en", "ur"] as const) {
         await page.getByTestId("pakistan-checkbox").check();
         for (let i = 0; i < 3; i++) await page.locator("#onb-interestIds button").nth(i).click();
         await page.getByTestId("terms-checkbox").check();
-        await page.locator('#main form button[type="submit"]').click();
+        await page.getByTestId("onboarding-submit").click();
         await onDiscover(page);
 
         const { data: stored } = await admin

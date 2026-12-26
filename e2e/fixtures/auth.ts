@@ -227,7 +227,7 @@ export async function completeOnboardingViaUi(
 ): Promise<void> {
   await fillOnboardingViaUi(page, answers);
   await page.getByTestId("terms-checkbox").check();
-  await page.locator('#main form button[type="submit"]').click();
+  await page.getByTestId("onboarding-submit").click();
 }
 
 // ---------------------------------------------------------------------------------------------

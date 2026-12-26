@@ -308,9 +308,12 @@ export function OnboardingForm({
         </>
       )}
 
-      <Button type="submit" size="lg" fullWidth loading={pending} disabled={under18}>
-        {t("submit")}
-      </Button>
+      {/* Under 18 there is nothing to send: the page offers to delete the account right below. */}
+      {under18 ? null : (
+        <Button type="submit" size="lg" fullWidth loading={pending} data-testid="onboarding-submit">
+          {t("submit")}
+        </Button>
+      )}
     </form>
   );
 }

@@ -1279,6 +1279,7 @@ describe("invites by e-mail", () => {
     invited_by: UUID,
     created_at: "2026-12-01T00:00:00Z",
     joined: false,
+    expires_at: "2027-03-01T00:00:00Z",
   };
 
   it("adds several, finds one, removes one", async () => {

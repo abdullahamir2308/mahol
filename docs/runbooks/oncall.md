@@ -28,6 +28,7 @@ To see what is failing now: `select public.health_check();` (SQL editor, or with
 |---|---|---|
 | no report at all | 30 minutes of silence | is the project paused (dashboard, Restore) or down? `select * from cron.job_run_details order by start_time desc limit 20;` |
 | `cron_late:<job>` | no successful run for two intervals plus 5 minutes, or the job is gone or inactive (`mahol-plan-reminders`: 15 minutes) | `incident.md#cron-missed-p2` |
+| `cron_late:mahol-auth-log-cleanup` | the same; most likely our role may no longer delete from Auth's log | "Auth's own log" below |
 | `push_failures` | 3 or more and over 5% of the last hour's pushes failed | `notifications.md` |
 | `email_failures` | the sender refused at least 2 codes (20% or more) in the last hour, or 3 announced codes were never asked for | `send-email` logs; the sender's dashboard |
 | `email_daily_cap` | two thirds of the day's codes used (60 of 90) | is it growth or abuse? `deploy.md`, "Limits"; Google sign-in is not affected |
@@ -41,6 +42,16 @@ To see what is failing now: `select public.health_check();` (SQL editor, or with
 | `backup` heartbeat | no stored backup for 26 hours, or a run failed | the last run of `backup.yml`; `restore.md`, "Set up" |
 
 Settings (`public.app_settings`, SQL editor): `health_sms_alert` and `health_ledger_expected` are true; **on staging set both false**. Set `health_sms_alert = false` in production only when phone codes are brought back. The job also deletes cron history older than 7 days.
+
+### Auth's own log
+
+Supabase Auth writes sign-ins and deletions, with addresses and phone numbers, into `auth.audit_log_entries`. A trigger removes a person's rows with the account, and `mahol-auth-log-cleanup` removes everything older than 30 days, daily. Both need the right to delete from that table. The local stack gives it to our role (`postgres`); we can't see a hosted project from the repository, so check once per project, in the SQL editor:
+
+```sql
+select has_table_privilege('postgres', 'auth.audit_log_entries', 'delete') as may_delete;
+```
+
+`true`: nothing to do. `false`: deleting an account still works, but its rows stay and the job fails. Then switch the log off in the dashboard, under Authentication, Audit Logs ("write to the database"), and ask Supabase support to empty the table. The dashboard's own Auth logs are separate: Supabase keeps them for the plan's log period.
 
 ### Connect the heartbeats (Abdullah, after Better Stack exists)
 

@@ -152,7 +152,7 @@ test.describe("auth and onboarding", () => {
       await expect(block).toBeVisible();
       await expect(block).toContainText(en.onboarding.under18Body);
       await expect(page.locator("#onb-firstName")).toHaveCount(0);
-      await expect(page.locator('#main form button[type="submit"]')).toBeDisabled();
+      await expect(page.getByTestId("onboarding-submit")).toHaveCount(0);
 
       // Still not onboarded: the app keeps sending them back to onboarding.
       await page.goto("/plans");
