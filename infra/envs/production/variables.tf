@@ -44,20 +44,35 @@ variable "github_repository" {
   default     = "mahol"
 }
 
-# --- Shared with staging ----------------------------------------------------------------------
-variable "vercel_project_id" {
-  description = "Id of the Vercel project created by the staging root (output `vercel_project_id` of workspace mahol-staging). Apply staging first."
+# --- Supabase project: mahol-prod -------------------------------------------------------------
+variable "supabase_project_ref" {
+  description = "Ref of the project made by hand in the dashboard (20 letters, in its URL). Terraform takes it over instead of creating one. No default on purpose; only CI's dummy plan passes null, which plans a new project."
   type        = string
+
+  validation {
+    condition     = var.supabase_project_ref == null || can(regex("^[a-z0-9]{20}$", var.supabase_project_ref))
+    error_message = "supabase_project_ref must be the 20-character project ref."
+  }
 }
 
-# --- Supabase project: mahol-prod -------------------------------------------------------------
+variable "supabase_plan" {
+  description = "Plan of the Supabase organization: free or pro. On free a release needs our own backup from the last 24 hours. release.yml compares it with the real plan."
+  type        = string
+  default     = "free"
+
+  validation {
+    condition     = contains(["free", "pro"], var.supabase_plan)
+    error_message = "supabase_plan must be free or pro."
+  }
+}
+
 variable "supabase_organization_id" {
   description = "Supabase organization slug."
   type        = string
 }
 
 variable "supabase_instance_size" {
-  description = "Compute size of mahol-prod (Pro plan, docs/00-overview.md §3.6)."
+  description = "Compute size of mahol-prod. Null keeps what the project has, the only choice on the free plan."
   type        = string
   default     = null
 }
@@ -78,20 +93,112 @@ variable "supabase_anon_key" {
   type        = string
 }
 
-variable "supabase_service_role_key" {
-  description = "Legacy service-role key. Server only: Vercel server env and CI, never client code."
+variable "supabase_secret_key" {
+  description = "Secret API key (server only). release.yml passes it to the web app at deploy time."
   type        = string
   sensitive   = true
 }
 
-variable "supabase_secret_key" {
-  description = "Secret API key (server only)."
+# --- Sign-in ----------------------------------------------------------------------------------
+variable "google_client_id" {
+  description = "OAuth client id of production's Google button (public): <number>-<letters>.apps.googleusercontent.com."
+  type        = string
+}
+
+variable "send_email_hook_secret" {
+  description = "Secret shared by Auth's Send Email hook and the send-email function: v1,whsec_<base64>. A new value, not staging's."
   type        = string
   sensitive   = true
+}
+
+variable "email_provider" {
+  description = "Adapter of the send-email function that sends the codes."
+  type        = string
+  default     = "resend"
+}
+
+variable "email_from" {
+  description = "Sender of the codes, an address on the domain confirmed at the e-mail provider, for example codes@example.com."
+  type        = string
+}
+
+variable "resend_api_key" {
+  description = "Resend API key that may only send. A key of its own, not staging's."
+  type        = string
+  sensitive   = true
+}
+
+variable "turnstile_site_key" {
+  description = "Cloudflare Turnstile site key of production's widget (public)."
+  type        = string
+}
+
+variable "turnstile_secret_key" {
+  description = "Cloudflare Turnstile secret key of production's widget."
+  type        = string
+  sensitive   = true
+}
+
+variable "send_sms_hook" {
+  description = "Make the next release switch Auth's Send SMS hook on. The first of the two steps to phone codes (docs/runbooks/deploy.md, \"Phone codes in production\")."
+  type        = bool
+  default     = false
+}
+
+variable "phone_sign_in" {
+  description = "Allow sign-in with a phone number. The second step: only after a release has switched the Send SMS hook on. Before that, anyone could make Auth send messages at our cost."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.phone_sign_in || var.send_sms_hook
+    error_message = "phone_sign_in needs send_sms_hook = true, and a release in between (docs/runbooks/deploy.md, \"Phone codes in production\")."
+  }
+}
+
+# --- Secrets of the app and its functions. New random values, never staging's ------------------
+variable "rate_limit_pepper" {
+  description = "Key for the hashed limiter keys (openssl rand -hex 32)."
+  type        = string
+  sensitive   = true
+}
+
+variable "log_hash_salt" {
+  description = "Salt for user ids in logs (openssl rand -hex 32)."
+  type        = string
+  sensitive   = true
+}
+
+variable "purge_secret" {
+  description = "Shared secret of the purge-verifications function (openssl rand -hex 32)."
+  type        = string
+  sensitive   = true
+}
+
+variable "notify_secret" {
+  description = "Shared secret of the notify function (openssl rand -hex 32)."
+  type        = string
+  sensitive   = true
+}
+
+variable "vapid_public_key" {
+  description = "Web Push public key (pnpm --filter @mahol/web vapid:generate)."
+  type        = string
+}
+
+variable "vapid_private_key" {
+  description = "Web Push private key of the same pair."
+  type        = string
+  sensitive   = true
+}
+
+variable "vapid_subject" {
+  description = "Contact for push services: mailto:<address> or https://<site>."
+  type        = string
 }
 
 variable "twilio_verify" {
-  description = "Twilio Verify credentials for phone OTP. Null skips them (configure by hand, infra/MANUAL.md)."
+  description = "Twilio Verify credentials, only for phone codes (`phone_sign_in`). Null leaves the SMS provider as it is."
   type = object({
     account_sid         = string
     auth_token          = string
@@ -102,7 +209,7 @@ variable "twilio_verify" {
 }
 
 variable "disable_signup" {
-  description = "Block every new account at the Auth layer, phone sign-up and invited people included. Keep true until before_user_created_hook is true, then false: from there the hook decides (invite-only, legal lock, ban list). release.yml refuses to run with both off (infra/MANUAL.md)."
+  description = "Block every new account at the Auth layer, invited people included. Keep true until before_user_created_hook is true, then false: from there the hook decides (invite-only, legal lock, ban list). release.yml refuses to run with both off (infra/MANUAL.md)."
   type        = bool
   default     = true
 }
@@ -170,15 +277,27 @@ variable "canary_plan_id" {
   default     = null
 }
 
+variable "alert_by_phone" {
+  description = "Phone calls for the health, landing page and plan page monitors and the heartbeat. Needs a paid Better Stack plan."
+  type        = bool
+  default     = false
+}
+
+variable "heartbeat_paused" {
+  description = "Keep the heartbeat silent until the database job that reports in is running (docs/runbooks/oncall.md)."
+  type        = bool
+  default     = true
+}
+
 variable "sign_in_path" {
   description = "Path of the sign-in page for the Better Stack monitor. Keep in step with the route built in W1.4."
   type        = string
   default     = "/sign-in"
 }
 
-# --- GitHub protection (OFF: needs GitHub Pro on a private repository) --------------------------
+# --- GitHub protection (off until Abdullah switches it on; free, because the repository is public) --
 variable "manage_github_environment_protection" {
-  description = "Manage required reviewers on the `production` environment. Needs GitHub Pro. Until then release.yml uses its software gate. Manual steps: docs/runbooks/deploy.md."
+  description = "Manage required reviewers on the `production` environment: a release then waits for an approval. Until then release.yml has only its software gate. docs/runbooks/deploy.md."
   type        = bool
   default     = false
 }

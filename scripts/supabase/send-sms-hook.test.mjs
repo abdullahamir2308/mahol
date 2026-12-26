@@ -364,6 +364,55 @@ describe("production: release-send-sms-hook.mjs", () => {
     assert.equal(staging.patches.length, 0);
   });
 
+  describe("--off in a rollback", () => {
+    async function rollback({ phone, broken = [] }) {
+      const outputs = [];
+      const lines = [];
+      const fake = api({
+        name: "mahol-prod",
+        auth: { ...ACTIVE, external_phone_enabled: phone },
+        before: (step) => (broken.includes(step) ? new Response("down", { status: 400 }) : undefined),
+      });
+      const print = (line) => lines.push(line);
+      const code = await applyProduction({
+        argv: ["--off"],
+        env: { SUPABASE_ACCESS_TOKEN: TOKEN, SUPABASE_PROJECT_REF: REF, ROLLBACK: "true" },
+        fetchImpl: fake.fetchImpl,
+        stdout: print,
+        stderr: print,
+        sleep: async () => {},
+        writeOutput: (line) => outputs.push(line),
+      });
+      return { code, state: fake.state, output: outputs.join(""), out: lines.join("\n") };
+    }
+
+    it("switches the hook off and says whether people sign in by phone", async () => {
+      for (const [phone, word] of [[true, "on"], [undefined, "on"], [false, "off"]]) {
+        const { code, state, output } = await rollback({ phone });
+        assert.equal(code, 0);
+        assert.equal(output, `phone_codes=${word}\n`);
+        assert.equal(state.hook_send_sms_enabled, false);
+      }
+    });
+
+    it("stops with phone sign-in on when the hook can't be switched off, and only warns with it off", async () => {
+      const broken = [`limit ${LOW}`, "hook off"];
+      const on = await rollback({ phone: true, broken });
+      assert.equal(on.code, 1);
+      assert.equal(on.output, "phone_codes=on\n");
+      const off = await rollback({ phone: false, broken });
+      assert.equal(off.code, 0);
+      assert.match(off.out, /::warning title=Send SMS hook not checked/);
+    });
+
+    it("goes on when Auth's settings can't be read, and says loudly what to check", async () => {
+      const { code, output, out } = await rollback({ phone: true, broken: ["GET"] });
+      assert.equal(code, 0);
+      assert.equal(output, "phone_codes=unknown\n");
+      assert.match(out, /::error title=CHECK BY HAND: Send SMS hook/);
+    });
+  });
+
   it("refuses any test OTP number, and a staging or nameless project, without a PATCH", async () => {
     for (const fake of [
       api({ name: "mahol-prod", auth: { sms_test_otp: "923000000001=123456" } }),

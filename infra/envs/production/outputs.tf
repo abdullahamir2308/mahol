@@ -3,6 +3,16 @@ output "supabase_project_ref" {
   value       = module.supabase.project_ref
 }
 
+output "vercel_project_id" {
+  description = "Vercel project `mahol` (VERCEL_PROJECT_ID in the production GitHub environment)."
+  value       = module.vercel.project_id
+}
+
+output "auth_settings_review" {
+  description = "Production Auth settings without secrets. The plan hides them, so read them here before applying."
+  value       = module.supabase.auth_settings_review
+}
+
 output "health_monitor_id" {
   description = "Better Stack monitor for production /api/health."
   value       = module.monitoring.health_monitor_id

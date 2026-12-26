@@ -1,9 +1,13 @@
 # Better Stack uptime monitors for one environment (docs/ops.md §9.2, §9.3):
 #
 #   health     GET /api/health, keyword "status":"ok". Catches a proxy or error page that returns 200.
+#   landing    GET /. Unlike /api/health it reads the database, so it also notices a paused project.
 #   plan_page  GET a canary plan page (/p/<id>). The page every shared WhatsApp link opens (S5).
 #              Created only when `plan_page_path` is set, because it needs a plan that always exists.
 #   sign_in    GET the sign-in page (S2).
+#
+# And one heartbeat for what a web check can't see: a database job reports in while all is well, and
+# silence raises the alert. It stays paused until that job exists.
 #
 # §9.3 "Site down" is: health or plan page fails 2x from 2 regions, P1 (phone call). Two regions
 # check each URL and `confirmation_period` keeps an incident from opening until the failure
@@ -18,6 +22,14 @@ locals {
         monitor_type     = "keyword"
         required_keyword = "\"status\":\"ok\""
         follow_redirects = false
+        call             = var.alert_by_call
+      }
+      landing = {
+        name             = "landing page"
+        path             = "/"
+        monitor_type     = "status"
+        required_keyword = null
+        follow_redirects = true
         call             = var.alert_by_call
       }
       sign_in = {
@@ -68,5 +80,19 @@ resource "betteruptime_monitor" "this" {
   email = true
   push  = true
   call  = each.value.call
+  sms   = var.alert_by_sms
+}
+
+resource "betteruptime_heartbeat" "jobs" {
+  count = var.heartbeat ? 1 : 0
+
+  name   = "Mahol ${var.environment} background jobs"
+  period = 600
+  grace  = 1200
+  paused = var.heartbeat_paused
+
+  email = true
+  push  = true
+  call  = var.alert_by_call
   sms   = var.alert_by_sms
 }

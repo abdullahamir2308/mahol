@@ -4,7 +4,7 @@ output "supabase_project_ref" {
 }
 
 output "vercel_project_id" {
-  description = "Vercel project id. Set it as the `vercel_project_id` variable of the production workspace."
+  description = "Vercel project `mahol-staging` (VERCEL_PROJECT_ID in the staging GitHub environment)."
   value       = module.vercel.project_id
 }
 

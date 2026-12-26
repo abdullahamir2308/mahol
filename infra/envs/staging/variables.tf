@@ -113,6 +113,23 @@ variable "domain" {
   default     = null
 }
 
+variable "turnstile_site_key" {
+  description = "Cloudflare Turnstile site key of staging's widget (public)."
+  type        = string
+}
+
+variable "turnstile_secret_key" {
+  description = "Cloudflare Turnstile secret key of staging's widget."
+  type        = string
+  sensitive   = true
+}
+
+variable "log_hash_salt" {
+  description = "Salt for user ids in logs."
+  type        = string
+  sensitive   = true
+}
+
 variable "additional_redirect_urls" {
   description = "Extra Auth redirect URLs (preview URLs)."
   type        = list(string)
@@ -170,15 +187,15 @@ variable "sign_in_path" {
   default     = "/sign-in"
 }
 
-# --- GitHub protection (OFF: needs GitHub Pro on a private repository) --------------------------
+# --- GitHub protection (off until Abdullah switches it on; free, because the repository is public) --
 variable "manage_github_branch_protection" {
-  description = "Manage branch protection on main. The API returns 403 on the free plan. Manual steps: docs/runbooks/deploy.md."
+  description = "Manage branch protection on main. docs/runbooks/deploy.md."
   type        = bool
   default     = false
 }
 
 variable "manage_github_environment_protection" {
-  description = "Manage required reviewers on the GitHub environments. Needs GitHub Pro. Manual steps: docs/runbooks/deploy.md."
+  description = "Manage required reviewers on the GitHub environment. docs/runbooks/deploy.md."
   type        = bool
   default     = false
 }

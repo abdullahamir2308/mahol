@@ -14,10 +14,15 @@
 // account of our own. Auth is asked for a code for it, which the hook must refuse; without it Auth's hourly
 // limit stays low. If the hook didn't work after all, that phone gets one real code.
 //
+// With ROLLBACK=true, --off must not hold a rollback up when no phone code is at stake. It asks Auth first: with
+// phone sign-in off, or when Auth's settings can't be read, a failure is only reported (exit code 0). With
+// phone sign-in on it fails as always. It writes phone_codes=on, off or unknown to GITHUB_OUTPUT.
+//
 // Switching on refuses, before changing anything: an adapter that delivers nothing (`disabled`, `test` or
 // none: every real sign-in would fail), and any test OTP number in the project (each is a sign-in with a
 // public code). Both directions refuse a staging project (hosted-auth-config.mjs does those).
 
+import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { applyAuthSettings, sendSmsHookUri, SMS_RATE_LIMIT_BEHIND_HOOK } from "./auth-sms-cap.mjs";
@@ -38,6 +43,7 @@ export async function run({
   stdout = console.log,
   stderr = console.error,
   sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+  writeOutput = (line) => env.GITHUB_OUTPUT && appendFileSync(env.GITHUB_OUTPUT, line),
 } = {}) {
   const token = env.SUPABASE_ACCESS_TOKEN ?? "";
   const secret = env.SEND_SMS_HOOK_SECRET ?? "";
@@ -46,13 +52,29 @@ export async function run({
   const probePhone = (env.SMS_HOOK_PROBE_PHONE ?? "").trim();
   const scrub = scrubber(token, secret, probePhone, probePhone.replace(/^\+/, ""));
   const log = (text) => stdout(scrub(text));
-  const refuse = (text, code = 2) => {
-    stderr(scrub(`release-send-sms-hook: ${text}`));
-    return code;
-  };
-
   const dryRun = argv.includes("--dry-run");
   const off = argv.includes("--off");
+  const rollback = off && env.ROLLBACK === "true";
+  let phoneCodes = "unknown";
+  const refuse = (text, code = 2) => {
+    stderr(scrub(`release-send-sms-hook: ${text}`));
+    if (!rollback || phoneCodes === "on") return code;
+    if (phoneCodes === "off") {
+      log(
+        "::warning title=Send SMS hook not checked::Phone sign-in is off, so the rollback goes on. Look at the " +
+          "hook and Auth's hourly SMS limit when Supabase answers again.",
+      );
+      return 0;
+    }
+    writeOutput("phone_codes=unknown\n");
+    log(
+      "::error title=CHECK BY HAND: Send SMS hook::Auth's settings could not be read. The rollback goes on, " +
+        "because the web comes first. If people sign in by phone, open the dashboard at once: Authentication, " +
+        "Rate Limits, SMS messages per hour to 30, then Authentication, Hooks, Send SMS off. If phone sign-in " +
+        "is off, nothing is needed.",
+    );
+    return 0;
+  };
   if (argv.length > 1 || (argv.length === 1 && !dryRun && !off)) {
     return refuse("usage: [--dry-run | --off]");
   }
@@ -81,6 +103,11 @@ export async function run({
       for (const line of diffLines(current, patch)) log(line);
     };
     const shared = { request, ref, showPatch, fetchImpl, sleep, log };
+    if (rollback) {
+      const auth = await request("GET", `/v1/projects/${ref}/config/auth`);
+      phoneCodes = auth.external_phone_enabled === false ? "off" : "on";
+      writeOutput(`phone_codes=${phoneCodes}\n`);
+    }
     if (off) {
       // If the limit can't be lowered the hook stays on: off with a high limit is the one state to avoid.
       const { changed } = await applyAuthSettings({

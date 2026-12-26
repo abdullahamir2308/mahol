@@ -376,38 +376,35 @@ describeWithBash("deploy-staging.yml: the web app's server key", () => {
   };
 
   it("uses the secret key when the database accepts it", () => {
-    const { code, out, file } = check({ GOOD: "fake-secret-key" });
+    const { code, out } = check({ GOOD: "fake-secret-key" });
     expect(code, out).toBe(0);
-    expect(file("output")).toBe("name=SUPABASE_SECRET_KEY\n");
     expect(out).not.toContain("::warning");
   });
 
   it.each(["fake-secret-key-masked", ""])(
-    "falls back with a warning (stored value: %j)",
+    "stops, and never uses another key (stored value: %j)",
     (value) => {
-      const { code, out, file } = check({ SECRET_KEY: value, GOOD: "fake-service-key" });
-      expect(code, out).toBe(0);
-      expect(file("output")).toBe("name=SUPABASE_SERVICE_ROLE_KEY\n");
-      expect(out).toContain("::warning title=SUPABASE_SECRET_KEY refused");
+      const { code, out } = check({ SECRET_KEY: value, GOOD: "fake-service-key" });
+      expect(code).toBe(1);
+      expect(out).toContain("::error title=No working server key");
+      expect(staging).not.toContain("secrets.SUPABASE_SERVICE_ROLE_KEY");
     },
   );
 
-  it.each(["000", "503"])("an answer of %s is no reason to fall back", (status) => {
-    const { code, out, file } = check({ GOOD: "fake-service-key", DENY: status });
+  it.each(["000", "503"])("an answer of %s says nothing about the key", (status) => {
+    const { code, out } = check({ GOOD: "fake-service-key", DENY: status });
     expect(code).toBe(1);
-    expect(file("output")).toBe("");
     expect(out).toContain("::error title=Server key not checked");
   });
 
-  it("stops the deploy when neither key works, before the web is deployed", () => {
-    const { code, out, file } = check({ GOOD: "" });
+  it("stops the deploy when the key doesn't work, before the web is deployed", () => {
+    const { code, out } = check({ GOOD: "" });
     expect(code).toBe(1);
-    expect(file("output")).toBe("");
     expect(out).toContain("::error title=No working server key");
     const order = names(staging);
     expect(order.indexOf(name)).toBeLessThan(order.indexOf("Deploy web to staging (Vercel)"));
     expect(step(staging, "Deploy web to staging (Vercel)")).toContain(
-      "steps.server_key.outputs.name",
+      "LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}",
     );
   });
 });

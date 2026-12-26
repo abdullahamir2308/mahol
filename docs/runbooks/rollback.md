@@ -30,7 +30,9 @@ Manual, preferred (keeps an audit trail): run
 gh workflow run release.yml --ref main -f mode=rollback -f tag=<previous tag, for example v0.1.0> -f confirm=<same tag>
 ```
 
-It redeploys that tag's Edge Functions and returns production web to the deployment built for the tag (`--meta release=<tag>`). Gate rules are the same as a release (owner, main, confirm).
+It first switches the Send SMS hook off, which changes nothing while phone codes are off. If Supabase doesn't answer, and phone sign-in is off or can't be read, the web goes back anyway, and annotations say what to check by hand. With phone sign-in on, the rollback stops when the hook can't be switched off. It redeploys that tag's Edge Functions and returns production web to the deployment built for the tag (`--meta release=<tag>`). Gate rules are the same as a release (owner, main, confirm).
+
+**Sign-in during a rollback.** Google and e-mail codes keep working. The Send Email hook stays on, in a rollback and in a failed release, because without it Supabase would send e-mail by itself, past our limits. Both end with a check that it is on; if that check is red, switch it on in the dashboard at once (Authentication, Hooks, Send Email). A tag from before `send-email` leaves the deployed function as it is. Phone codes, if they were switched on, need the next good release: `deploy.md`, "Phone codes in production".
 
 Manual, fastest (when Actions is unavailable): Vercel dashboard, Project, Deployments, open the last good Production deployment, Promote to Production. Or from a shell logged in to the right team: `vercel rollback` (previous production deployment) or `vercel rollback <deployment-url>`.
 

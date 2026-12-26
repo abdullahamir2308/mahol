@@ -8,6 +8,8 @@ resource "supabase_project" "this" {
   lifecycle {
     # The password is chosen once. Rotate it in the dashboard, then update the workspace variable.
     ignore_changes = [database_password]
+    # A project holds real people's data: no plan may ever delete or replace it.
+    prevent_destroy = true
   }
 }
 
@@ -19,7 +21,32 @@ locals {
       site_url               = var.site_url
       uri_allow_list         = join(",", var.additional_redirect_urls)
       disable_signup         = var.disable_signup
-      external_phone_enabled = var.twilio_verify != null || var.test_otp != null
+      external_phone_enabled = var.phone_sign_in
+      # Otherwise a phone and password sign-up would count as confirmed without any code.
+      sms_autoconfirm                  = false
+      external_anonymous_users_enabled = false
+      # Auth's per-IP limits: our server makes these calls for everybody, and the app has its own limits
+      # (scripts/supabase/hosted-auth-config.mjs, AUTH_PER_IP_RATE_LIMITS: same values).
+      rate_limit_otp    = 1000
+      rate_limit_verify = 300
+    },
+    # Google's button gives our page a signed proof, which Auth checks against this client id.
+    var.google_client_id == null ? {} : {
+      external_google_enabled          = true
+      external_google_client_id        = var.google_client_id
+      external_google_skip_nonce_check = false
+    },
+    # Codes by e-mail. The Send Email hook is part of the same switch: without it Supabase would send by
+    # itself, past our limits. Auth counts every call, also those the hook refuses, so its own hourly
+    # limit is out of the way behind the hook and the limit that counts is ours (docs/runbooks/deploy.md).
+    var.send_email_hook_secret == null ? {} : {
+      external_email_enabled  = true
+      mailer_autoconfirm      = false
+      mailer_otp_length       = 6
+      hook_send_email_enabled = true
+      hook_send_email_uri     = "https://${supabase_project.this.id}.supabase.co/functions/v1/send-email"
+      hook_send_email_secrets = var.send_email_hook_secret
+      rate_limit_email_sent   = 1000000
     },
     var.twilio_verify == null ? {} : {
       sms_provider                          = "twilio_verify"
@@ -59,6 +86,10 @@ resource "supabase_settings" "this" {
       # Allow-list: test OTPs only on a project whose name contains "staging".
       condition     = var.test_otp == null || can(regex("(?i)staging", var.name))
       error_message = "test_otp is staging only (docs/00-overview.md §3.6): allowed only when the project name contains \"staging\"."
+    }
+    precondition {
+      condition     = var.disable_signup || var.before_user_created_hook
+      error_message = "disable_signup = false needs before_user_created_hook = true: without that hook anyone could create an account (infra/MANUAL.md)."
     }
   }
 }
