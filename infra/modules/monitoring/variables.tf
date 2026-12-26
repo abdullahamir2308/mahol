@@ -96,7 +96,7 @@ variable "heartbeat_paused" {
 }
 
 variable "backup_heartbeat" {
-  description = "Create the heartbeat that backup.yml reports to (production only)."
+  description = "Create the heartbeats that backup.yml and deletion-ledger.yml report to (production only)."
   type        = bool
   default     = false
 }

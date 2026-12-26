@@ -90,7 +90,7 @@ All of this is read-only and runs before the tag, so nothing has changed when it
 
 ### Backup before a release
 
-- **Free plan** (`SUPABASE_PLAN=free`): Supabase makes no backups. A release needs a run of our own `backup.yml` on `main` that started in the last 24 hours and succeeded. If it is older: `gh workflow run backup.yml --ref main`, wait for green, run the release again. `backup.yml` must fail, never skip, when it stored nothing, because its green run is the proof.
+- **Free plan** (`SUPABASE_PLAN=free`): Supabase makes no backups. A release needs a run of our own `backup.yml` on `main` that started in the last 24 hours and succeeded. If it is older: `gh workflow run backup.yml --ref main`, wait for green, run the release again. `backup.yml` must fail, never skip, when it stored nothing, because its green run is the proof. The release also refuses when the repository variable `BACKUP_PROJECT_REF` is not this project, or when the environment `backup` is not limited to `main` (`restore.md`, "Set up").
 - **Pro plan:** Supabase's latest finished backup goes into the run summary. None is a warning, for example on the day of the upgrade.
 - **The very first release** has nothing to back up: there is no account and no earlier release tag, and the summary says so. If it fails, run it again with the same tag; with a new one it counts as a second release and needs a backup.
 - After an upgrade set `supabase_plan = "pro"` and apply. A release stops while the setting and the real plan differ.

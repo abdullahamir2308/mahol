@@ -8,6 +8,8 @@ TITLE="Replay deletions"
 . "$(dirname "$0")/common.sh"
 
 [ $# -eq 2 ] || fail "usage: replay.sh <identity file> <ledger directory>"
+[ -f "$1" ] || fail "there is no key file at $1"
+[ -d "$2" ] || fail "there is no ledger folder at $2"
 require PGHOST PGUSER PGPASSWORD
 export PGDATABASE="${PGDATABASE:-postgres}"
 WORK=""
@@ -18,7 +20,10 @@ for file in "$2"/*.age; do
   [ -e "$file" ] || continue
   age -d -i "$1" "$file" >>"$WORK/all" || fail "a ledger file could not be decrypted"
 done
-sort -u "$WORK/all" | grep -E '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' >"$WORK/ids" || true
+sort -u "$WORK/all" >"$WORK/sorted"
+# grep: 1 means no line matched, which is fine; anything higher is a failure.
+grep -E '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' "$WORK/sorted" >"$WORK/ids" || [ $? -eq 1 ] \
+  || fail "the ledger could not be read"
 {
   while read -r id; do
     cat <<SQL

@@ -130,3 +130,19 @@ module "github" {
   # Branch protection is owned by the staging root (one repository, one rule set).
   manage_branch_protection = false
 }
+
+# The environment of backup.yml and deletion-ledger.yml. Its own, because required reviewers on `production`
+# would hold the nightly run. Only `main` may use it: it holds the database password. The workflows and the
+# release check refuse without that rule. The R2 keys and heartbeat URLs are set by hand (restore.md).
+module "github_backup" {
+  source = "../../modules/github"
+
+  repository          = var.github_repository
+  environment         = "backup"
+  deployment_branches = ["main"]
+
+  environment_secrets = {
+    SUPABASE_DB_PASSWORD = var.supabase_database_password
+  }
+  manage_branch_protection = false
+}

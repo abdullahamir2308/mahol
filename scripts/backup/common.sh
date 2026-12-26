@@ -38,5 +38,14 @@ store() {
   rclone copyto "$1" "$2" || fail "the upload failed. Nothing was stored."
   want=$(wc -c <"$1" | tr -d ' ')
   got=$(rclone lsl "$2" | awk 'NR == 1 { print $1 }')
-  [ "$want" = "$got" ] || fail "the stored file has ${got:-no} bytes instead of $want"
+  [ "$want" = "$got" ] || fail "the stored file is not as long as the one sent"
+}
+
+# beat URL: tells a Better Stack heartbeat (URL/fail reports a failure). Never prints the URL.
+beat() {
+  for attempt in 1 2 3; do
+    wget -q -T 10 -O /dev/null "$1" 2>/dev/null && return 0
+    sleep "$attempt"
+  done
+  return 1
 }

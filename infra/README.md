@@ -79,4 +79,4 @@ Manual equivalents: `docs/runbooks/deploy.md`.
 - The plan hides the whole `auth` value, because it contains secrets. The output `auth_settings_review` shows it without them.
 - The Data API exposes only `public`. Meeting-point and moderation data live in schemas that are not exposed (W1.2).
 - Auth setting keys follow the Supabase Management API and are validated by the API, not by Terraform. The first apply is their real test.
-- Better Stack: keyword monitor on `/api/health` (`"status":"ok"`), the landing page (it reads the database, so it notices a paused project), the sign-in page, and a plan page once `canary_plan_id` is set. Regions `eu` and `as`, every 180 s, confirmation 120 s, e-mail; and two heartbeats (background jobs, nightly backup).
+- Better Stack: keyword monitor on `/api/health` (`"status":"ok"`), the landing page (it reads the database, so it notices a paused project), the sign-in page, and a plan page once `canary_plan_id` is set. Regions `eu` and `as`, every 180 s, confirmation 120 s, e-mail; and three heartbeats (background jobs, nightly backup, deletion ledger). Production also gets the GitHub environment `backup`, limited to `main`.

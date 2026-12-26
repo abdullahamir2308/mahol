@@ -14,11 +14,13 @@ if [ "${1:-}" = "--migrations" ]; then
   shift
 fi
 [ $# -eq 2 ] || fail "usage: restore.sh [--migrations] <backup.tar.gz.age> <identity file>"
+[ -f "$1" ] || fail "there is no backup file at $1"
+[ -f "$2" ] || fail "there is no key file at $2"
 WORK=""
 trap '[ -z "$WORK" ] || rm -rf "$WORK"' EXIT
 make_work
-age -d -i "$2" "$1" >"$WORK/backup.tar.gz" || fail "the backup could not be decrypted with this key"
-tar -xzf "$WORK/backup.tar.gz" -C "$WORK"
+age -d -i "$2" "$1" >"$WORK/backup.tar.gz" || fail "the backup could not be decrypted: this is not its key, or the file is damaged"
+tar -xzf "$WORK/backup.tar.gz" -C "$WORK" || fail "the decrypted archive is damaged"
 cd "$WORK"
 if [ -n "$only_migrations" ]; then
   echo "Newest migration in the backup: $(tail -n 1 migrations.txt)"
@@ -52,6 +54,9 @@ awk '/^COPY [a-z_]+\./ { table = $2; rows = 0; inside = 1; next }
   echo "  then (select vault.update_secret(id, :'phone_key')::text from vault.secrets where name = 'phone_hash_key')"
   echo "  else vault.create_secret(:'phone_key', 'phone_hash_key')::text end is not null as key_restored;"
   awk '{ printf "do $$ begin if (select count(*) from %s) <> %d then raise exception '\''%s does not have the %d rows of the backup'\''; end if; end $$;\n", $1, $2, $1, $2 }' counts.txt
+  # Notifications that were waiting when the backup was made are old news: most were sent since.
+  echo "update public.notifications set delivery_status = 'skipped', last_error = 'skipped: restored from a backup'"
+  echo " where delivery_status in ('pending', 'failed');"
   echo "set session_replication_role = origin;"
 } >restore.sql
 

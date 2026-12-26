@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # reads the environment's branch rule
 
 concurrency:
   group: backup
@@ -37,6 +38,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Before any secret is used: the environment must be limited to `main` (Terraform sets that).
+      - name: Check that only main can use this environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/backup/environment.mjs
       - name: Build the backup tools
         run: docker build -q -t mahol-backup scripts/backup
       - name: Dump, encrypt and store

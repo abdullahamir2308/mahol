@@ -11,12 +11,13 @@
 // the backups and the latest is only written down.
 //
 // Environment: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_PLAN (free or pro), TAG, GH_TOKEN (needs
-// `actions: read`), GITHUB_REPOSITORY; optional GITHUB_STEP_SUMMARY. Prints no secret.
+// `actions: read`), GITHUB_REPOSITORY, on free BACKUP_PROJECT_REF; optional GITHUB_STEP_SUMMARY. Prints no secret.
 // Exit codes: 0 pass, 1 the release must not go on, 2 can't be checked.
 
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { backupEnvironmentProblem } from "../backup/environment.mjs";
 import { managementApi, scrubber, STAGING_NAME } from "./hosted-auth-config.mjs";
 
 export const BACKUP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -148,6 +149,15 @@ export async function run({
       return note(`Supabase's latest backup: ${new Date(latest).toISOString()}.`);
     }
 
+    // A green backup.yml is only proof when it dumps this project and only main can run it with the secrets.
+    if ((env.BACKUP_PROJECT_REF ?? "") !== ref) {
+      return refuse(
+        "The repository variable BACKUP_PROJECT_REF is not the production project (SUPABASE_PROJECT_REF), so " +
+          "backup.yml proves nothing. Correct it, run the backup and then the release again.",
+      );
+    }
+    const unguarded = await backupEnvironmentProblem(github);
+    if (unguarded) return refuse(unguarded);
     const last = await ownBackup(github);
     if (last === undefined || now - last > BACKUP_MAX_AGE_MS) {
       return refuse(

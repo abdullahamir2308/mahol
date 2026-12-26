@@ -184,6 +184,7 @@ jobs:
       SHA: ${{ needs.verify.outputs.sha }}
       GH_TOKEN: ${{ github.token }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      BACKUP_PROJECT_REF: ${{ vars.BACKUP_PROJECT_REF }} # which project backup.yml dumps: must be this one
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

@@ -4,7 +4,8 @@
 #
 # Environment: PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE (session pooler), BACKUP_AGE_RECIPIENT, BACKUP_DEST
 # (an rclone path such as r2:bucket, or a directory); optional BACKUP_HEARTBEAT_URL, BACKUP_MIN_BYTES,
-# BACKUP_KEEP (age after which older backups are deleted), BACKUP_WORK.
+# BACKUP_KEEP (age after which older backups are deleted, but never the newest 3), BACKUP_WORK.
+# BACKUP_DEST/state/accounts holds the number of accounts of the last backup. It is never printed.
 TITLE="Backup"
 . "$(dirname "$0")/common.sh"
 
@@ -14,7 +15,7 @@ finish() {
   status=$?
   [ -z "$WORK" ] || rm -rf "$WORK"
   if [ "$status" -ne 0 ] && [ -z "$stored" ] && [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
-    curl -fsS -m 10 -o /dev/null "${BACKUP_HEARTBEAT_URL%/}/fail" 2>/dev/null || true
+    beat "${BACKUP_HEARTBEAT_URL%/}/fail" || true
   fi
 }
 trap finish EXIT
@@ -40,6 +41,8 @@ done
 
 # One pg_dump, so one snapshot. Data only: the schema comes from the migrations in the repository, and the
 # restore applies the same ones. Sessions and one-time tokens stay out: after a restore people sign in again.
+# The ids of deleted accounts stay out too (the ledger carries them), and the health job's memory of the cron
+# jobs, so that a restored database doesn't call them late before they had a chance to run.
 # shellcheck disable=SC2086
 pg_dump --data-only --no-owner --no-privileges $exclude \
   --schema=auth --schema=public --schema=private --schema=storage \
@@ -47,6 +50,7 @@ pg_dump --data-only --no-owner --no-privileges $exclude \
   --exclude-table-data=auth.mfa_amr_claims --exclude-table-data=auth.one_time_tokens \
   --exclude-table-data=auth.flow_state --exclude-table-data=auth.audit_log_entries \
   --exclude-table-data=auth.refresh_tokens_id_seq \
+  --exclude-table-data=private.deleted_accounts --exclude-table-data=private.health_jobs \
   --file=data.sql || fail "pg_dump failed. Nothing was stored."
 
 psql -X -v ON_ERROR_STOP=1 -At -o migrations.txt \
@@ -54,7 +58,8 @@ psql -X -v ON_ERROR_STOP=1 -At -o migrations.txt \
   || fail "the migration list could not be read"
 psql -X -v ON_ERROR_STOP=1 -At -o cron.sql \
   -c "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
-        || case when active then '' else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end
+        || case when active then '' else
+             format(E'\nselect cron.alter_job(jobid, active := false) from cron.job where jobname = %L;', jobname) end
       from cron.job order by jobname" || fail "the cron jobs could not be read"
 # The key of the ban list. A new project makes its own, under which no old hash matches. It goes into the
 # encrypted file and nowhere else.
@@ -65,25 +70,73 @@ psql -X -v ON_ERROR_STOP=1 -At -o phone_hash_key \
 [ -s phone_hash_key ] || fail "the Vault has no phone_hash_key. Without it the ban list is worthless."
 [ -s migrations.txt ] || fail "the database has no migrations"
 bytes=$(wc -c <data.sql | tr -d ' ')
-[ "$bytes" -ge "${BACKUP_MIN_BYTES:-20000}" ] || fail "the dump is too small ($bytes bytes)"
+[ "$bytes" -ge "${BACKUP_MIN_BYTES:-20000}" ] || fail "the dump is too small"
 for table in auth.users auth.identities public.profiles public.app_settings private.phone_blocks; do
   grep -q "^COPY $table " data.sql || fail "the dump has no table $table"
 done
 
-tar -cf - . | gzip | age -r "$BACKUP_AGE_RECIPIENT" >"$WORK/backup.age" || fail "encryption failed"
+# An emptied database is not worth a backup, and must not push the good ones out. The number of accounts is
+# compared with the last backup's: none although there were some, or fewer than half of 10 or more.
+accounts=$(awk '/^COPY auth\.users / { inside = 1; next } inside && $0 == "\\." { inside = 0 } inside { n++ } END { print n + 0 }' data.sql)
+state=$(rclone lsf --files-only -R --include "/state/accounts" "$BACKUP_DEST") \
+  || fail "the backup storage can't be read. Nothing was stored."
+previous=0
+if [ -n "$state" ]; then
+  previous=$(rclone cat "$BACKUP_DEST/state/accounts") || fail "the last backup's record can't be read"
+  case "$previous" in '' | *[!0-9]*) fail "the last backup's record is damaged (state/accounts)" ;; esac
+fi
+if { [ "$accounts" -eq 0 ] && [ "$previous" -gt 0 ]; } ||
+  { [ "$previous" -ge 10 ] && [ $((accounts * 2)) -lt "$previous" ]; }; then
+  fail "most or all accounts are gone since the last backup. Nothing stored, nothing deleted (docs/runbooks/restore.md)."
+fi
+
+# Separate steps, each checked: in a pipe only the last command's failure would be seen.
+tar -czf "$WORK/content.tar.gz" -C "$WORK/content" . || fail "the archive could not be written"
+members=$(tar -tzf "$WORK/content.tar.gz") || fail "the archive can't be read back"
+for file in data.sql migrations.txt cron.sql phone_hash_key; do
+  case "
+$members
+" in
+    *"
+./$file
+"*) ;;
+    *) fail "the archive has no $file" ;;
+  esac
+done
+age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.age" "$WORK/content.tar.gz" || fail "encryption failed"
 [ -s "$WORK/backup.age" ] || fail "encryption produced nothing"
 
 name="mahol-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age"
 store "$WORK/backup.age" "$BACKUP_DEST/db/$name"
+echo "$accounts" >"$WORK/accounts"
+store "$WORK/accounts" "$BACKUP_DEST/state/accounts"
 stored=yes
-echo "Stored $name ($(wc -c <"$WORK/backup.age" | tr -d ' ') bytes, encrypted)."
+echo "Stored $name (encrypted)."
 
-# Seven files of nightly backups: nothing older than about seven days stays (the privacy text).
-rclone delete --min-age "${BACKUP_KEEP:-156h}" "$BACKUP_DEST/db" \
-  || echo "::warning title=$TITLE::old backups could not be deleted"
+# About seven days of nightly files stay (the privacy text). The newest three stay however old they are, so
+# failures or a quiet schedule never leave the bucket empty. A listing that fails deletes nothing.
+if all=$(rclone lsf --files-only "$BACKUP_DEST/db") &&
+  old=$(rclone lsf --files-only --min-age "${BACKUP_KEEP:-156h}" "$BACKUP_DEST/db"); then
+  newest=$(sort <<LIST | tail -n 3
+$all
+LIST
+  )
+  for file in $old; do
+    case "
+$newest
+" in
+      *"
+$file
+"*) ;;
+      *) rclone deletefile "$BACKUP_DEST/db/$file" || echo "::warning title=$TITLE::an old backup could not be deleted" ;;
+    esac
+  done
+else
+  echo "::warning title=$TITLE::old backups could not be listed, none deleted"
+fi
 
 if [ -z "${BACKUP_HEARTBEAT_URL:-}" ]; then
   echo "::warning title=$TITLE::BACKUP_HEARTBEAT_URL is not set: nobody is told when backups stop."
-elif ! curl -fsS -m 10 --retry 3 -o /dev/null "$BACKUP_HEARTBEAT_URL" 2>/dev/null; then
+elif ! beat "$BACKUP_HEARTBEAT_URL"; then
   echo "::warning title=$TITLE::the backup heartbeat could not be reached"
 fi
