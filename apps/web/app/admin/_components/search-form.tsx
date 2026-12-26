@@ -3,7 +3,7 @@
 import { Button, Input, Select, type SelectOption } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import type { AdminActionResult } from "../_lib/result";
 import { FormError } from "./form-error";
 
@@ -18,10 +18,13 @@ export type SearchField =
       options: readonly SelectOption[];
     };
 
+const noSubscribe = () => () => {};
+
 /**
  * A search form that submits with GET, so the filters live in the URL (shareable, and the back button
  * works). It keeps the typed values in state only to drive the controlled fields. An e-mail address must not
- * get into a URL: with `findByEmail`, a text with "@" goes to that action and the page opens with the ids.
+ * get into a URL: with `findByEmail`, a text with "@" goes to that action and the page opens with the ids. Until
+ * the script has loaded nothing could stop the GET, so the button stays disabled (which blocks Enter too).
  */
 export function SearchForm({
   action,
@@ -42,6 +45,11 @@ export function SearchForm({
   const te = useTranslations("admin.errors");
   const router = useRouter();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const ready = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
   const [pending, startTransition] = useTransition();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((field) => [field.name, field.value])),
@@ -106,7 +114,7 @@ export function SearchForm({
         ),
       )}
       <div className="flex gap-2">
-        <Button type="submit" loading={pending}>
+        <Button type="submit" loading={pending} disabled={findByEmail !== undefined && !ready}>
           {submitLabel}
         </Button>
         <Button asChild variant="ghost">

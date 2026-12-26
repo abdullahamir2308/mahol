@@ -30,6 +30,21 @@ describe("addresses", () => {
     expect(splitEmails(" \n ,; ")).toEqual([]);
   });
 
+  it("takes off what copying leaves behind, and keeps look-alike letters for the answer", () => {
+    const pasted =
+      "\u202Aa@b.pk\u202C\u00A0c\u200B@d.pk\n<mailto:E@f.pk?subject=Hi>;\uFEFFMAILTO:g+1@h.pk\u2069";
+    expect(splitEmails(pasted)).toEqual(["a@b.pk", "c@d.pk", "e@f.pk", "g+1@h.pk"]);
+    // A Cyrillic "a" and the Kelvin sign, which toLowerCase() would turn into a plain "k".
+    expect(splitEmails("s\u0430na@b.pk \u212Aarim@b.pk")).toEqual([
+      "s\u0430na@b.pk",
+      "\u212Aarim@b.pk",
+    ]);
+
+    expect(adminEmailSchema.parse("\u200Emailto:Ali@b.pk\u00A0")).toBe("ali@b.pk");
+    for (const bad of ["s\u0430na@b.pk", "\u212Aarim@b.pk", "a@b.p\uFF4B", "mailto:"])
+      expect(adminEmailSchema.safeParse(bad).error?.issues[0]?.message, bad).toBe("invalid_email");
+  });
+
   it("takes 1 to 200 invites at a time", () => {
     const of = (n: number) =>
       addEmailInvitesInputSchema.safeParse({ emails: Array(n).fill("a@b.pk") }).success;

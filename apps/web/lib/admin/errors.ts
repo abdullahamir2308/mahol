@@ -24,6 +24,7 @@ export const ADMIN_ERROR_KEYS = [
   "reason_has_contact",
   "email_limit_not_lower",
   "host_check_required",
+  "linked_account_gone",
   "unknown",
 ] as const;
 export type AdminErrorKey = (typeof ADMIN_ERROR_KEYS)[number];
@@ -50,6 +51,8 @@ const BY_MESSAGE: Record<string, AdminErrorKey> = {
   phone_check_unavailable: "phone_check_unavailable",
   // Phase 2.6: publishing needs a host whose ID was checked (app_settings.hosts_need_checked_id).
   host_check_required: "host_check_required",
+  // A ticked account on the same mailbox was deleted meanwhile: the whole ban was undone.
+  linked_account_gone: "linked_account_gone",
   // The kept number can't be banned any more: it was hashed with a key that is gone.
   phone_hash_outdated: "phone_check_unavailable",
 };

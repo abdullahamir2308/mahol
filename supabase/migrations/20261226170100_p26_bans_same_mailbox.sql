@@ -80,7 +80,7 @@ $$;
 
 -- Bans one person and the chosen accounts on the same mailbox: all or nothing. With p_report_id the ban is the
 -- answer to that report (as moderate_report), which must be about this person. {"banned_linked": integer}.
--- invalid_state: a chosen account isn't on this mailbox (any more). Staff rules as for every ban.
+-- linked_account_gone: a chosen account isn't on this mailbox, or was deleted meanwhile; nobody is banned. Staff rules as for every ban.
 create function public.admin_ban_with_linked(
   p_user_id uuid,
   p_linked_ids uuid[],
@@ -120,7 +120,7 @@ begin
   perform 1 from public.profiles p where p.id = p_user_id or p.id = any (p_linked_ids) order by p.id for update;
   if exists (select 1 from unnest(p_linked_ids) x
               where x not in (select l from private.accounts_on_same_mailbox(p_user_id) l)) then
-    raise exception 'invalid_state' using errcode = 'P0001', detail = 'an account is not on this mailbox any more';
+    raise exception 'linked_account_gone' using errcode = 'P0001', detail = 'a chosen account is not on this mailbox (any more); nobody was banned';
   end if;
 
   if p_report_id is not null then

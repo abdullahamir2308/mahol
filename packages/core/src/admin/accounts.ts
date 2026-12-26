@@ -6,13 +6,32 @@ import { hasPhoneLikeDigits, LIFT_BLOCK_REASON_MAX } from "./moderation";
 
 export const EMAIL_MAX = 254;
 
+/** What chat apps and web pages leave in a copied address: zero-width and text-direction characters. */
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+/**
+ * An address as people paste it, like `private.clean_email`: without invisible characters and "mailto:". Only
+ * A to Z become small letters: toLowerCase() turns some look-alike letters into plain ones.
+ */
+function cleanEmail(text: string): string {
+  const plain = text
+    .replace(INVISIBLE, "")
+    .replace(/\u00A0/g, " ")
+    .trim();
+  const address = /^mailto:/i.test(plain) ? plain.slice(7).replace(/\?.*$/, "") : plain;
+  return address.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+}
+
 /** One address, trimmed and in small letters. The same loose shape as `private.email_normalised`. */
 export const adminEmailSchema = z
   .string({ error: "invalid_email" })
-  .trim()
-  .toLowerCase()
-  .max(EMAIL_MAX, { error: "invalid_email" })
-  .regex(/^[^@\s]+@[^@\s]+\.[^@.\s]+$/, { error: "invalid_email" });
+  .transform(cleanEmail)
+  .pipe(
+    z
+      .string()
+      .max(EMAIL_MAX, { error: "invalid_email" })
+      .regex(/^[!-?A-~]+@[!-?A-~]+\.[!-\-/-?A-~]+$/, { error: "invalid_email" }),
+  );
 
 export const emailInputSchema = z.object({ email: adminEmailSchema }).strict();
 
@@ -20,12 +39,14 @@ export const EMAIL_INVITES_MAX = 200;
 
 /**
  * The addresses in a pasted text: one per line, or separated by spaces, commas or semicolons. Each once,
- * in the order they were typed. Nothing is judged here, so a typing mistake shows up in the answer.
+ * in the order they were typed. Nothing is judged here, so a typing mistake or a look-alike letter shows up
+ * in the answer.
  */
 export function splitEmails(text: string): string[] {
   const parts = text
+    .replace(INVISIBLE, "")
     .split(/[\s,;\u060C\u061B]+/)
-    .map((part) => part.replace(/^[<("']+|[>)"']+$/g, "").toLowerCase());
+    .map((part) => cleanEmail(part.replace(/^[<("']+|[>)"']+$/g, "")));
   return [...new Set(parts.filter((part) => part !== ""))];
 }
 

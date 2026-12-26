@@ -93,7 +93,7 @@ set
 from spec s, names
 where p.id = s.id;
 
--- Demo interests -------------------------------------------------------------------------------
+-- Interests (also in 20261226170200, for production) -------------------------------------------------------------------------------
 insert into public.interests (category_id, slug, name_en, name_ur, sort)
 select c.id, i.slug, i.name_en, i.name_ur, i.sort
 from (values
@@ -111,7 +111,8 @@ from (values
   ('womens-circles', 'book-club',      'Book club',      'بک کلب',        10),
   ('womens-circles', 'crafts',         'Crafts',         'دستکاری',       20)
 ) as i(category_slug, slug, name_en, name_ur, sort)
-join public.categories c on c.slug = i.category_slug;
+join public.categories c on c.slug = i.category_slug
+on conflict (slug) do nothing;
 
 insert into public.user_interests (user_id, interest_id)
 select p.id, i.id

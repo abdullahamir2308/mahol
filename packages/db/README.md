@@ -274,15 +274,15 @@ audited, only an HMAC.
 - `mahol-phone-gate-cleanup` (every 15 minutes) deletes expired allowances, day-old webhook ids and
   expired blocks. `private.hook_send_sms` stays the Postgres hook for local and CI.
 
-### Accounts without a phone (Phase 2.6, migrations 20261226160000 to 170100)
+### Accounts without a phone (Phase 2.6, migrations 20261226160000 to 170200)
 
 | RPC | Who | Result |
 |---|---|---|
-| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (this hour, or 3 today for this mailbox; Google may still work), `connection_limit`, `unavailable` |
+| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (this hour, or 3 accounts confirmed today on this mailbox; Google may still work), `connection_limit`, `unavailable` |
 | `admin_add_email_invites(p_emails text[])`, `admin_list_email_invites(p_email?, p_limit?, p_before?, p_before_id?)`, `admin_remove_email_invite(p_invite_id)` → `adminAddEmailInvites`, … | admin's own session | Invites by address, for Google and e-mail codes. Listed partly hidden; audited without addresses. Phone invites stay in `signup_invites` |
 | `admin_lift_email_block(p_email, p_reason?)` → `adminLiftEmailBlock` | admin's own session | Frees the address and the Google account listed with it. A phone stays blocked |
 | `admin_linked_accounts(p_user_id uuid)` → `adminLinkedAccounts` | moderator's own session | The other live accounts on this person's mailbox (at most 50), address partly hidden |
-| `admin_ban_with_linked(p_user_id, p_linked_ids uuid[], p_reason?, p_report_id?)` → `adminBanWithLinked` | moderator's own session | `{ banned_linked }`. Bans the person and the chosen accounts on the same mailbox, all or nothing; with a report it closes that report as a ban. `invalid_state`: a chosen account isn't on this mailbox any more. Each one is audited (`user.linked_ban`, source `same_mailbox`) |
+| `admin_ban_with_linked(p_user_id, p_linked_ids uuid[], p_reason?, p_report_id?)` → `adminBanWithLinked` | moderator's own session | `{ banned_linked }`. Bans the person and the chosen accounts on the same mailbox, all or nothing; with a report it closes that report as a ban. `linked_account_gone`: a chosen account isn't on this mailbox any more or was deleted, and nobody was banned. Each one is audited (`user.linked_ban`, source `same_mailbox`) |
 | `get_my_hosting_status()` → `getMyHostingStatus` | signed-in | `{ needs_checked_id, checked }` for the create page |
 
 - **Sign-up hook** (`private.hook_before_user_created`), by `app_metadata.provider`. Its messages are public and
@@ -295,7 +295,11 @@ audited, only an HMAC.
   `signups_per_connection_per_hour` (20), for Google and e-mail together;
   at most `email_signups_per_hour` (40) of them by e-mail, so Google always keeps places. A check constraint keeps it
   below the total (unless that is 0). One mailbox gets at most 3 new e-mail accounts in 24 hours, whatever the
-  spelling (`private.signups_per_mailbox_per_day()`); the answer is the same `email_limit`. Counted under a lock; the same address
+  spelling (`private.signups_per_mailbox_per_day()`). Only confirmed accounts count, so a stranger who asks for
+  codes to `sana+1@`, `sana+2@` ... can't keep Sana out. Kept when an address is confirmed (trigger on `auth.users`,
+  one at a time per mailbox); `reserve_email_signup` then answers `email_limit`. Only someone who reserved more
+  than three before typing the codes meets the trigger: Auth reports a general database error (`mailbox_limit` in
+  the log). The hourly limits are counted under a lock; the same address
   or Google account counts once an hour. Phone accounts are limited by `sms_sends_per_hour`.
 - **Ban list:** `private.phone_blocks` also holds hashed addresses and Google numbers (`kind`), with the same
   periods. Addresses are compared without the "+" part at the big services that ignore it, Gmail also without dots.
@@ -308,6 +312,10 @@ audited, only an HMAC.
 - **No passwords** on accounts with an address: one given at sign-up isn't kept, setting one fails.
 - **Unconfirmed accounts** can't get a gender or 18+ (`email_not_confirmed`), so nothing in the app opens. They
   are deleted after a day (`mahol-signup-cleanup`, which also clears the connection hashes).
+- **Pasted addresses** (invites, `make_first_admin`): `private.clean_email` takes off invisible characters, no-break
+  spaces and `mailto:`, and refuses any other character outside ASCII. `splitEmails` in core does the same.
+- **Interests** come from migration 20261226170200 (production never gets the seed). `unseeded.test.ts` walks
+  from the first invite to the first published plan on the migrations alone.
 - **Throw-away services:** `private.disposable_email_domains`, by migration from a public list (CC0).
 - **Hosts need a checked ID:** `app_settings.hosts_need_checked_id`, on by default, off in seed.sql and by
   the migration where the seed's first user exists (staging). Publishing then fails with `host_check_required`.

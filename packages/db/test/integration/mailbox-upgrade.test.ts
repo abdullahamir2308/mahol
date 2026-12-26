@@ -24,16 +24,20 @@ it("keeps blocks working, joins invites of one mailbox and repairs a limit that 
   let after: { invites: string[]; blocked: boolean[]; limits: unknown } | undefined;
   const run = sql.begin(async (tx) => {
     await tx.unsafe(`
+      drop trigger auth_users_mailbox_limit on auth.users;
+      drop function private.auth_users_mailbox_limit(), private.mailbox_full(bytea, bytea), private.clean_email(text);
       drop function private.mailbox_domains(text), private.email_forms(text), private.email_hashes(text),
         private.email_blocked(text), private.signups_per_mailbox_per_day();
       alter table public.app_settings drop constraint app_settings_email_signups_below_total;
-      alter table private.signup_attempts drop column mailbox_hash;
+      alter table private.signup_attempts drop column mailbox_hash, drop column confirmed_at;
       delete from private.signup_email_invites;
       insert into private.signup_email_invites (email, email_key, created_at) values
         ('first@me.com', 'first@me.com', now() - interval '2 days'),
         ('first+x@icloud.com', 'first@icloud.com', now() - interval '1 day'),
         ('second@pm.me', 'second@pm.me', now() - interval '1 day'),
-        ('third@gmail.com', 'third@gmail.com', now());
+        ('third@gmail.com', 'third@gmail.com', now()),
+        (U&'\\202Apasted@x.pk\\202C', U&'\\202Apasted@x.pk\\202C', now()),
+        ('mailto:second@pm.me', 'mailto:second@pm.me', now());
       update public.app_settings set signups_per_hour = 30, email_signups_per_hour = 40;
       select private.block_identity('email', private.keyed_hash('email:was.banned@protonmail.com'), 'banned', null, null);`);
     await tx.unsafe(migration);
@@ -51,6 +55,7 @@ it("keeps blocks working, joins invites of one mailbox and repairs a limit that 
   expect(after).toEqual({
     invites: [
       "first@me.com first@icloud.com",
+      "pasted@x.pk pasted@x.pk",
       "second@pm.me second@proton.me",
       "third@gmail.com third@gmail.com",
     ],

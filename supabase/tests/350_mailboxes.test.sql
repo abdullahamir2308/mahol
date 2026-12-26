@@ -2,7 +2,7 @@
 -- e-mail limit below the total, the limit per mailbox, other accounts on the same mailbox, and reinstating
 -- without the hash key.
 begin;
-select plan(52);
+select plan(66);
 update public.app_settings set rate_limits = '{}'::jsonb, public_signup = false, hosts_need_checked_id = false;
 
 -- Accounts as Supabase Auth makes them: user first, then the identity. Nothing here has a phone.
@@ -61,7 +61,7 @@ select tests.create_user('mb_user', 'female');
 -- ======================================== access ===============================================
 select is_empty($$ select r || ' ' || p.oid::regprocedure from pg_proc p, unnest(array['anon', 'authenticated']) r
   where p.pronamespace = 'private'::regnamespace and has_function_privilege(r, p.oid, 'execute')
-    and p.proname in ('mailbox_domains', 'email_forms', 'email_hashes', 'email_blocked', 'signups_per_mailbox_per_day', 'accounts_on_same_mailbox', 'note_unreleased_blocks') $$,
+    and p.proname in ('mailbox_domains', 'email_forms', 'email_hashes', 'email_blocked', 'signups_per_mailbox_per_day', 'clean_email', 'mailbox_full', 'auth_users_mailbox_limit', 'accounts_on_same_mailbox', 'note_unreleased_blocks') $$,
   'no API role can run the helpers');
 select ok(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'), f || ': signed-in callers only') -- x2
   from unnest(array['public.admin_linked_accounts(uuid)', 'public.admin_ban_with_linked(uuid, uuid[], text, uuid)']) f;
@@ -103,16 +103,59 @@ select lives_ok($$ update public.app_settings set signups_per_hour = 0 $$, 'the 
 update public.app_settings set signups_per_hour = 100, signups_per_connection_per_hour = 100;
 
 delete from private.signup_attempts;
-select is((select string_agg(pg_temp.reserve(x), ' ' order by n) from unnest(array['m.box@gmail.com', 'mbox@gmail.com', 'mbox+1@gmail.com', 'mbox+2@gmail.com', 'mb.ox@googlemail.com', 'mbox@gmail.com']) with ordinality u(x, n)),
-  'ok ok ok email_limit email_limit ok', 'per mailbox: three spellings a day, then the answer of the hourly limit; asking again is free');
+-- A code was typed in: Auth makes the account, then confirms it.
+create function pg_temp.confirm(p_email text) returns text language plpgsql as $$
+declare v uuid := pg_temp.email_user('mc_' || p_email, p_email, false);
+begin
+  update auth.users set email_confirmed_at = now() where id = v;
+  return 'ok';
+exception when insufficient_privilege then return sqlerrm;
+end $$;
+select is((select string_agg(pg_temp.reserve('sana+' || n || '@icloud.com', '198.51.100.' || n), ' ') from generate_series(1, 5) n) || ' ' || pg_temp.reserve('sana@icloud.com') || ' ' || pg_temp.reserve('sana@me.com'),
+  'ok ok ok ok ok ok ok', 'per mailbox: codes that others ask for never keep the owner out');
+select is(pg_temp.confirm('sana@icloud.com'), 'ok', 'per mailbox: the owner joins');
+
+select is((select string_agg(pg_temp.reserve(x), ' ' order by n) from unnest(array['m.box@gmail.com', 'mbox@gmail.com', 'mbox+1@gmail.com', 'mbox+2@gmail.com']) with ordinality u(x, n)),
+  'ok ok ok ok', 'per mailbox: a reservation alone doesn''t count');
+select is((select string_agg(pg_temp.confirm(x), ' ' order by n) from unnest(array['m.box@gmail.com', 'mbox@gmail.com', 'mbox+1@gmail.com', 'mbox+2@gmail.com']) with ordinality u(x, n)),
+  'ok ok ok mailbox_limit', 'per mailbox: three confirmed accounts a day, also when more were reserved before');
+select is((select string_agg(pg_temp.reserve(x), ' ' order by n) from unnest(array['mbox+2@gmail.com', 'mb.ox@googlemail.com', 'mbox@gmail.com']) with ordinality u(x, n)),
+  'email_limit email_limit existing_account', 'per mailbox: then the answer of the hourly limit; who joined signs in');
 select is(pg_temp.reserve('mbox@outlook.com'), 'ok', 'per mailbox: others are not affected');
-select is((select count(*)::int from private.signup_attempts), 4, 'per mailbox: a refused address takes no place');
-update private.signup_attempts set created_at = clock_timestamp() - interval '2 hours';
-select is(pg_temp.reserve('mbox+3@gmail.com') || ' ' || pg_temp.reserve('mbox@gmail.com'), 'email_limit ok', 'per mailbox: still after two hours, except for an address that counted');
-update private.signup_attempts set created_at = clock_timestamp() - interval '25 hours';
-select is(pg_temp.reserve('mbox+4@gmail.com'), 'ok', 'per mailbox: free again after a day');
+delete from auth.users where raw_user_meta_data ->> 'test_key' = 'mc_mbox@gmail.com';
+select is(pg_temp.reserve('mbox+3@gmail.com') || ' ' || pg_temp.reserve('mbox@gmail.com'), 'email_limit ok', 'per mailbox: deleting an account frees no place, except for the same address');
+update private.signup_attempts set confirmed_at = clock_timestamp() - interval '25 hours' where confirmed_at is not null;
+select is(pg_temp.reserve('mbox+4@gmail.com') || ' ' || pg_temp.confirm('mbox+4@gmail.com'), 'ok ok', 'per mailbox: free again after a day');
 select is(pg_temp.ask(pg_temp.google_event('5010', 'mbox@gmail.com')), 'ok', 'per mailbox: Google isn''t counted there');
-select ok(not exists (select 1 from private.signup_attempts a where to_jsonb(a)::text ~ '@|mbox'), 'per mailbox: nothing readable is stored');
+select ok(not exists (select 1 from private.signup_attempts a where to_jsonb(a)::text ~ '@|mbox|sana'), 'per mailbox: nothing readable is stored');
+delete from auth.users where raw_user_meta_data ->> 'test_key' like 'mc\_%';
+
+-- ======================================== pasted addresses ======================================
+select results_eq($$ select private.clean_email(x) from unnest(array[U&' \202AAli@X.pk\202C ', 'MAILTO:a+1@b.pk?subject=hi', U&'a\200B@b\2060.pk\00A0', U&'\FEFF\2066a@b.pk\2069\200F']) with ordinality u(x, n) order by n $$,
+  $$ values ('ali@x.pk'), ('a+1@b.pk'), ('a@b.pk'), ('a@b.pk') $$, 'pasted: invisible characters and mailto: are taken off');
+select tests.authenticate_as('mb_admin');
+select results_eq($$ select result from public.admin_add_email_invites(array[U&'\202Apaste@x.pk\202C', 'mailto:paste@x.pk', U&'p\0430ste@x.pk', U&'\212Aarim@x.pk', U&'paste@x.p\FF4B', 'mailto:', null]) order by entry $$,
+  $$ values ('added'), ('already_invited'), ('invalid'), ('invalid'), ('invalid'), ('invalid'), ('invalid') $$, 'pasted: look-alike letters are invalid, not silently added');
+select is((select count(*)::int from public.admin_list_email_invites(U&'mailto:\200Epaste@x.pk')), 1, 'pasted: found the same way');
+select tests.clear_authentication();
+select is((select email from private.signup_email_invites where email_key = 'paste@x.pk'), 'paste@x.pk', 'pasted: stored clean');
+update public.profiles set role = 'user' where role = 'admin';
+select throws_ok($$ select private.make_first_admin(U&'n\043Ebody@x.pk') $$, '22023', 'invalid_email', 'first admin: a look-alike letter is named');
+select throws_ok($$ select private.make_first_admin('nobody@x.pk') $$, 'P0002', 'user_not_found', 'first admin: a clean address without an account');
+select pg_temp.email_user('mb_first', 'first@x.pk');
+select is(private.make_first_admin(U&'mailto:\202AFirst@x.pk\202C'), 'done: this account is now an admin', 'first admin: pasted address');
+update public.profiles set role = case when id = tests.user_id('mb_admin') then 'admin' else 'user' end::public.user_role where id in (tests.user_id('mb_admin'), tests.user_id('mb_first'));
+
+-- "joined" in the list of invites: any address of the mailbox.
+select private.add_email_invite(x) from unnest(array['jo.in@gmail.com', 'wait@gmail.com', 'join@icloud.com', 'join@outlook.com']) x;
+select pg_temp.email_user('mb_join1', 'j.oin+x@googlemail.com');
+select pg_temp.email_user('mb_join2', 'join@me.com');
+select pg_temp.email_user('mb_join3', 'join+a@outlook.com', false);
+select tests.authenticate_as('mb_admin');
+select results_eq($$ select x, (select l.joined from public.admin_list_email_invites(x) l) from unnest(array['join@gmail.com', 'wait@gmail.com', 'join@icloud.com', 'join@outlook.com']) with ordinality u(x, n) order by n $$,
+  $$ values ('join@gmail.com', true), ('wait@gmail.com', false), ('join@icloud.com', true), ('join@outlook.com', false) $$, 'invites: joined with any address of the mailbox, once confirmed');
+select is((select count(*)::int from public.admin_list_email_invites() where joined), 2, 'invites: the same on the whole list');
+select tests.clear_authentication();
 
 -- ======================================== other accounts on the mailbox ========================
 select pg_temp.email_user('mb_bad', 'bad.one@gmail.com');
@@ -138,7 +181,9 @@ select is_empty($$ select * from public.admin_linked_accounts(gen_random_uuid())
 select throws_ok($$ select * from public.admin_linked_accounts(null) $$, '22023', 'invalid_input', 'linked: an id is needed');
 select throws_ok($$ select public.admin_ban_with_linked(tests.user_id('mb_bad'), '{}') $$, '22023', 'invalid_input', 'ban: at least one other account');
 select throws_ok($$ select public.admin_ban_with_linked(tests.user_id('mb_bad'), array[tests.user_id('mb_bad')]) $$, '22023', 'invalid_input', 'ban: not the same account');
-select throws_ok($$ select public.admin_ban_with_linked(tests.user_id('mb_bad'), array[tests.user_id('mb_dots'), tests.user_id('mb_else')]) $$, 'P0001', 'invalid_state', 'ban: only accounts on this mailbox');
+select throws_ok($$ select public.admin_ban_with_linked(tests.user_id('mb_bad'), array[tests.user_id('mb_dots'), tests.user_id('mb_else')]) $$, 'P0001', 'linked_account_gone', 'ban: only accounts on this mailbox');
+select throws_ok($$ select public.admin_ban_with_linked(tests.user_id('mb_bad'), array[tests.user_id('mb_dots'), tests.user_id('mb_gone')]) $$, 'P0001', 'linked_account_gone', 'ban: a chosen account that was deleted meanwhile');
+select is((select count(*)::int from public.profiles where status = 'banned' and id in (tests.user_id('mb_bad'), tests.user_id('mb_dots'))), 0, 'ban: then nobody is banned');
 select throws_ok($$ select public.admin_ban_with_linked(tests.user_id('mb_bad'), array[tests.user_id('mb_dots'), tests.user_id('mb_staff')]) $$, '42501', 'forbidden', 'ban: a moderator can''t ban staff this way');
 select tests.clear_authentication();
 select is((select count(*)::int from public.profiles where id in (tests.user_id('mb_bad'), tests.user_id('mb_dots')) and status = 'banned'), 0, 'ban: all or nothing');

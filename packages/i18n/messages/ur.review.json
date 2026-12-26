@@ -166,6 +166,7 @@
     "admin.errors.invalid_input": "machine draft",
     "admin.errors.invalid_phone": "machine draft",
     "admin.errors.invalid_state": "machine draft",
+    "admin.errors.linked_account_gone": "machine draft",
     "admin.errors.network": "machine draft",
     "admin.errors.not_authenticated": "machine draft",
     "admin.errors.not_found": "machine draft",

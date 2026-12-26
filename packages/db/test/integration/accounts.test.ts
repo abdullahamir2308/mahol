@@ -121,15 +121,68 @@ describe("limits on new accounts", () => {
     expect(await hook(sql, googleEvent(`${run}-after`, `after@${DOMAIN}`))).toBe("ok");
   });
 
-  it("40 spellings of one mailbox at once get three places, and only those three later", async () => {
-    const spellings = Array.from({ length: 40 }, (_, i) => `mail.box${run}+${i}@gmail.com`);
-    const ask = () =>
-      Promise.all(spellings.map((m, i) => reserveEmailSignup(service, m, `198.51.100.${i}`)));
-    const first = await ask();
-    expect(first.filter((r) => r.allowed)).toHaveLength(3);
-    expect(first.filter((r) => r.reason === "email_limit")).toHaveLength(37);
-    expect((await ask()).map((r) => r.allowed)).toEqual(first.map((r) => r.allowed));
-    expect((await reserveEmailSignup(service, `free@${DOMAIN}`, "198.51.100.1")).reason).toBe("ok");
+  it("40 spellings of one mailbox at once: three accounts, and the owner is never kept out", async () => {
+    const pool = postgres(dbUrl, { max: 40, onnotice: () => {} });
+    const owner = `mailbox${run}@gmail.com`;
+    try {
+      const spellings = Array.from({ length: 40 }, (_, i) => `mail.box${run}+${i}@gmail.com`);
+      const reserve = (emails: string[]) =>
+        Promise.all(emails.map((m, i) => reserveEmailSignup(service, m, `198.51.100.${i}`)));
+      // A stranger asks for codes, at the same moment as the owner.
+      const first = await reserve([...spellings, owner]);
+      expect(first.map((r) => r.reason)).toEqual(Array(41).fill("ok"));
+
+      // Someone who can read the mailbox types all the codes at the same moment.
+      const accounts = spellings.map((email) => ({ id: randomUUID(), email }));
+      for (const { id, email } of accounts)
+        await sql`insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, raw_app_meta_data, created_at, updated_at)
+                  values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated', ${email},
+                    '{}', '{"provider":"email","providers":["email"]}', now(), now())`;
+      const confirmed = await Promise.all(
+        accounts.map(({ id }) =>
+          pool`update auth.users set email_confirmed_at = now() where id = ${id}`.then(
+            () => "ok",
+            (error: Error) => error.message,
+          ),
+        ),
+      );
+      expect(confirmed.filter((c) => c === "ok")).toHaveLength(3);
+      expect(confirmed.filter((c) => c === "mailbox_limit")).toHaveLength(37);
+      const [row] = await sql`
+        select count(*)::int as n from auth.users where email like ${`mail.box${run}+%`} and email_confirmed_at is not null`;
+      expect(row?.n).toBe(3);
+
+      // From then on no code is sent for a new spelling; the three sign in as before.
+      const again = await reserve(spellings);
+      expect(again.filter((r) => r.reason === "existing_account")).toHaveLength(3);
+      expect(again.filter((r) => r.reason === "email_limit")).toHaveLength(37);
+      expect((await reserveEmailSignup(service, `free@${DOMAIN}`, "198.51.100.1")).reason).toBe(
+        "ok",
+      );
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+
+  it("through Auth: with ten codes of a stranger open, the owner joins; a fourth account is refused", async () => {
+    const at = (part: string) => `real${run}${part}@icloud.com`;
+    const join = async (email: string) => {
+      const reserved = await reserveEmailSignup(service, email, "203.0.113.9");
+      if (!reserved.allowed) return reserved.reason;
+      const client = anon();
+      expect((await client.auth.signInWithOtp({ email })).error).toBeNull();
+      const [user] = await sql<{ token: string }[]>`
+        select confirmation_token as token from auth.users where email = ${email}`;
+      const verified = await client.auth.verifyOtp({ token_hash: user!.token, type: "email" });
+      return verified.error ? verified.error.message : "ok";
+    };
+    for (let i = 0; i < 10; i++) await reserveEmailSignup(service, at(`+s${i}`), "198.51.100.7");
+    expect([
+      await join(at("")),
+      await join(at("+a")),
+      await join(at("+b")),
+      await join(at("+c")),
+    ]).toEqual(["ok", "ok", "ok", "email_limit"]);
   });
 
   it("one connection keeps to its own limit, Google and e-mail together", async () => {

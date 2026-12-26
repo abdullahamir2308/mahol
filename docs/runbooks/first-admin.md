@@ -29,9 +29,19 @@ select private.add_email_invite('YOUR ADDRESS');
 |---|---|
 | `added` | Good. Go on with step 3 |
 | `already_invited` | Also good: it was done before. Go on with step 3 |
-| `invalid` | There is a typing mistake in the address. Correct it and run it again |
+| `invalid` | There is a typing mistake in the address, or a letter that only looks like an English one (this happens with copied text). Type it by hand and run it again |
 | `not_accepted` | Throw-away e-mail services can't be used. Take another address |
 | an error with `does not exist` | The release hasn't reached this database, or this is another project. Check the project name. If it is right, stop and ask the team |
+
+**Typed a wrong address, and it answered `added`?** Take that invite away, or its owner could join. Put the wrong address between the quotes:
+
+```sql
+delete from private.signup_email_invites
+ where email_key = private.email_normalised(private.clean_email('WRONG ADDRESS'))
+returning 'removed' as result;
+```
+
+You should see `removed`. No row means that this address has no invite: compare it with what you typed before. Then invite the right one. (Once you are the admin, the page **Invites** does this.)
 
 ## 3. Join in the app
 
@@ -56,6 +66,7 @@ If it refuses, nothing was changed. Look for one of these words in the red text:
 | You see | What to do |
 |---|---|
 | `user_not_found` | No account has this address yet. Finish step 3 with exactly this address. If you used Google, take the address of that Google account |
+| `invalid_email` | The address holds a letter that only looks like an English one. Type it by hand |
 | `profile_incomplete` | The sign-up form isn't finished. Open the app, finish it, and run the line again |
 | `account_inactive` | This account is suspended, banned or deleted. Use another address, from step 2 |
 | `admin_exists` | There is an admin already. If that is you, you are done. If it isn't, stop and tell the team: somebody else may have made themselves admin |
@@ -66,6 +77,13 @@ If it refuses, nothing was changed. Look for one of these words in the red text:
 1. In the app, open the website address followed by `/admin`. You see **Admin** and, below it, **Signed in as Admin**. If you get "not found", reload the page once.
 2. Open **Audit log**. There is an entry `user.first_admin`.
 3. In the SQL editor, delete the query, so that your address doesn't stay there.
+
+## 6. Before you publish a plan yourself
+
+At the start, a plan can only go live when its host's ID was checked. That counts for you too, and nobody can check their own ID. Until then you can save drafts. Choose one:
+
+- **Someone else checks yours.** Invite a person you trust, make them a moderator (**Users**, **Change role**), send in your ID in the app, and let them approve it under **Verifications**.
+- **Switch the rule off.** **Settings**, **Hosts need a checked ID**, off. Then everybody can publish without a checked ID, so switch it on again as soon as you can. Plans that are live stay live.
 
 ## From now on
 

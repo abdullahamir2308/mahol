@@ -1125,7 +1125,8 @@
       "invalid_email": "Enter a full e-mail address, for example name@example.com.",
       "reason_has_contact": "The reason can't hold an e-mail address, a phone number or a date (8 or more digits in a row).",
       "email_limit_not_lower": "The e-mail limit must be lower than the total, so that places are left for Google.",
-      "host_check_required": "This host's ID hasn't been checked yet, so their plans can't be published."
+      "host_check_required": "This host's ID hasn't been checked yet, so their plans can't be published.",
+      "linked_account_gone": "One of the other accounts you ticked was deleted meanwhile, so nobody was banned. Reload the page and try again."
     },
     "planErrors": {
       "category_required": "Choose what kind of plan this is.",
@@ -1640,7 +1641,7 @@
         "submit": "{count, plural, =0 {Invite} one {Invite # person} other {Invite # people}}",
         "outcome": "{added, plural, =0 {No one new was invited} one {# person invited} other {# people invited}}.{already, plural, =0 {} one { # was invited already.} other { # were invited already.}}",
         "problems": {
-          "invalid": "this isn't a full e-mail address",
+          "invalid": "this isn't a full e-mail address, or it has a letter that only looks like an English one. Type it by hand",
           "not_accepted": "throw-away e-mail services can't be used"
         }
       },

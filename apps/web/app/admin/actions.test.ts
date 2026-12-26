@@ -1138,6 +1138,25 @@ describe("bans with other accounts on the same mailbox", () => {
     expect(mocks.moderateReport).not.toHaveBeenCalled();
   });
 
+  it("says that nobody was banned when a ticked account was deleted meanwhile", async () => {
+    signInAs("moderator");
+    mocks.adminBanWithLinked.mockRejectedValue(
+      new MaholDbError("linked_account_gone", "linked_account_gone", null, null),
+    );
+    const gone = { ok: false, code: "linked_account_gone" };
+    expect(
+      await users.setUserStatusAction({ userId: UUID, status: "banned", linkedIds: [UUID2] }),
+    ).toEqual(gone);
+    expect(
+      await moderateReportAction({
+        reportId: UUID2,
+        action: "ban",
+        note: "",
+        linked: { userId: UUID, linkedIds: [UUID2] },
+      }),
+    ).toEqual(gone);
+  });
+
   it("lists them, and says which ones this person may ban", async () => {
     signInAs("moderator");
     const row = (id: string, role: string, status: string) => ({

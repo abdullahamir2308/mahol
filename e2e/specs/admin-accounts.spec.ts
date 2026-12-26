@@ -38,6 +38,36 @@ async function inUrdu(page: Page): Promise<void> {
 const statusOf = async (id: string) =>
   (await adminClient().from("profiles").select("status").eq("id", id).single()).data?.status;
 
+test("before the script has loaded, a search can't put an address in the web address", async ({
+  page,
+  browser,
+}) => {
+  const admin = await createPerson("Areeba", "admin");
+  const id = token();
+  const plain = await browser.newContext({
+    javaScriptEnabled: false,
+    baseURL: test.info().project.use.baseURL,
+  });
+  try {
+    await signInFreshWithApi(page.context(), admin);
+    await plain.addCookies(await page.context().cookies());
+    const early = await plain.newPage();
+    await early.goto("/admin/users");
+    const search = early.getByRole("searchbox", { name: /e-mail address/ });
+    await search.fill(`early.${id}@gmail.com`);
+    await expect(early.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
+    await search.press("Enter");
+    await early.waitForTimeout(500);
+    expect(early.url()).toMatch(/\/admin\/users$/);
+
+    await page.goto("/admin/users");
+    await expect(page.getByRole("button", { name: "Search", exact: true })).toBeEnabled();
+  } finally {
+    await plain.close();
+    await removePeople(admin);
+  }
+});
+
 test("an admin invites several people at once, finds one and removes the invite", async ({
   page,
 }) => {
