@@ -19,6 +19,7 @@ async function check({
   backupStatus = 200,
   backups = [],
   physical,
+  tags = [],
 } = {}) {
   const lines = [];
   const calls = [];
@@ -26,6 +27,9 @@ async function check({
   const fetchImpl = async (url, init = {}) => {
     const { pathname } = new URL(url);
     calls.push(`${init.method ?? "GET"} ${pathname}`);
+    if (pathname.includes("/matching-refs/")) {
+      return Response.json(tags.map((tag) => ({ ref: `refs/tags/${tag}` })));
+    }
     if (url.startsWith("https://api.github.com/")) {
       const workflow_runs = ownRun ? [{ run_started_at: ownRun }] : [];
       return Response.json({ workflow_runs }, { status: backupStatus });
@@ -41,6 +45,7 @@ async function check({
       SUPABASE_ACCESS_TOKEN: TOKEN,
       SUPABASE_PROJECT_REF: REF,
       SUPABASE_PLAN: plan,
+      TAG: "v0.1.0",
       GH_TOKEN,
       GITHUB_REPOSITORY: "owner/repo",
     },
@@ -86,9 +91,18 @@ describe("check-production-project.mjs", () => {
   });
 
   it("the first release has nothing to back up and says so", async () => {
-    const { code, summary } = await check({ state: { accounts: 0, seeded: false } });
-    assert.equal(code, 0);
-    assert.match(summary, /nothing to back up \(first release\)/);
+    const state = { accounts: 0, seeded: false };
+    // Its own tag may be there already, from a first try that failed.
+    for (const tags of [[], ["v0.1.0"], ["very-old-note"]]) {
+      const { code, summary } = await check({ state, tags });
+      assert.equal(code, 0);
+      assert.match(summary, /nothing to back up \(first release\)/);
+    }
+    // No accounts after an earlier release is suspicious, and never a way around the backup.
+    const later = await check({ state, tags: ["v0.0.9", "v0.1.0"] });
+    assert.equal(later.code, 1);
+    assert.match(later.out, /::warning title=No accounts::.*v0\.0\.9/);
+    assert.equal((await check({ state, tags: ["v0.0.9"], ownRun: hoursAgo(1) })).code, 0);
   });
 
   it("pro plan: writes Supabase's latest finished backup down, or warns", async () => {

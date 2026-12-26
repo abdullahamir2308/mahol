@@ -3,11 +3,19 @@
 // scripts are executed with bash against stubs. No network, nothing is deployed.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { run as ready } from "./check-functions-ready.mjs";
+import {
+  FORBIDDEN,
+  NEVER_STAGINGS,
+  REQUIRED_SECRETS,
+  REQUIRED_VARS,
+  VERCEL_VS_STAGING,
+} from "./check-release-settings.mjs";
 import { EMAIL_RATE_LIMIT_BEHIND_HOOK, run as applyStaging } from "./hosted-auth-config.mjs";
 
 const REF = "abcdefghijklmnopqrst";
@@ -76,6 +84,13 @@ describe("staging: hosted-auth-config.mjs and sign-in by e-mail", () => {
     assert.match(again.out, /already up to date/);
   });
 
+  it("on turns automatic confirmation of addresses off; without the switch staging keeps what it has", async () => {
+    const before = { mailer_autoconfirm: true, external_email_enabled: true };
+    const on = await staging({ SEND_EMAIL_HOOK: "on", SEND_EMAIL_HOOK_SECRET: SECRET }, before);
+    assert.equal(on.state.mailer_autoconfirm, false);
+    assert.equal((await staging({}, before)).state.mailer_autoconfirm, true);
+  });
+
   it("off switches the hook and e-mail sign-in off together, never the hook alone", async () => {
     const on = { hook_send_email_enabled: true, external_email_enabled: true };
     const { state } = await staging({ SEND_EMAIL_HOOK: "off" }, on);
@@ -100,12 +115,17 @@ describe("staging: hosted-auth-config.mjs and sign-in by e-mail", () => {
 describe("check-functions-ready.mjs", () => {
   const HOOK = { hook_send_email_enabled: true, hook_send_email_uri: URI };
   const refusal = () => Response.json({ error: "unauthorized" }, { status: 401 });
-  async function check(argv, { auth = HOOK, answer = refusal, env = {} } = {}) {
+  async function check(argv, { auth = HOOK, answer = refusal, signed, env = {} } = {}) {
     const calls = [];
+    const bodies = [];
     const log = collect();
     const fetchImpl = async (url, init) => {
       calls.push(`${init.method} ${new URL(url).pathname}`);
       if (url.endsWith("/config/auth")) return Response.json(auth);
+      if (init.headers["webhook-signature"]) {
+        bodies.push(init);
+        return signed();
+      }
       return answer(calls.length);
     };
     const code = await ready({
@@ -116,7 +136,8 @@ describe("check-functions-ready.mjs", () => {
       stderr: log.print,
       sleep: async () => {},
     });
-    return { code, calls, out: log.text() };
+    assert.ok(!log.text().includes(KEY), "no secret is printed");
+    return { code, calls, bodies, out: log.text() };
   }
 
   it("passes when each function refuses a stranger and Auth asks send-email", async () => {
@@ -150,6 +171,42 @@ describe("check-functions-ready.mjs", () => {
       assert.equal(code, 1);
       assert.match(out, /hook is off, points elsewhere/);
     }
+  });
+
+  it("proves the function's secret with a signed call that it must refuse for its content", async () => {
+    const env = { SEND_EMAIL_HOOK_SECRET: SECRET };
+    const reply = (body, status = 200) => () => Response.json(body, { status });
+    const noAllowance = { error: { http_code: 403, message: "email_refused: no_allowance" } };
+    const good = await check(["send-email"], { env, signed: reply(noAllowance) });
+    assert.equal(good.code, 0, good.out);
+    const { body, headers } = good.bodies[0];
+    const key = Buffer.from(`${KEY}=`, "base64");
+    const content = `${headers["webhook-id"]}.${headers["webhook-timestamp"]}.${body}`;
+    const signature = createHmac("sha256", key).update(content).digest("base64");
+    assert.equal(headers["webhook-signature"], `v1,${signature}`);
+    assert.match(JSON.parse(body).user.email, /^gate-[0-9a-f-]{36}@mahol\.invalid$/);
+
+    // Another secret, a refusal for another reason, and a function that would send.
+    for (const signed of [
+      reply({ error: "unauthorized" }, 401),
+      reply({ error: { http_code: 500, message: "email_refused: database" } }),
+      reply({}),
+    ]) {
+      assert.equal((await check(["send-email"], { env, signed })).code, 1);
+    }
+    assert.equal((await check(["send-email"], { env, signed: reply({}) })).bodies.length, 1);
+  });
+
+  it("--hook-only asks Auth and no function; --warn never stops anything", async () => {
+    const only = await check(["--hook-only"]);
+    assert.equal(only.code, 0);
+    assert.deepEqual(only.calls, [`GET /v1/projects/${REF}/config/auth`]);
+    assert.equal((await check(["--hook-only"], { auth: {} })).code, 1);
+    const silent = await check(["--warn", "send-sms"], { answer: () => Promise.reject(new Error("x")) });
+    assert.equal(silent.code, 0);
+    assert.match(silent.out, /::warning title=Not ready::send-sms/);
+    const unset = () => Response.json({ error: "not_configured" }, { status: 500 });
+    assert.match((await check(["--warn", "send-sms"], { answer: unset })).out, /PASS/);
   });
 
   it("needs names it knows, a project and, for send-email, a token", async () => {
@@ -342,9 +399,37 @@ describe("release.yml: production without phone codes", () => {
     const sms = readFileSync(new URL("./release-send-sms-hook.mjs", import.meta.url), "utf8");
     assert.doesNotMatch(sms, /send_email/);
     inOrder(deployJob, ["Roll production web back to the previous deployment", still, "Page the owner (P1 issue)"]);
-    assert.match(step(deployJob, still), /if: failure\(\) && steps\.promote\.outcome == 'success'\n/);
+    assert.match(step(deployJob, still), /if: failure\(\)\n {8}run: .*check-functions-ready\.mjs --hook-only\n/);
     inOrder(rollbackJob, ["Return production web to the deployment built for the tag", still]);
     assert.match(step(rollbackJob, still), /run: node main-scripts\/scripts\/supabase\/check-functions-ready\.mjs send-email/);
+  });
+
+  it("a rollback puts the web back unless phone sign-in is known to be on; send-sms can't stop it", () => {
+    const web = step(rollbackJob, "Return production web to the deployment built for the tag");
+    assert.ok(web.includes("if: ${{ !cancelled() && (success() || steps.sms_off.outputs.phone_codes != 'on') }}\n"));
+    assert.match(step(rollbackJob, "Turn the Send SMS hook off"), /id: sms_off\n {8}env:\n {10}ROLLBACK: "true"\n/);
+    const answers = "Check the send-sms function answers";
+    assert.match(step(rollbackJob, answers), /&& steps\.sms_off\.outputs\.phone_codes == 'on'\n/);
+    assert.match(step(deployJob, answers), /&& steps\.sms\.outputs\.hook == 'true'\n/);
+    for (const job of [deployJob, rollbackJob]) {
+      assert.match(step(job, "Look at the send-sms function (phone codes are off)"), /--warn send-sms\n/);
+    }
+  });
+
+  it("gives the settings check names, never every variable", () => {
+    assert.doesNotMatch(release, /toJSON\((vars|secrets)\)/);
+    for (const name of [...REQUIRED_VARS, ...REQUIRED_SECRETS]) {
+      const inJob = deployJob.slice(0, deployJob.indexOf("    steps:"));
+      assert.ok(`${inJob}${step(deployJob, settings)}`.includes(` ${name}: \${{ `), name);
+    }
+    for (const name of FORBIDDEN) {
+      assert.ok(step(deployJob, settings).includes(`${name}_SET: \${{ secrets.${name} != '' || vars.${name} != '' }}`));
+    }
+    const prints = step(release, "Fingerprint staging's settings").split("\n\n")[0];
+    assert.doesNotMatch(prints, /secrets\.SUPABASE_DB_PASSWORD/);
+    for (const name of [...Object.values(NEVER_STAGINGS), ...Object.values(VERCEL_VS_STAGING)]) {
+      assert.ok(prints.includes(` ${name}: \${{ `), name);
+    }
   });
 
   it("deploys send-email without the gateway's JWT check everywhere", () => {

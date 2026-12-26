@@ -66,7 +66,7 @@ On Windows without Terraform on `PATH`: `"$LOCALAPPDATA/Microsoft/WinGet/Links/t
 |---|---|---|
 | `manage_github_branch_protection` (staging) | `false` | free since the repository is public; Abdullah switches it on |
 | `manage_github_environment_protection` (both) | `false` | the same |
-| `phone_sign_in` (production) | `false` | no codes by phone in production |
+| `send_sms_hook`, `phone_sign_in` (production) | `false` | no codes by phone in production |
 | `alert_by_phone` (production) | `false` | needs a paid Better Stack plan |
 | `heartbeat_paused` (production) | `true` | until the job that reports in exists (R4) |
 | `github_reviewer_user_ids` | `[]` | numeric ids of reviewers when the flag above is on |

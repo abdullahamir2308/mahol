@@ -10,7 +10,8 @@
 //   node scripts/supabase/check-production-auth.mjs
 //
 // Environment: SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF; optional SUPABASE_SECRET_KEY,
-// SEND_EMAIL_HOOK_SECRET (compared with what Auth has) and SEND_SMS_HOOK. Prints no secret. Exit codes: 0 pass, 1 a check failed, 2 can't be checked. docs/runbooks/deploy.md, "Auth hooks".
+// SEND_EMAIL_HOOK_SECRET (compared with what Auth shows; only a warning), SEND_SMS_HOOK and
+// SMS_HOOK_PROBE_PHONE_SET ("true" when that secret exists). Prints no secret. Exit codes: 0 pass, 1 a check failed, 2 can't be checked. docs/runbooks/deploy.md, "Auth hooks".
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,7 +26,7 @@ import {
 } from "./hosted-auth-config.mjs";
 
 /** What is wrong with these Auth settings; empty = nothing. A missing value counts as wrong. */
-export function authProblems(auth, { ref, phoneCodes = false, emailHookSecret = "" }) {
+export function authProblems(auth, { ref, phoneCodes = false, probePhoneSet = false }) {
   const problems = [];
   const hooked =
     auth.hook_before_user_created_enabled === true &&
@@ -63,23 +64,18 @@ export function authProblems(auth, { ref, phoneCodes = false, emailHookSecret = 
       "Auth's Send Email hook is off or doesn't point at this project's send-email function, so Supabase " +
         "would send e-mail by itself, past our limits (Authentication, Hooks, Send Email).",
     );
-  } else {
-    // Unknown shapes (missing, masked) say nothing. A readable one that differs means no code can be sent.
-    const stored = auth.hook_send_email_secrets ?? "";
-    const readable = /^(v1,whsec_[A-Za-z0-9+/=]+|[0-9a-f]{64})$/.test(stored);
-    if (emailHookSecret && readable && !isStoredSecret(stored, emailHookSecret)) {
-      problems.push(
-        "SEND_EMAIL_HOOK_SECRET differs from the secret of Auth's Send Email hook, so no code could be sent. " +
-          "Both come from the workspace variable send_email_hook_secret: apply Terraform.",
-      );
-    }
   }
-  if (phoneCodes !== (auth.external_phone_enabled === true)) {
+  // The other way round is fine: the hook has to be on before phone sign-in opens (runbook, "Phone codes").
+  if (!phoneCodes && auth.external_phone_enabled === true) {
     problems.push(
-      phoneCodes
-        ? "SEND_SMS_HOOK is `on`, but phone sign-in is off in Auth (workspace variable phone_sign_in)."
-        : "Phone sign-in is on in Auth, but production sends no codes by phone. Switch it off " +
-            "(Authentication, Providers, Phone), or see 'Phone codes in production' in the runbook.",
+      "Phone sign-in is on in Auth, but production sends no codes by phone. Switch it off " +
+        "(Authentication, Providers, Phone), or see 'Phone codes in production' in the runbook.",
+    );
+  }
+  if (phoneCodes && probePhoneSet && auth.external_phone_enabled !== true) {
+    problems.push(
+      "SMS_HOOK_PROBE_PHONE is set while phone sign-in is off in Auth: the release would ask Auth for a code by " +
+        "phone, get another refusal than ours and roll back. Delete that secret until phone sign-in is open.",
     );
   }
   if (String(auth.sms_test_otp ?? "").trim() !== "") {
@@ -120,7 +116,17 @@ export async function run({
       return stop(`project ${ref} has no name or is a staging project`);
     }
     const auth = await request("GET", `/v1/projects/${ref}/config/auth`);
-    problems = authProblems(auth, { ref, phoneCodes, emailHookSecret });
+    const probePhoneSet = env.SMS_HOOK_PROBE_PHONE_SET === "true";
+    problems = authProblems(auth, { ref, phoneCodes, probePhoneSet });
+    // Never a refusal: how the API shows a hook secret isn't documented, and on staging it is neither the
+    // secret nor its SHA-256. check-functions-ready.mjs proves the function's copy with a signed call.
+    if (emailHookSecret && !isStoredSecret(auth.hook_send_email_secrets, emailHookSecret)) {
+      log(
+        "::warning title=Send Email hook secret not confirmed::What Auth shows of its hook secret can't be " +
+          "matched with SEND_EMAIL_HOOK_SECRET. That is usual, but if codes by e-mail fail after this release, " +
+          "apply Terraform: both come from the workspace variable send_email_hook_secret.",
+      );
+    }
     if (!(auth.rate_limit_email_sent >= EMAIL_RATE_LIMIT_BEHIND_HOOK)) {
       log(
         "::warning title=Auth's hourly e-mail limit is low::Refused calls count towards it, so a stranger " +

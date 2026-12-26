@@ -18,22 +18,30 @@ const VARS = {
 const SECRETS = {
   ...Object.fromEntries(REQUIRED_SECRETS.map((name) => [name, `production-value-of-${name}`])),
   SEND_EMAIL_HOOK_SECRET: `v1,whsec_${"P".repeat(40)}`,
+  NOTIFY_SECRET: "a1".repeat(32),
 };
 const STAGING_VARS = {
   SUPABASE_PROJECT_REF: "s".repeat(20),
   VERCEL_PROJECT_ID: "prj_staging",
   STAGING_URL: "https://mahol-staging.example.test",
   VERCEL_ORG_ID: "team_x",
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAstaging",
+  GOOGLE_CLIENT_ID: "staging.apps.googleusercontent.com",
 };
 const STAGING_SECRETS = {
   ...Object.fromEntries(REQUIRED_SECRETS.map((name) => [name, `staging-value-of-${name}`])),
   SEND_EMAIL_HOOK_SECRET: `v1,whsec_${"S".repeat(40)}`,
+  NOTIFY_SECRET: "b2".repeat(32),
+  PURGE_SECRET: "c3".repeat(32),
+  RATE_LIMIT_PEPPER: "the name of my first cat and its birthday 2019",
 };
 const VERCEL_VALUES = {
   NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co`,
   NEXT_PUBLIC_SITE_URL: SITE,
   APP_ENV: "production",
   NEXT_PUBLIC_APP_ENV: "production",
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAproduction",
+  NEXT_PUBLIC_GOOGLE_CLIENT_ID: "production.apps.googleusercontent.com",
 };
 
 async function invoke(argv, env, fetchImpl = async () => assert.fail("no network call expected")) {
@@ -49,12 +57,12 @@ async function invoke(argv, env, fetchImpl = async () => assert.fail("no network
     writeOutput: (line) => (output += line),
   });
   const out = lines.join("\n");
-  assert.doesNotMatch(out, /(production|staging)-value-of|whsec_[A-Z]/, "no value is printed");
+  assert.doesNotMatch(out, /(production|staging)-value-of|whsec_[A-Z]|(a1|b2|c3){9}|first cat/, "no value is printed");
   return { code, out, output };
 }
 
 async function fingerprints(vars = STAGING_VARS, secrets = STAGING_SECRETS) {
-  const result = await invoke(["--fingerprints"], { VARS_JSON: JSON.stringify(vars), ...secrets });
+  const result = await invoke(["--fingerprints"], { ...vars, ...secrets });
   return { ...result, value: result.output.replace(/^fingerprints=/, "").trim() };
 }
 
@@ -76,7 +84,8 @@ async function production({ vars = {}, secrets = {}, env = {}, web, staging } = 
   return invoke(
     ["--production"],
     {
-      VARS_JSON: JSON.stringify({ ...VARS, ...vars }),
+      ...VARS,
+      ...vars,
       ...SECRETS,
       STAGING_FINGERPRINTS: staging ?? (await fingerprints()).value,
       ...secrets,
@@ -97,6 +106,10 @@ describe("check-release-settings.mjs --fingerprints", () => {
     assert.match(prints.NOTIFY_SECRET, /^[0-9a-f]{10}$/);
     assert.notEqual(prints.NOTIFY_SECRET, JSON.parse(second.value).prints.NOTIFY_SECRET);
     assert.ok(!("SUPABASE_ACCESS_TOKEN" in prints), "account tokens are not compared");
+    // The salt is public: what a person may have chosen never gets a fingerprint.
+    assert.ok(!("SUPABASE_DB_PASSWORD" in prints));
+    assert.ok(!("RATE_LIMIT_PEPPER" in prints));
+    assert.match(first.out, /Not compared with staging::RATE_LIMIT_PEPPER:/);
   });
 
   it("fails when staging's settings aren't there: nothing could be compared", async () => {
@@ -116,7 +129,6 @@ describe("check-release-settings.mjs --production", () => {
     assert.equal(code, 1);
     assert.match(out, /::error .*missing: secret NOTIFY_SECRET/);
     const nothing = await invoke(["--production"], {
-      VARS_JSON: "{}",
       STAGING_FINGERPRINTS: (await fingerprints()).value,
     });
     assert.equal(nothing.code, 1);
@@ -126,7 +138,7 @@ describe("check-release-settings.mjs --production", () => {
   });
 
   it("refuses staging's value, whichever setting it is in", async () => {
-    for (const name of ["NOTIFY_SECRET", "SUPABASE_DB_PASSWORD", "VAPID_PRIVATE_KEY", "SEND_EMAIL_HOOK_SECRET", "RESEND_API_KEY"]) {
+    for (const name of ["NOTIFY_SECRET", "SUPABASE_SECRET_KEY", "VAPID_PRIVATE_KEY", "SEND_EMAIL_HOOK_SECRET", "RESEND_API_KEY"]) {
       const { code, out } = await production({ secrets: { [name]: STAGING_SECRETS[name] } });
       assert.equal(code, 1, name);
       assert.match(out, new RegExp(`the same as staging's ${name}: ${name}`));
@@ -143,7 +155,7 @@ describe("check-release-settings.mjs --production", () => {
   it("refuses what must never be in production, in GitHub and in Vercel", async () => {
     const smoke = await production({ env: { SMOKE_BYPASS_SECRET_SET: "true" } });
     assert.match(smoke.out, /forbidden in production: SMOKE_BYPASS_SECRET/);
-    const flags = await production({ vars: { FLAG_OVERRIDES: "x" } });
+    const flags = await production({ env: { FLAG_OVERRIDES_SET: "true" } });
     assert.match(flags.out, /forbidden in production: FLAG_OVERRIDES/);
     const web = await production({ web: { names: [...REQUIRED_IN_VERCEL, "ENABLE_DEBUG_ROUTES"] } });
     assert.match(web.out, /forbidden in Vercel: ENABLE_DEBUG_ROUTES/);
@@ -172,6 +184,24 @@ describe("check-release-settings.mjs --production", () => {
     assert.equal((await production({ env, web: { project: { name: "mahol", ssoProtection: {} } } })).code, 0);
   });
 
+  it("refuses staging's Turnstile site key and Cloudflare's test keys; staging's Google client is a warning", async () => {
+    for (const [key, expected] of [
+      [STAGING_VARS.NEXT_PUBLIC_TURNSTILE_SITE_KEY, /the same as staging's in Vercel: NEXT_PUBLIC_TURNSTILE/],
+      ["1x00000000000000000000AA", /public test keys/],
+      ["2x00000000000000000000AB", /public test keys/],
+      ["3x00000000000000000000FF", /public test keys/],
+      ["", /empty in Vercel/],
+    ]) {
+      const { code, out } = await production({ web: { values: { NEXT_PUBLIC_TURNSTILE_SITE_KEY: key } } });
+      assert.equal(code, 1, key);
+      assert.match(out, expected);
+    }
+    const values = { NEXT_PUBLIC_GOOGLE_CLIENT_ID: STAGING_VARS.GOOGLE_CLIENT_ID };
+    const google = await production({ web: { values } });
+    assert.equal(google.code, 0);
+    assert.match(google.out, /::warning .*NEXT_PUBLIC_GOOGLE_CLIENT_ID is staging's client/);
+  });
+
   it("can't be fooled into a pass: no fingerprints, no answer from Vercel, no variables", async () => {
     for (const staging of ["", "{}", '{"salt":"x","prints":{}}']) {
       const { code, out } = await production({ staging: staging || " " });
@@ -179,7 +209,6 @@ describe("check-release-settings.mjs --production", () => {
       assert.match(out, /nothing could be compared/);
     }
     assert.equal((await production({ web: { status: 503 } })).code, 2);
-    assert.equal((await production({ env: { VARS_JSON: "" } })).code, 2);
-    assert.equal((await invoke([], { VARS_JSON: "{}" })).code, 2);
+    assert.equal((await invoke([], {})).code, 2);
   });
 });

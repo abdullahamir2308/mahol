@@ -118,7 +118,11 @@ describe("check-production-auth.mjs", () => {
     assert.match(refused.out, /Phone sign-in is on in Auth/);
     assert.equal((await check({ auth: phone, env: { SEND_SMS_HOOK: "ON" } })).code, 1);
     assert.equal((await check({ auth: phone, env: { SEND_SMS_HOOK: "on" } })).code, 0);
-    assert.equal((await check({ auth, env: { SEND_SMS_HOOK: "on" } })).code, 1);
+    // The hook goes on first, while phone sign-in is still closed. Our own number can't be asked for then.
+    assert.equal((await check({ auth, env: { SEND_SMS_HOOK: "on" } })).code, 0);
+    const probe = { SEND_SMS_HOOK: "on", SMS_HOOK_PROBE_PHONE_SET: "true" };
+    assert.match((await check({ auth, env: probe })).out, /::error .*SMS_HOOK_PROBE_PHONE is set while/);
+    assert.equal((await check({ auth: phone, env: probe })).code, 0);
   });
 
   it("refuses when Google, e-mail or the Send Email hook is off, or anything is confirmed without a code", async () => {
@@ -138,12 +142,29 @@ describe("check-production-auth.mjs", () => {
     }
   });
 
-  it("notices when Auth and the function would get different hook secrets, however the API shows it", async () => {
+  it("refuses automatic confirmation of e-mail addresses, whatever else is right", async () => {
+    // Otherwise a direct sign-up with a password could take somebody else's address.
+    const auth = { ...HOOK, sms_autoconfirm: false, external_email_enabled: true, mailer_autoconfirm: true };
+    const { code, out } = await check({ auth });
+    assert.equal(code, 1);
+    assert.match(out, /E-mail addresses could be confirmed without a code/);
+    assert.equal((await check({ auth: { ...auth, mailer_autoconfirm: undefined } })).code, 1);
+  });
+
+  it("only warns about Auth's copy of the hook secret, because the API's format isn't known", async () => {
     const env = { SEND_EMAIL_HOOK_SECRET: EMAIL_SECRET };
     const hash = createHash("sha256").update(EMAIL_SECRET).digest("hex");
-    for (const [stored, code] of [[EMAIL_SECRET, 0], [hash, 0], [undefined, 0], ["****", 0], ["0".repeat(64), 1]]) {
+    for (const [stored, warned] of [
+      [EMAIL_SECRET, false],
+      [hash, false],
+      [undefined, true],
+      ["0".repeat(64), true],
+      ["v1,whsec_other", true],
+    ]) {
       const auth = { ...HOOK, sms_autoconfirm: false, hook_send_email_secrets: stored };
-      assert.equal((await check({ auth, env })).code, code, stored);
+      const { code, out } = await check({ auth, env });
+      assert.equal(code, 0, stored);
+      assert.equal(/::warning title=Send Email hook secret not confirmed/.test(out), warned, stored);
     }
   });
 

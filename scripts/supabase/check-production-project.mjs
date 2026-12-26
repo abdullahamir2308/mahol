@@ -7,10 +7,10 @@
 //
 // The free plan has no backups, so there a release needs a run of our own backup.yml that started in the last
 // 24 hours and succeeded. That workflow must therefore FAIL, not skip, when it stored nothing. Without any
-// account there is nothing to lose, which is the case at the very first release. On a paid plan Supabase makes
+// account and without an earlier release tag there is nothing to lose: the very first release. On a paid plan Supabase makes
 // the backups and the latest is only written down.
 //
-// Environment: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_PLAN (free or pro), GH_TOKEN (needs
+// Environment: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_PLAN (free or pro), TAG, GH_TOKEN (needs
 // `actions: read`), GITHUB_REPOSITORY; optional GITHUB_STEP_SUMMARY. Prints no secret.
 // Exit codes: 0 pass, 1 the release must not go on, 2 can't be checked.
 
@@ -47,6 +47,18 @@ async function ownBackup({ repository, token, fetchImpl }) {
   if (!response.ok) throw new Error(`GitHub answered HTTP ${response.status} to the question about backup.yml`);
   const started = Date.parse((await response.json()).workflow_runs?.[0]?.run_started_at ?? "");
   return Number.isNaN(started) ? undefined : started;
+}
+
+/** Release tags other than this release's own, which a failed first try leaves behind. */
+async function earlierTags({ repository, token, tag, fetchImpl }) {
+  const response = await fetchImpl(
+    `https://api.github.com/repos/${repository}/git/matching-refs/tags/v`,
+    { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } },
+  );
+  if (!response.ok) throw new Error(`GitHub answered HTTP ${response.status} to the question about release tags`);
+  return (await response.json())
+    .map(({ ref }) => ref.replace("refs/tags/", ""))
+    .filter((name) => /^v\d+\./.test(name) && name !== tag);
 }
 
 /** Supabase's latest finished backup in milliseconds, undefined when there is none. */
@@ -115,7 +127,17 @@ export async function run({
       writeSummary(`### Backup before the release\n${text}\n`);
       return 0;
     };
-    if (accounts === 0) return note("No account exists yet, so there is nothing to back up (first release).");
+    const github = { repository: env.GITHUB_REPOSITORY, token: env.GH_TOKEN, fetchImpl };
+    if (accounts === 0) {
+      const earlier = await earlierTags({ ...github, tag: env.TAG });
+      if (earlier.length === 0) {
+        return note("No account and no earlier release exist, so there is nothing to back up (first release).");
+      }
+      log(
+        `::warning title=No accounts::Production has no account, but there is an earlier release (${earlier.at(-1)}). ` +
+          "If people had signed up, stop and look at the database first.",
+      );
+    }
 
     if (plan === "pro") {
       const latest = latestSupabaseBackup(await request("GET", `/v1/projects/${ref}/database/backups`));
@@ -126,7 +148,7 @@ export async function run({
       return note(`Supabase's latest backup: ${new Date(latest).toISOString()}.`);
     }
 
-    const last = await ownBackup({ repository: env.GITHUB_REPOSITORY, token: env.GH_TOKEN, fetchImpl });
+    const last = await ownBackup(github);
     if (last === undefined || now - last > BACKUP_MAX_AGE_MS) {
       return refuse(
         `The free plan has no backups, and our own last good one (backup.yml) is ` +

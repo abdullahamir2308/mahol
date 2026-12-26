@@ -148,8 +148,12 @@ jobs:
       - name: Fingerprint staging's settings
         id: prints
         env:
-          VARS_JSON: ${{ toJSON(vars) }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          # Not the database password: a person may have chosen it, and the fingerprints are public.
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           PURGE_SECRET: ${{ secrets.PURGE_SECRET }}
           RATE_LIMIT_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
@@ -196,9 +200,15 @@ jobs:
       # First of all, and read-only: names every setting that is missing, forbidden or staging's.
       - name: Check the settings of this release
         env:
-          VARS_JSON: ${{ toJSON(vars) }}
+          SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }}
+          SEND_EMAIL_HOOK: ${{ vars.SEND_EMAIL_HOOK }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           STAGING_FINGERPRINTS: ${{ needs.staging-fingerprints.outputs.fingerprints }}
-          SMOKE_BYPASS_SECRET_SET: ${{ secrets.SMOKE_BYPASS_SECRET != '' }}
+          # Whether a forbidden name exists, as a secret or as a variable, never its value.
+          SMOKE_BYPASS_SECRET_SET: ${{ secrets.SMOKE_BYPASS_SECRET != '' || vars.SMOKE_BYPASS_SECRET != '' }}
+          FLAG_OVERRIDES_SET: ${{ secrets.FLAG_OVERRIDES != '' || vars.FLAG_OVERRIDES != '' }}
+          ENABLE_DEBUG_ROUTES_SET: ${{ secrets.ENABLE_DEBUG_ROUTES != '' || vars.ENABLE_DEBUG_ROUTES != '' }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           PURGE_SECRET: ${{ secrets.PURGE_SECRET }}
           RATE_LIMIT_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
@@ -272,6 +282,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
           SEND_SMS_HOOK: ${{ vars.SEND_SMS_HOOK }}
+          SMS_HOOK_PROBE_PHONE_SET: ${{ secrets.SMS_HOOK_PROBE_PHONE != '' }}
         run: node scripts/supabase/check-production-auth.mjs
       # The Send Email hook asks this function for every code, so a release without it can't be right.
       - name: Check that this release has the send-email function
@@ -413,8 +424,12 @@ jobs:
           echo "::error title=purge-verifications function::it did not answer like the purge-verifications function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/purge-verifications.md."
           exit 1
 
+      # While phone codes are off nobody needs send-sms, so it can't stop a release.
+      - name: Look at the send-sms function (phone codes are off)
+        if: steps.sms.outputs.hook != 'true'
+        run: node scripts/supabase/check-functions-ready.mjs --warn send-sms
       - name: Check the send-sms function answers
-        if: hashFiles('supabase/functions/send-sms/index.ts') != ''
+        if: hashFiles('supabase/functions/send-sms/index.ts') != '' && steps.sms.outputs.hook == 'true'
         run: |
           set -euo pipefail
           url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-sms"
@@ -554,8 +569,11 @@ jobs:
           .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
           echo "send-email configured in production: hook secret set, provider \`$EMAIL_PROVIDER\`." >> "$GITHUB_STEP_SUMMARY"
       # The steps above accept `not_configured`, because the same text runs where a secret may be missing. Here
-      # every secret is set, so each function must refuse a stranger by itself, and Auth's hook must be on.
+      # every secret is set, so each function must refuse a stranger by itself, send-email also a signed call for
+      # a code that nobody asked for, and Auth's hook must be on.
       - name: Check that the functions have their secrets
+        env:
+          SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
         run: node scripts/supabase/check-functions-ready.mjs notify purge-verifications send-email
 
       # NEXT_PUBLIC_* values are inlined at build time and differ per environment, so production is
@@ -687,10 +705,11 @@ jobs:
       - name: Roll production web back to the previous deployment
         if: failure() && steps.promote.outcome == 'success'
         run: npx --yes vercel@69.0.0 rollback --timeout 3m --token "$VERCEL_TOKEN"
-      # Nothing above touches it. If it is off anyway, somebody has to know at once.
+      # Nothing above touches it. If it is off anyway, somebody has to know at once, wherever the release
+      # failed. Only the setting: the function may not be deployed yet.
       - name: Check that the Send Email hook is still on
-        if: failure() && steps.promote.outcome == 'success'
-        run: node scripts/supabase/check-functions-ready.mjs send-email
+        if: failure()
+        run: node scripts/supabase/check-functions-ready.mjs --hook-only
       - name: Page the owner (P1 issue)
         if: failure()
         run: |
@@ -722,10 +741,14 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
       # First, and with the script from main: the tag may be older than the script, and its web may not
-      # write allowances. The hook stays off until a release with SEND_SMS_HOOK=on. While phone codes are off
-      # this changes nothing. The Send Email hook is left on: without it Supabase would send by itself.
+      # write allowances. The hook stays off until a release with SEND_SMS_HOOK=on. With phone sign-in off
+      # in Auth this changes nothing, and then, or when Auth can't be asked, a failure doesn't hold the
+      # rollback up. The Send Email hook is left on: without it Supabase would send by itself.
       - uses: actions/checkout@v7
       - name: Turn the Send SMS hook off
+        id: sms_off
+        env:
+          ROLLBACK: "true"
         run: node scripts/supabase/release-send-sms-hook.mjs --off
       - uses: actions/checkout@v7
         with:
@@ -791,7 +814,7 @@ jobs:
           echo "::error title=purge-verifications function::it did not answer like the purge-verifications function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/purge-verifications.md."
           exit 1
       - name: Check the send-sms function answers
-        if: hashFiles('supabase/functions/send-sms/index.ts') != ''
+        if: hashFiles('supabase/functions/send-sms/index.ts') != '' && steps.sms_off.outputs.phone_codes == 'on'
         run: |
           set -euo pipefail
           url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-sms"
@@ -812,7 +835,11 @@ jobs:
           echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
           exit 1
       # UNVERIFIED until the Vercel project exists: relies on deployments carrying --meta release=<tag>.
+      # The web comes first: with phone sign-in off or unknown it goes back even if a step above failed, for
+      # example because Supabase doesn't answer. The run still ends red then. With phone sign-in on, a hook
+      # that couldn't be switched off stops it, because every sign-in by phone would be refused.
       - name: Return production web to the deployment built for the tag
+        if: ${{ !cancelled() && (success() || steps.sms_off.outputs.phone_codes != 'on') }}
         run: |
           url="$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \
             "https://api.vercel.com/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_ORG_ID&meta-release=$TAG&state=READY&limit=1" \
@@ -828,3 +855,6 @@ jobs:
       - name: Check that the Send Email hook is still on
         if: ${{ !cancelled() }}
         run: node main-scripts/scripts/supabase/check-functions-ready.mjs send-email
+      - name: Look at the send-sms function (phone codes are off)
+        if: ${{ !cancelled() && steps.sms_off.outputs.phone_codes != 'on' }}
+        run: node main-scripts/scripts/supabase/check-functions-ready.mjs --warn send-sms

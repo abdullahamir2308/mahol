@@ -101,7 +101,7 @@ module "github" {
     },
     var.vercel_team == null ? {} : { VERCEL_ORG_ID = var.vercel_team },
     var.domain == null ? {} : { PRODUCTION_DOMAIN = var.domain },
-    var.phone_sign_in ? { SEND_SMS_HOOK = "on" } : {},
+    var.send_sms_hook ? { SEND_SMS_HOOK = "on" } : {},
     # Source map upload: release.yml skips it with a notice while these are unset.
     var.sentry_organization == null ? {} : { SENTRY_ORG = var.sentry_organization },
     var.sentry_project == null ? {} : { SENTRY_PROJECT = var.sentry_project },

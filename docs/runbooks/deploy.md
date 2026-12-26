@@ -73,7 +73,7 @@ Most settings are typed once, as variables of the HCP workspace `mahol-productio
 | **Never in production** | | `SMOKE_BYPASS_SECRET`, `FLAG_OVERRIDES`, `ENABLE_DEBUG_ROUTES`, test OTP numbers, the seed |
 | Off in production | | `SEND_SMS_HOOK` and its settings ("Phone codes in production") |
 
-**Compared with staging.** GitHub shows a job the secrets of one environment only, so job `staging-fingerprints` turns staging's into fingerprints and the next job compares. The logs of this public repository show those fingerprints, so they are salted anew in every run, slow to compute and cut to 40 bits: they say "the same" and don't help to guess a value. The access tokens and `VERCEL_ORG_ID` belong to the account and may be the same. What lives only in Vercel (Turnstile secret, log salt) can't be read back, so there only the names are checked.
+**Compared with staging.** GitHub shows a job the secrets of one environment only, so job `staging-fingerprints` turns staging's into fingerprints and the next job compares. Fingerprints and salt can both be read in the logs of this public repository, so **anyone can try guesses against them**. A guess can only hit something a person chose, so only long random keys and public values are compared. The database password is never compared; nor is a pepper, purge or notify secret that doesn't look random (a notice names it). Generate a new password for production. The access tokens and `VERCEL_ORG_ID` belong to the account and may be the same. In Vercel, the Turnstile site key must not be staging's or one of Cloudflare's public test keys. Staging's Google client is only a warning: Google allows one client for several addresses, but then a sign-in proof made on staging is good for production too. The Turnstile secret and the log salt can't be read back, so only their names are checked.
 
 ### What stops a release early
 
@@ -92,7 +92,7 @@ All of this is read-only and runs before the tag, so nothing has changed when it
 
 - **Free plan** (`SUPABASE_PLAN=free`): Supabase makes no backups. A release needs a run of our own `backup.yml` on `main` that started in the last 24 hours and succeeded. If it is older: `gh workflow run backup.yml --ref main`, wait for green, run the release again. `backup.yml` must fail, never skip, when it stored nothing, because its green run is the proof.
 - **Pro plan:** Supabase's latest finished backup goes into the run summary. None is a warning, for example on the day of the upgrade.
-- **The very first release** has nothing to back up: no account exists yet, and the summary says so.
+- **The very first release** has nothing to back up: there is no account and no earlier release tag, and the summary says so. If it fails, run it again with the same tag; with a new one it counts as a second release and needs a backup.
 - After an upgrade set `supabase_plan = "pro"` and apply. A release stops while the setting and the real plan differ.
 
 ### After the first release
@@ -169,7 +169,19 @@ Supabase's own address for codes can be called by anyone with the public key. So
 | `EMAIL_FROM` (variable), `RESEND_API_KEY` (secret) | needed with `resend` | required |
 | `GOOGLE_CLIENT_ID` (GitHub variable) | optional: switches Google sign-in on and goes into the build as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | not used; Terraform sets it in Auth and Vercel |
 
-The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`. It must answer an unsigned call with HTTP 401 `{"error":"unauthorized"}`; `scripts/supabase/check-functions-ready.mjs send-email` checks that, and that Auth's hook is on and points at it. It runs before the web is built, after a failed release and at the end of a rollback.
+The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`.
+
+**What `send-email` must answer** (the contract for R8; the same as `send-sms`). `scripts/supabase/check-functions-ready.mjs send-email` checks the first two, and that Auth's hook is on and points at it:
+
+| Call | Answer |
+|---|---|
+| unsigned or wrongly signed | HTTP 401, body exactly `{"error":"unauthorized"}` |
+| rightly signed (Standard Webhooks, `SEND_EMAIL_HOOK_SECRET`), but nobody asked for that code | HTTP 200, `{"error":{"http_code":403,"message":"email_refused: no_allowance"}}`; nothing is sent and nothing counts towards the daily cap |
+| no secret set | HTTP 500 `{"error":"not_configured"}` |
+
+The signed call has Supabase's own shape (`user.email`, `email_data`) and each time a new address at `mahol.invalid`, which can't exist. It proves that the function has the secret from GitHub. **It doesn't prove Auth's copy:** what the API shows of that one can't be compared, so a release only warns. The proof is a direct call to Auth that comes back with the function's refusal, part of R8's smoke test.
+
+The check runs before the web is built and, without the signed call, at the end of a rollback. A failed release checks only that Auth's hook is on, because the function may not be deployed yet.
 
 **Who sets the hook.** Staging: `hosted-auth-config.mjs` on each deploy. Production: Terraform, before the first release. The function doesn't exist then, which is safe: Auth can't send anything, and sign-ups are off.
 
@@ -184,14 +196,16 @@ The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `
 Off: production sends no codes by phone. The code, staging's 8 test numbers and the tests stay. To bring them back:
 
 1. A provider adapter exists ("Message provider" below), and its account is limited to Pakistan with a spending limit.
-2. `gh secret set SEND_SMS_HOOK_SECRET --env production`, `gh variable set SMS_PROVIDER --env production --body <adapter>`, and `gh secret set SMS_HOOK_PROBE_PHONE --env production` ("Hourly message limit").
-3. Workspace variable `phone_sign_in = true`, apply. This one switch turns Auth's phone provider on and sets `SEND_SMS_HOOK` to `on`.
-4. SQL editor: `update public.app_settings set sms_sends_per_hour = 30;`.
-5. A release. It switches the Send SMS hook on.
+2. **Auth's own SMS provider:** dashboard, Authentication, Providers, Phone: enter the provider and its keys, but leave **Enable Phone provider off**. Auth wants one even though our hook sends the codes, and it is what sends whenever the hook is off (see below). Best is a real Twilio account, limited to Pakistan and with a spending limit; choose "Twilio", because "Twilio Verify" was never tried with the hook. Without a Twilio account use the inert `PLACEHOLDER_TWILIO` values from `scripts/supabase/hosted-auth-config.mjs`: then nothing is sent while the hook is off.
+3. `gh secret set SEND_SMS_HOOK_SECRET --env production` and `gh variable set SMS_PROVIDER --env production --body <adapter>`. **Not yet** `SMS_HOOK_PROBE_PHONE`: with phone sign-in still off its check can't pass, and the release refuses it.
+4. Workspace variable `send_sms_hook = true`, apply. Then a release: it switches the Send SMS hook on while nobody can sign in by phone yet, and warns that Auth's hourly limit stays low.
+5. Check in the dashboard that Authentication, Hooks, Send SMS is on. SQL editor: `update public.app_settings set sms_sends_per_hour = 30;`.
+6. Only now `phone_sign_in = true`, apply. In the other order anyone could make Auth send messages past our limits until the release. Terraform refuses `phone_sign_in` without `send_sms_hook`, but it can't see whether the release has run.
+7. Sign in with a phone of the team, store its number with `gh secret set SMS_HOOK_PROBE_PHONE --env production`, and run a release: it proves the hook and raises Auth's hourly limit ("Hourly message limit").
 
-**Know this before you do it:** a failed release and every rollback switch the Send SMS hook off (below), and then Auth sends through its own SMS provider. Without one that works, nobody gets a code by phone until the next good release. Google and e-mail are not affected.
+**Know this before you do it:** a failed release and every rollback switch the Send SMS hook off (below), and then Auth sends through its own SMS provider. With placeholder values nobody gets a code by phone until the next good release. Google and e-mail are not affected.
 
-To switch them off again: `phone_sign_in = false`, apply, limit back to 0.
+To switch them off again: `phone_sign_in = false`, apply; then `send_sms_hook = false`, apply, delete `SMS_HOOK_PROBE_PHONE`, limit back to 0.
 
 ## Send SMS hook
 

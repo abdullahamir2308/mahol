@@ -42,16 +42,19 @@ export const NOBODY_ELSE = "+923000000099";
 
 export const sendSmsHookUri = (ref) => `https://${ref}.supabase.co/functions/v1/send-sms`;
 
-/** A Send SMS event signed as Supabase Auth signs it (Standard Webhooks). */
-function signedEvent(secret) {
+/** A Send SMS event for a number without an allowance. */
+const smsEvent = () => ({
+  user: { id: randomUUID(), phone: NOBODY.slice(1) },
+  // Another number than the user's: the function refuses that too (destination_mismatch), so nothing
+  // is sent even if somebody announced NOBODY through /auth/otp a moment ago.
+  sms: { otp: "000000", phone: NOBODY_ELSE.slice(1) },
+});
+
+/** An event signed as Supabase Auth signs it (Standard Webhooks). */
+export function signedEvent(secret, event) {
   const id = `gate_${randomUUID()}`;
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const body = JSON.stringify({
-    user: { id: randomUUID(), phone: NOBODY.slice(1) },
-    // Another number than the user's: the function refuses that too (destination_mismatch), so nothing
-    // is sent even if somebody announced NOBODY through /auth/otp a moment ago.
-    sms: { otp: "000000", phone: NOBODY_ELSE.slice(1) },
-  });
+  const body = JSON.stringify(event);
   const key = Buffer.from(secret.slice(secret.indexOf("whsec_") + "whsec_".length), "base64");
   const signature = createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
   return {
@@ -71,7 +74,7 @@ export async function functionRefuses({ ref, secret, fetchImpl, sleep, log }) {
     let status = 0;
     let text = "";
     try {
-      const init = { method: "POST", ...signedEvent(secret) };
+      const init = { method: "POST", ...signedEvent(secret, smsEvent()) };
       const response = await fetchImpl(sendSmsHookUri(ref), init);
       status = response.status;
       text = await response.text();

@@ -139,10 +139,21 @@ variable "turnstile_secret_key" {
   sensitive   = true
 }
 
-variable "phone_sign_in" {
-  description = "Allow sign-in with a phone number. The one switch for phone codes in production: it turns Auth's phone provider on and makes the next release switch the Send SMS hook on (docs/runbooks/deploy.md, \"Phone codes in production\")."
+variable "send_sms_hook" {
+  description = "Make the next release switch Auth's Send SMS hook on. The first of the two steps to phone codes (docs/runbooks/deploy.md, \"Phone codes in production\")."
   type        = bool
   default     = false
+}
+
+variable "phone_sign_in" {
+  description = "Allow sign-in with a phone number. The second step: only after a release has switched the Send SMS hook on. Before that, anyone could make Auth send messages at our cost."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.phone_sign_in || var.send_sms_hook
+    error_message = "phone_sign_in needs send_sms_hook = true, and a release in between (docs/runbooks/deploy.md, \"Phone codes in production\")."
+  }
 }
 
 # --- Secrets of the app and its functions. New random values, never staging's ------------------
