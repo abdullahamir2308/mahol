@@ -64,7 +64,11 @@ export function setup() {
     throw new Error("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are needed to find public plans");
   }
   const rest = { headers: { apikey: KEY, authorization: `Bearer ${KEY}` } };
-  const cities = http.get(`${SUPABASE_URL}/rest/v1/cities?select=id&is_live=eq.true`, rest);
+  // The cities with demo plans; asking all 200 would be the load test.
+  const cities = http.get(
+    `${SUPABASE_URL}/rest/v1/cities?select=id&slug=in.(islamabad,lahore,peshawar)`,
+    rest,
+  );
   const ids = [];
   const cityIds = cities.status === 200 ? cities.json().map((c) => c.id) : [];
   for (const cityId of cityIds) {

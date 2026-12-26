@@ -243,13 +243,7 @@ async function seed(): Promise<Ctx> {
   });
 
   // A crew for user 1.
-  const { data: city } = await admin
-    .from("cities")
-    .select("id")
-    .eq("is_live", true)
-    .order("slug")
-    .limit(1)
-    .single();
+  const { data: city } = await admin.from("cities").select("id").eq("slug", "islamabad").single();
   const { data: category } = await admin
     .from("categories")
     .select("id")

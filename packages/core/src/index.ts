@@ -20,4 +20,7 @@ export * from "./crews";
 export * from "./notifications";
 export * from "./safety";
 export * from "./safety-schemas";
+// Phase 2.6 (R7): the city list
+export * from "./cities";
+export * from "./cities-schemas";
 export * from "./admin";

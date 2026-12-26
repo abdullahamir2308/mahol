@@ -158,12 +158,12 @@ describe("completeOnboarding (server action)", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("maps a city or interest the database rejects (not live, unknown)", async () => {
+  it("maps a city or interest the database rejects (closed, unknown)", async () => {
     mocks.rpc.mockResolvedValueOnce({
       data: null,
       error: { message: "invalid_input", code: "22023", details: "city" },
     });
-    expect(await completeOnboarding(valid, "/")).toEqual({ errors: { cityId: "city_required" } });
+    expect(await completeOnboarding(valid, "/")).toEqual({ errors: { cityId: "city_closed" } });
     mocks.rpc.mockResolvedValueOnce({
       data: null,
       error: { message: "invalid_input", code: "22023", details: "interests" },

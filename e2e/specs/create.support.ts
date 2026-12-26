@@ -4,6 +4,7 @@
  * person would not do by hand (deleting what a spec created) goes through the local admin client.
  */
 import { expect, type Page } from "@playwright/test";
+import { chooseCity } from "../fixtures/auth";
 import { adminClient } from "../fixtures/supabase";
 import { hydrated } from "./_w15/hydration";
 
@@ -75,7 +76,7 @@ export async function fillWhen(
   page: Page,
   a: Pick<PlanAnswers, "city" | "startsAt" | "area" | "meetingPoint">,
 ) {
-  await page.locator("#plan-cityId").selectOption({ label: a.city });
+  await chooseCity(page.locator("#plan-cityId"), a.city);
   await page.locator("#plan-startsAt").fill(a.startsAt);
   await page.locator("#plan-areaName").fill(a.area);
   await page.locator("#plan-meetingPoint").fill(a.meetingPoint);

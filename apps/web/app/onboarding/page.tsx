@@ -8,6 +8,7 @@ import { getMyProfile, requireUser } from "../../lib/auth";
 import { onboardingPath, safeNextPath } from "../../lib/auth-paths";
 import { isProfileOnboarded } from "../../lib/auth-profile";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
+import { loadCity } from "../(shell)/discover/_lib/data";
 import { AuthFrame } from "../(auth)/_components/auth-frame";
 import { OnboardingForm, type InterestGroup } from "./onboarding-form";
 
@@ -29,12 +30,11 @@ export default async function OnboardingPage({
   if (isProfileOnboarded(profile)) redirect(next);
 
   const supabase = await createSupabaseServerClient();
-  const [locale, messages, legal, citiesRes, interestsRes, mineRes] = await Promise.all([
+  const [locale, messages, legal, interestsRes, mineRes] = await Promise.all([
     getLocale(),
     getMessages(),
     // The version of the terms the box below is ticked for (recorded with the profile, in one step).
     getLegalVersion(supabase),
-    supabase.from("cities").select("id, name_en, name_ur").eq("is_live", true).order("name_en"),
     // RLS returns only interests of live categories (interests_select_live_category).
     supabase
       .from("interests")
@@ -43,12 +43,13 @@ export default async function OnboardingPage({
       ),
     supabase.from("user_interests").select("interest_id").eq("user_id", user.id),
   ]);
-  if (citiesRes.error || interestsRes.error) {
+  if (interestsRes.error) {
     throw new Error("Could not load onboarding options");
   }
 
   const ur = locale === "ur";
-  const cities = citiesRes.data.map((c) => ({ value: c.id, label: ur ? c.name_ur : c.name_en }));
+  // Someone who started before: their city, unless it was closed since.
+  const city = profile?.city_id ? await loadCity(supabase, locale, { id: profile.city_id }) : null;
 
   const groups = new Map<string, InterestGroup & { sort: number }>();
   for (const row of [...interestsRes.data].sort((a, b) => a.sort - b.sort)) {
@@ -70,12 +71,19 @@ export default async function OnboardingPage({
   return (
     <AuthFrame>
       <NextIntlClientProvider
-        messages={pickMessages(messages, ["ui", "onboarding", "locale", "brand", "consent"])}
+        messages={pickMessages(messages, [
+          "ui",
+          "onboarding",
+          "locale",
+          "brand",
+          "consent",
+          "cities",
+        ])}
       >
         <OnboardingForm
           next={next}
           legalVersion={legal.version}
-          cities={cities}
+          cityName={city?.isOpen ? city.name : ""}
           interestGroups={interestGroups}
           lockedGender={profile?.gender ?? null}
           initial={{
@@ -83,7 +91,7 @@ export default async function OnboardingPage({
             lastInitial: profile?.last_initial ?? "",
             gender: profile?.gender ?? null,
             isAdult: profile?.is_18_confirmed ? true : null,
-            cityId: profile?.city_id ?? "",
+            cityId: city?.isOpen ? city.id : "",
             interestIds: (mineRes.data ?? []).map((r) => r.interest_id),
             locale: profile?.locale === "ur" || profile?.locale === "en" ? profile.locale : locale,
           }}

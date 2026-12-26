@@ -1,25 +1,26 @@
-import { loadCategories, loadCities } from "@/app/(shell)/discover/_lib/data";
+import { loadCategories, loadCity, type CityItem } from "@/app/(shell)/discover/_lib/data";
 import type { MaholClient } from "@mahol/db";
 import type { Locale } from "@mahol/i18n";
-import type { SelectOption } from "@mahol/ui";
 import type { CategoryOption } from "../_components/plan-form";
 
-export interface PlanFormOptions {
-  cities: SelectOption[];
-  categories: CategoryOption[];
-}
-
-/** Live cities and categories, named in the viewer's language (reference data, readable by everyone). */
-export async function loadPlanFormOptions(
+/** Live categories, named in the viewer's language (reference data, readable by everyone). */
+export async function loadCategoryOptions(
   client: MaholClient,
   locale: Locale,
-): Promise<PlanFormOptions> {
-  const [cities, categories] = await Promise.all([
-    loadCities(client, locale),
-    loadCategories(client, locale),
-  ]);
-  return {
-    cities: cities.map((c) => ({ value: c.id, label: c.name })),
-    categories: categories.map((c) => ({ id: c.id, slug: c.slug, name: c.name })),
-  };
+): Promise<CategoryOption[]> {
+  const categories = await loadCategories(client, locale);
+  return categories.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+}
+
+/** The city a new plan starts with: the one asked for (`?city=`), else the host's own. Never a closed one. */
+export async function loadStartCity(
+  client: MaholClient,
+  locale: Locale,
+  slug: string | undefined,
+  ownCityId: string | null,
+): Promise<CityItem | null> {
+  const asked = slug ? await loadCity(client, locale, { slug }) : null;
+  if (asked?.isOpen) return asked;
+  const own = ownCityId ? await loadCity(client, locale, { id: ownCityId }) : null;
+  return own?.isOpen ? own : null;
 }

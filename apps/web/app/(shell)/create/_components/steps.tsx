@@ -19,12 +19,12 @@ import {
   Input,
   Select,
   type CoverPickerProps,
-  type SelectOption,
 } from "@mahol/ui";
 import { Mars, Users, Venus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { PlanFormValues } from "../_lib/form";
+import { CityField } from "@/components/cities/city-field";
 import { ChoiceCards, FieldGroup, TextareaField, type ChoiceOption } from "./fields";
 import type { CategoryOption } from "./plan-form";
 
@@ -34,7 +34,8 @@ export interface StepProps {
   set: <K extends keyof PlanFormValues>(key: K, value: PlanFormValues[K]) => void;
   setCategory: (categoryId: string) => void;
   hostGender: Gender;
-  cities: SelectOption[];
+  cityName: string;
+  setCity: (cityId: string, name: string) => void;
   categories: CategoryOption[];
   nowIso: string;
   /** Slug of the chosen category (drives the Women's circles rule). */
@@ -123,22 +124,20 @@ export function StepWhat({ values, errors, set, setCategory, categories, cover, 
 }
 
 /** Step 2: city, time and place. The exact meeting point stays private until someone is approved. */
-export function StepWhen({ values, errors, set, cities, nowIso }: StepProps) {
+export function StepWhen({ values, errors, set, cityName, setCity, nowIso }: StepProps) {
   const t = useTranslations("create.when");
   const text = useErrorText();
 
   return (
     <Stack>
-      <Select
+      <CityField
         id="plan-cityId"
-        name="cityId"
         label={t("city")}
         placeholder={t("cityPlaceholder")}
-        options={cities}
         value={values.cityId}
-        onValueChange={(v) => set("cityId", v)}
+        valueName={cityName}
+        onChange={setCity}
         error={text(errors.cityId)}
-        required
       />
       <DateTimePicker
         id="plan-startsAt"

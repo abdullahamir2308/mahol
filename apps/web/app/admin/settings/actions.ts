@@ -5,7 +5,10 @@ import { getAdminActor } from "@/lib/admin/access";
 import { patchRateLimitOverrides } from "@/lib/admin/rpc";
 import { withActionContext } from "@/lib/log";
 import {
+  addCityInputSchema,
   banLinkedInputSchema,
+  cityFocusInputSchema,
+  dismissCityRequestsInputSchema,
   firstErrorByField,
   hostCheckInputSchema,
   liftEmailBlockInputSchema,
@@ -15,6 +18,8 @@ import {
   signupLimitsInputSchema,
 } from "@mahol/core";
 import {
+  adminAddCity,
+  adminDismissCityRequests,
   adminLiftEmailBlock,
   adminLiftPhoneBlock,
   type Database,
@@ -44,6 +49,65 @@ export const toggleLiveAction = withActionContext(
     // RLS answers "no rows" when the caller may not write (or the row does not exist).
     if (data.length === 0) return { ok: false, code: "not_found" };
     revalidatePath("/admin", "layout");
+    return { ok: true };
+  },
+);
+
+/** Makes a city a focus city or takes the mark away. RLS lets only admins write; the audit trigger records it. */
+export const setCityFocusAction = withActionContext(
+  "admin.setCityFocus",
+  async (input: unknown): Promise<AdminActionResult> => {
+    const parsed = cityFocusInputSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, code: "invalid" };
+    const actor = await getAdminActor("settings");
+    if (!actor.ok) return refused(actor.code);
+    const { data, error } = await actor.ctx.client
+      .from("cities")
+      .update({ is_focus: parsed.data.isFocus })
+      .eq("id", parsed.data.id)
+      .select("id");
+    if (error) return { ok: false, code: adminErrorKey(error) };
+    if (data.length === 0) return { ok: false, code: "not_found" };
+    revalidatePath("/admin", "layout");
+    return { ok: true };
+  },
+);
+
+/** Adds an open city and closes the requests it answers. `fields` names the first field that isn't right. */
+export const addCityAction = withActionContext(
+  "admin.addCity",
+  async (input: unknown): Promise<AdminActionResult> => {
+    const parsed = addCityInputSchema.safeParse(input);
+    if (!parsed.success) {
+      const first = parsed.error.issues[0]?.message;
+      return { ok: false, code: "invalid", fields: first ? [first] : [] };
+    }
+    const actor = await getAdminActor("settings");
+    if (!actor.ok) return refused(actor.code);
+    try {
+      await adminAddCity(actor.ctx.client, parsed.data);
+    } catch (error) {
+      return { ok: false, code: adminErrorKey(error) };
+    }
+    revalidatePath("/admin", "layout");
+    return { ok: true };
+  },
+);
+
+/** Removes everyone's request for one name. The name isn't logged: it is something users typed. */
+export const dismissCityRequestsAction = withActionContext(
+  "admin.dismissCityRequests",
+  async (input: unknown): Promise<AdminActionResult> => {
+    const parsed = dismissCityRequestsInputSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, code: "invalid" };
+    const actor = await getAdminActor("settings");
+    if (!actor.ok) return refused(actor.code);
+    try {
+      await adminDismissCityRequests(actor.ctx.client, parsed.data.requestKey);
+    } catch (error) {
+      return { ok: false, code: adminErrorKey(error) };
+    }
+    revalidatePath("/admin/settings");
     return { ok: true };
   },
 );

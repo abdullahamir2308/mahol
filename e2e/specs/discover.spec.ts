@@ -140,7 +140,7 @@ const discover = (params: Record<string, string> = {}) =>
 const feed = (page: Page) => page.getByRole("region", { name: "Plans" });
 const cards = (page: Page) => feed(page).locator("li[data-plan-card]");
 const titles = async (page: Page) => feed(page).getByRole("heading", { level: 3 }).allInnerTexts();
-/** The city in the heading opens a sheet of city links. */
+/** The city in the heading opens the city picker. */
 const cityButton = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1 }).getByRole("button", { name, exact: true });
 
@@ -289,7 +289,7 @@ test.describe("as a man", () => {
     await expect(page.getByRole("heading", { name: "No plans match these filters" })).toBeVisible();
     await expect(page.locator("main").getByRole("link", { name: "Host a plan" })).toHaveAttribute(
       "href",
-      "/create",
+      `/create?city=${city.slug}`,
     );
 
     const clear = page.getByRole("link", { name: "Clear filters" });
@@ -300,8 +300,14 @@ test.describe("as a man", () => {
 
     // A city with no plans at all.
     await page.goto(`/discover?city=${emptyCity.slug}`);
-    await expect(page.getByRole("heading", { name: "No plans here yet" })).toBeVisible();
-    await expect(page.locator("main").getByRole("link", { name: "Host a plan" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `No plans in ${emptyCity.name} yet` }),
+    ).toBeVisible();
+    await expect(
+      page.locator("main").getByRole("link", { name: `Host the first plan in ${emptyCity.name}` }),
+    ).toHaveAttribute("href", `/create?city=${emptyCity.slug}`);
+    // Not a dead end: plans in other cities, each with its city.
+    await expect(page.getByRole("region", { name: "Plans in other cities" })).toBeVisible();
   });
 
   test("city switcher changes the URL and the list", async ({ page }) => {
@@ -311,11 +317,11 @@ test.describe("as a man", () => {
 
     await button.click();
     const sheet = page.getByRole("dialog");
-    await expect(sheet.getByRole("link", { name: city.name })).toHaveAttribute(
-      "aria-current",
+    await expect(sheet.getByRole("option", { name: city.name })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
-    await sheet.getByRole("link", { name: "Lahore", exact: true }).click();
+    await sheet.getByRole("option", { name: "Lahore", exact: true }).click();
     await expect(page).toHaveURL(/city=lahore/);
     await expect(page.getByRole("heading", { level: 1, name: "Plans in Lahore" })).toBeVisible();
     expect(await titles(page)).not.toContain(T.plan(1));

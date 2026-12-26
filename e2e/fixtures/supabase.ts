@@ -91,16 +91,16 @@ export function anonClient(): SupabaseClient {
 /** A published family plan that logged-out visitors can open at /p/<id>. */
 export async function findPublicFamilyPlan(): Promise<{ id: string; title: string }> {
   const anon = anonClient();
-  const { data: cities, error } = await anon.from("cities").select("id").eq("is_live", true);
+  // Lahore: the seed has plans there. Not "the soonest anywhere", which may be another spec's and go away.
+  const { data: city, error } = await anon
+    .from("cities")
+    .select("id")
+    .eq("slug", "lahore")
+    .single();
   if (error) throw error;
-  for (const city of cities ?? []) {
-    const { data } = await anon.rpc("list_public_plan_previews", {
-      p_city_id: city.id,
-      p_limit: 1,
-    });
-    const plan = (data as { id: string; title: string }[] | null)?.[0];
-    if (plan) return { id: plan.id, title: plan.title };
-  }
+  const { data } = await anon.rpc("list_public_plan_previews", { p_city_id: city.id, p_limit: 1 });
+  const plan = (data as { id: string; title: string }[] | null)?.[0];
+  if (plan) return { id: plan.id, title: plan.title };
   throw new Error("No published family plan in the seed; run `supabase db reset` locally.");
 }
 

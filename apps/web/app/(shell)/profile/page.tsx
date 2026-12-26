@@ -1,5 +1,5 @@
 import { SignOutButton } from "@/app/(auth)/_components/sign-out-button";
-import { loadCities } from "@/app/(shell)/discover/_lib/data";
+import { loadCity } from "@/app/(shell)/discover/_lib/data";
 import { displayName } from "@/app/p/[id]/_lib/display";
 import { requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -28,12 +28,12 @@ export default async function ProfilePage() {
     getTranslations("notifications"),
     getTranslations("safety"),
   ]);
-  const [t, tAuth, tReliability, messages, cities, interestsRes, own] = await Promise.all([
+  const [t, tAuth, tReliability, messages, ownCity, interestsRes, own] = await Promise.all([
     getTranslations("profile"),
     getTranslations("auth"),
     getTranslations("after.reliability"),
     getMessages(),
-    loadCities(supabase, locale),
+    profile.city_id ? loadCity(supabase, locale, { id: profile.city_id }) : null,
     // RLS returns only the person's own rows, and only interests of live categories.
     supabase
       .from("user_interests")
@@ -52,7 +52,8 @@ export default async function ProfilePage() {
     }))
     .sort((a, b) => a.name.localeCompare(b.name, locale));
   const name = displayName(profile) ?? "";
-  const city = cities.find((c) => c.id === profile.city_id)?.name;
+  // Also when the city is closed: people keep the city they live in.
+  const city = ownCity?.name;
   // You see your own number; everyone else only ever sees the band (docs/DECISIONS.md 2026-12-19).
   const score = ownReliabilityScore(profile.reliability_score);
   const band = parseReliabilityBand(own.get(user.id)?.reliability_band);
@@ -104,7 +105,7 @@ export default async function ProfilePage() {
 
       <div className="flex min-w-0 flex-col gap-8 lg:col-span-8">
         <NextIntlClientProvider
-          messages={pickMessages(messages, ["ui", "profile", "onboarding", "locale"])}
+          messages={pickMessages(messages, ["ui", "profile", "onboarding", "locale", "cities"])}
         >
           <ToastProvider>
             <ProfileForm
@@ -115,7 +116,7 @@ export default async function ProfilePage() {
                 locale: profile.locale === "ur" ? "ur" : "en",
                 bio: profile.bio ?? "",
               }}
-              cities={cities.map((c) => ({ value: c.id, label: c.name }))}
+              cityName={city ?? ""}
               gender={profile.gender ?? "male"}
             />
           </ToastProvider>

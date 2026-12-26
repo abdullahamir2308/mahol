@@ -24,7 +24,7 @@ const ICONS: Record<WeekendCellStatus, ReactNode> = {
 };
 
 /**
- * Seed-weekend checklist: for every live city and category, how many plans (of any audience) start on the
+ * Seed-weekend checklist: for every focus city and category, how many plans (of any audience) start on the
  * coming Saturday or Sunday, against the target of 15 to 20.
  */
 export default async function WeekendPage() {
@@ -40,13 +40,13 @@ export default async function WeekendPage() {
   ]);
   const label = (row: { nameEn: string; nameUr: string }) =>
     locale === "ur" ? row.nameUr : row.nameEn;
-  const liveCities = cities
-    .filter((c) => c.isLive)
+  const focusCities = cities
+    .filter((c) => c.isLive && c.isFocus)
     .map((c) => ({ id: c.id, slug: c.slug, label: label(c) }));
   const liveCategories = categories
     .filter((c) => c.isLive)
     .map((c) => ({ id: c.id, slug: c.slug, label: label(c) }));
-  const checklist = buildChecklist(liveCities, liveCategories, counts);
+  const checklist = buildChecklist(focusCities, liveCategories, counts);
   const categoryLabel = new Map(liveCategories.map((c) => [c.id, c.label]));
   const day = (iso: string) => {
     const [y, m, d] = iso.split("-").map(Number) as [number, number, number];

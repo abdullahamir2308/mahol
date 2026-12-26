@@ -3,7 +3,8 @@
 import { TextareaField } from "@/app/(shell)/create/_components/fields";
 import { reportError } from "@/lib/log-client";
 import { type Gender, type ProfileLocale } from "@mahol/core";
-import { Button, ChipGroup, Input, Select, useToast, type SelectOption } from "@mahol/ui";
+import { CityField } from "@/components/cities/city-field";
+import { Button, ChipGroup, Input, useToast } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
@@ -26,11 +27,12 @@ export interface ProfileFormValues {
 /** S9 self edit. Gender is shown, not editable: it decides which plans a person can see, so it is locked once set. */
 export function ProfileForm({
   initial,
-  cities,
+  cityName: initialCityName,
   gender,
 }: {
   initial: ProfileFormValues;
-  cities: SelectOption[];
+  /** Name of `initial.cityId` in the viewer's language. */
+  cityName: string;
   gender: Gender;
 }) {
   const t = useTranslations("profile");
@@ -40,6 +42,7 @@ export function ProfileForm({
   const router = useRouter();
   const { toast } = useToast();
   const [values, setValues] = useState<ProfileFormValues>(initial);
+  const [cityName, setCityName] = useState(initialCityName);
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [pending, startTransition] = useTransition();
 
@@ -110,16 +113,18 @@ export function ProfileForm({
         error={message(errors.lastInitial)}
         required
       />
-      <Select
+      <CityField
         id="profile-cityId"
-        name="cityId"
         label={tOnboarding("city")}
         placeholder={tOnboarding("cityPlaceholder")}
-        options={cities}
         value={values.cityId}
-        onValueChange={(v) => set("cityId", v)}
+        valueName={cityName}
+        onChange={(cityId, name) => {
+          set("cityId", cityId);
+          setCityName(name);
+        }}
         error={message(errors.cityId)}
-        required
+        allowRequest
       />
       <div className="flex flex-col gap-2">
         <p className="text-base font-medium text-ink">{tOnboarding("language")}</p>

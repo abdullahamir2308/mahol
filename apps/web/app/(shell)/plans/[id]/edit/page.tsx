@@ -1,6 +1,7 @@
 import { PlanForm } from "@/app/(shell)/create/_components/plan-form";
 import { valuesFromStored, type StoredPlanForForm } from "@/app/(shell)/create/_lib/form";
-import { loadPlanFormOptions } from "@/app/(shell)/create/_lib/load";
+import { loadCategoryOptions } from "@/app/(shell)/create/_lib/load";
+import { loadCity } from "@/app/(shell)/discover/_lib/data";
 import { requireOnboardedUser } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isEditableStatus, uuidSchema } from "@mahol/core";
@@ -25,7 +26,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
   const supabase = await createSupabaseServerClient();
   const locale = await getLocale();
 
-  const [planRes, privateRes, messages, options] = await Promise.all([
+  const [planRes, privateRes, messages, categories] = await Promise.all([
     supabase.from("plans").select(PLAN_DETAIL_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("plan_private")
@@ -33,7 +34,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
       .eq("plan_id", id)
       .maybeSingle(),
     getMessages(),
-    loadPlanFormOptions(supabase, locale),
+    loadCategoryOptions(supabase, locale),
   ]);
   if (planRes.error) throw toMaholDbError(planRes.error);
   if (privateRes.error) throw toMaholDbError(privateRes.error);
@@ -42,6 +43,8 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
   // Somebody else's plan, a missing one and one that can't be edited anymore all look the same.
   if (!plan || plan.host_id !== user.id || !isEditableStatus(plan.status)) notFound();
 
+  // Its city keeps its name here, also when it is closed.
+  const city = await loadCity(supabase, locale, { id: plan.city_id });
   const stored: StoredPlanForForm = {
     ...plan,
     meeting_point_text: privateRes.data?.meeting_point_text ?? null,
@@ -49,7 +52,9 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
   };
 
   return (
-    <NextIntlClientProvider messages={pickMessages(messages, ["ui", "create", "plan", "share"])}>
+    <NextIntlClientProvider
+      messages={pickMessages(messages, ["ui", "create", "plan", "share", "cities"])}
+    >
       <ToastProvider>
         <div className="py-2 lg:py-0">
           <PlanForm
@@ -63,8 +68,8 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
             }}
             initial={valuesFromStored(stored)}
             hostGender={profile.gender ?? "male"}
-            cities={options.cities}
-            categories={options.categories}
+            cityName={city?.name ?? ""}
+            categories={categories}
             nowIso={new Date().toISOString()}
             initialCover={{
               path: plan.cover_path,

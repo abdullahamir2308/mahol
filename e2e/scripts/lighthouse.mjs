@@ -52,18 +52,13 @@ function supabaseEnv() {
 async function planId({ url, key }) {
   if (process.env.LH_PLAN_ID) return process.env.LH_PLAN_ID;
   const headers = { apikey: key, "content-type": "application/json" };
-  const cities = await (
-    await fetch(`${url}/rest/v1/cities?select=id&is_live=eq.true`, { headers })
-  ).json();
-  for (const { id } of cities) {
-    const res = await fetch(`${url}/rest/v1/rpc/list_public_plan_previews`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ p_city_id: id, p_limit: 1 }),
-    });
-    const [plan] = await res.json();
-    if (plan) return plan.id;
-  }
+  const res = await fetch(`${url}/rest/v1/rpc/list_public_plans_soon`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ p_limit: 1 }),
+  });
+  const [plan] = await res.json();
+  if (plan) return plan.id;
   throw new Error("No published family plan found; seed the database.");
 }
 

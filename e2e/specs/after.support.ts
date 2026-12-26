@@ -35,9 +35,7 @@ export async function createPerson(
   const { data: city, error: cityError } = await admin
     .from("cities")
     .select("id")
-    .eq("is_live", true)
-    .order("name_en")
-    .limit(1)
+    .eq("slug", "islamabad")
     .single();
   if (cityError) throw cityError;
   const lastInitial = "T";
@@ -83,13 +81,7 @@ interface SeedPlanOptions {
 /** Inserts a plan (the trigger adds the host's own approved row) and its approved members. */
 export async function seedPlan(options: SeedPlanOptions): Promise<SeededPlan> {
   const admin = adminClient();
-  const { data: city } = await admin
-    .from("cities")
-    .select("id")
-    .eq("is_live", true)
-    .order("name_en")
-    .limit(1)
-    .single();
+  const { data: city } = await admin.from("cities").select("id").eq("slug", "islamabad").single();
   const { data: category } = await admin
     .from("categories")
     .select("id")

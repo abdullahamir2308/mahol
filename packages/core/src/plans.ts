@@ -53,6 +53,7 @@ export const PLAN_ERROR_CODES = [
   "category_required",
   "category_women_only_host",
   "city_required",
+  "city_closed",
   "title_required",
   "title_too_short",
   "title_too_long",

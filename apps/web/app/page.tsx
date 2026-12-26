@@ -1,4 +1,4 @@
-import { listPublicPlanPreviews, type PublicPlanFull } from "@mahol/db";
+import type { PublicPlanFull } from "@mahol/db";
 import {
   buttonClassName,
   CoverImage,
@@ -18,30 +18,11 @@ import { COVER_SIZES, coverSource, planCover } from "../lib/covers/image";
 import { pickMosaic } from "../lib/covers/mosaic";
 import { libraryPhoto } from "../lib/covers/resolve";
 import { createSupabaseServerClient } from "../lib/supabase/server";
+import { loadLandingPlans } from "../lib/landing-plans";
 import { LanguageSwitcher } from "./(shell)/_components/language-switcher";
 import { LegalLinks } from "./(legal)/_components/legal-links";
 
-/** Cards in "Happening soon". */
-const PREVIEW_COUNT = 6;
 const STEPS: readonly DotMotifStep[] = ["find", "request", "show"];
-
-/** The next few public family plans across live cities, soonest first. Empty on any failure. */
-async function loadPreviews(): Promise<PublicPlanFull[]> {
-  try {
-    const supabase = await createSupabaseServerClient();
-    const { data: cities, error } = await supabase.from("cities").select("id").eq("is_live", true);
-    if (error || !cities) return [];
-    const lists = await Promise.all(
-      cities.map((c) => listPublicPlanPreviews(supabase, c.id, PREVIEW_COUNT)),
-    );
-    return lists
-      .flat()
-      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
-      .slice(0, PREVIEW_COUNT);
-  } catch {
-    return [];
-  }
-}
 
 function coverOf(plan: PublicPlanFull, sizes: string) {
   return planCover(
@@ -73,7 +54,7 @@ export default async function Home() {
     getTranslations("landing"),
     getTranslations("brand"),
     getTranslations("shell"),
-    loadPreviews(),
+    createSupabaseServerClient().then(loadLandingPlans),
   ]);
   const urdu = locale === "ur";
   const brandName = brand("name");

@@ -151,14 +151,20 @@ export function weekendSlot(hour = 23, minute = 0): string {
   return `${fmt.format(sunday)} ${pad(hour)}:${pad(minute)}`;
 }
 
-/** The live city and category the specs create plans in (slug and database id). */
+/** The first focus city (the ambassador screens only show those) and the live category the specs create plans in (slug and database id). */
 export async function liveCityAndCategory(): Promise<{
   city: { id: string; slug: string; name: string };
   category: { id: string; slug: string; name: string };
 }> {
   const admin = adminClient();
   const [cities, categories] = await Promise.all([
-    admin.from("cities").select("id, slug, name_en").eq("is_live", true).order("slug").limit(1),
+    admin
+      .from("cities")
+      .select("id, slug, name_en")
+      .eq("is_live", true)
+      .eq("is_focus", true)
+      .order("slug")
+      .limit(1),
     admin
       .from("categories")
       .select("id, slug, name_en")
@@ -169,7 +175,7 @@ export async function liveCityAndCategory(): Promise<{
   ]);
   const city = cities.data?.[0];
   const category = categories.data?.[0];
-  if (!city || !category) throw new Error("The seed needs a live city and category");
+  if (!city || !category) throw new Error("The seed needs an open focus city and category");
   return {
     city: { id: city.id, slug: city.slug, name: city.name_en },
     category: { id: category.id, slug: category.slug, name: category.name_en },

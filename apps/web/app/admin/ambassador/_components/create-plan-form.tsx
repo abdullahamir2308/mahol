@@ -166,7 +166,8 @@ export function CreatePlanForm({
     // Keep an audience choice only while this host may use it.
     setValues((v) => ({
       ...v,
-      cityId: v.cityId || next.cityId || "",
+      // The host's own city, if it is one of the focus cities offered here.
+      cityId: v.cityId || (cities.some((c) => c.value === next.cityId) && next.cityId) || "",
       audience: v.audience && canHostAudienceFor(v.audience, next.gender) ? v.audience : null,
     }));
   }
@@ -226,7 +227,7 @@ export function CreatePlanForm({
             variant="secondary"
             onClick={() => {
               setCreated(null);
-              setValues({ ...EMPTY, cityId: host?.cityId ?? "" });
+              setValues({ ...EMPTY, cityId: values.cityId });
             }}
           >
             {t("another")}
@@ -360,6 +361,7 @@ export function CreatePlanForm({
           <Select
             name="cityId"
             label={t("city")}
+            hint={t("cityHint")}
             options={cities}
             value={values.cityId}
             onValueChange={(v) => set("cityId", v)}

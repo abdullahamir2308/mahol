@@ -21,10 +21,11 @@
  * test user per worker. Do NOT sign out inside a cached API session (use `{ fresh: true }` or the
  * UI variant): signing out revokes it for every test in the worker.
  */
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomInt } from "node:crypto";
+import { hydrated } from "../specs/_w15/hydration";
 import { adminClient, localSupabase, REMOTE_TARGET } from "./supabase";
 
 export const TEST_OTP = "123456";
@@ -178,10 +179,29 @@ export async function signInAs(
   await acceptConsentIfAsked(page);
 }
 
-/** Answers every S3 onboarding question with valid answers (first city, first three interests). Does not submit. */
+export interface OnboardingAnswers {
+  firstName?: string;
+  lastInitial?: string;
+  gender?: "female" | "male";
+  /** Name or other spelling to search for in the city picker. Default Lahore. */
+  city?: string;
+}
+
+/** Opens the city picker from its button, searches, and takes the first match. */
+export async function chooseCity(trigger: Locator, search: string): Promise<void> {
+  const page = trigger.page();
+  await hydrated(trigger);
+  await trigger.click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("combobox").fill(search);
+  await sheet.getByRole("option").first().click();
+  await expect(sheet).toBeHidden();
+}
+
+/** Answers every S3 onboarding question with valid answers (a city, first three interests). Does not submit. */
 export async function fillOnboardingViaUi(
   page: Page,
-  answers: { firstName?: string; lastInitial?: string; gender?: "female" | "male" } = {},
+  answers: OnboardingAnswers = {},
 ): Promise<void> {
   const gender = answers.gender ?? "female";
   await page.locator("#onb-isAdult button").nth(0).click(); // "Yes, I am 18 or older"
@@ -191,12 +211,7 @@ export async function fillOnboardingViaUi(
     .locator("#onb-gender button")
     .nth(gender === "female" ? 0 : 1)
     .click();
-  // Not "E2E …": those belong to another spec, which removes its city when it is done (_w15 createCity).
-  const city = page
-    .locator("#onb-cityId option:not([value=''])")
-    .filter({ hasNotText: /^E2E/ })
-    .first();
-  await page.locator("#onb-cityId").selectOption(await city.getAttribute("value"));
+  await chooseCity(page.locator("#onb-cityId"), answers.city ?? "Lahore");
   await page.getByTestId("pakistan-checkbox").check();
   const interests = page.locator("#onb-interestIds button");
   for (let i = 0; i < 3; i++) await interests.nth(i).click();
@@ -208,7 +223,7 @@ export async function fillOnboardingViaUi(
  */
 export async function completeOnboardingViaUi(
   page: Page,
-  answers: { firstName?: string; lastInitial?: string; gender?: "female" | "male" } = {},
+  answers: OnboardingAnswers = {},
 ): Promise<void> {
   await fillOnboardingViaUi(page, answers);
   await page.getByTestId("terms-checkbox").check();

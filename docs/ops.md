@@ -75,7 +75,7 @@ Roles: `anon`, `user_male`, `user_female`, `owner`, `host`, `approved_member`, `
 
 ### 8.4 Test data
 
-`seed.sql` (local/staging only): 3 cities, 6 categories, 40 users (mixed genders, some verified hosts, an admin, an ambassador), 60 plans across categories/audiences/dates. A `scripts/seed-scale.ts` generates 100k plans / 200k memberships for performance tests (never on prod).
+`seed.sql` (local/staging only): all cities from the migrations (demo data in Islamabad, Lahore and Peshawar), 6 categories, 40 users (mixed genders, some verified hosts, an admin, an ambassador), 60 plans across categories/audiences/dates. A `scripts/seed-scale.ts` generates 100k plans / 200k memberships for performance tests (never on prod).
 
 ### 8.5 Load profiles (k6)
 

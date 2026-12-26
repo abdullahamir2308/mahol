@@ -7,29 +7,36 @@ import {
   loadRateLimitOverrides,
 } from "@/lib/admin/queries";
 import { rateLimitFormValues } from "@mahol/core";
+import { adminListCityRequests } from "@mahol/db";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Card } from "../_components/card";
+import { CityList } from "./_components/city-list";
+import { CityRequests } from "./_components/city-requests";
 import { LiftBlockForm } from "./_components/lift-block-form";
 import { LiveToggle } from "./_components/live-toggle";
 import { RateLimitsForm } from "./_components/rate-limits-form";
 import { SettingToggle } from "./_components/setting-toggle";
 import { SignupLimitsForm } from "./_components/signup-limits-form";
 
-/** Admin-only switches: live cities and categories, who may host, new accounts, blocks and rate limits. */
+/** Admin-only switches: cities (open, focus, asked for) and categories, who may host, new accounts, blocks and rate limits. */
 export default async function SettingsPage() {
   const ctx = await requireAdminSection("settings");
   const locale = await getLocale();
-  const [t, tBrand, cities, categories, overrides, banLinked, accounts] = await Promise.all([
-    getTranslations("admin.settings"),
-    getTranslations("brand"),
-    loadCities(ctx.client),
-    loadCategories(ctx.client),
-    loadRateLimitOverrides(ctx.client),
-    loadBanLinkedAccounts(ctx.client),
-    loadAccountSettings(ctx.client),
-  ]);
+  const [t, tBrand, cities, categories, overrides, banLinked, accounts, requests] =
+    await Promise.all([
+      getTranslations("admin.settings"),
+      getTranslations("brand"),
+      loadCities(ctx.client),
+      loadCategories(ctx.client),
+      loadRateLimitOverrides(ctx.client),
+      loadBanLinkedAccounts(ctx.client),
+      loadAccountSettings(ctx.client),
+      adminListCityRequests(ctx.client),
+    ]);
   const nameOf = (row: { nameEn: string; nameUr: string }) =>
     locale === "ur" ? row.nameUr : row.nameEn;
+
+  const cityNames = new Map(cities.map((c) => [c.id, nameOf(c)]));
 
   return (
     <div className="flex flex-col gap-8">
@@ -43,17 +50,7 @@ export default async function SettingsPage() {
             </h2>
             <p className="text-meta text-muted">{t("citiesHint")}</p>
           </div>
-          <Card className="divide-y divide-line gap-0 py-1" data-testid="cities-card">
-            {cities.map((city) => (
-              <LiveToggle
-                key={city.id}
-                kind="city"
-                id={city.id}
-                name={nameOf(city)}
-                initial={city.isLive}
-              />
-            ))}
-          </Card>
+          <CityList cities={cities} />
         </section>
 
         <section aria-labelledby="categories-heading" className="flex flex-col gap-3">
@@ -76,6 +73,23 @@ export default async function SettingsPage() {
           </Card>
         </section>
       </div>
+
+      <section aria-labelledby="city-requests-heading" className="flex flex-col gap-3">
+        <div>
+          <h2 id="city-requests-heading" className="text-heading">
+            {t("cityRequests.title")}
+          </h2>
+          <p className="text-meta text-muted">{t("cityRequests.description")}</p>
+        </div>
+        <CityRequests
+          requests={requests.map((r) => ({
+            name: r.name,
+            name_key: r.name_key,
+            people: r.people,
+            near: cityNames.get(r.nearest_city_id ?? "") ?? null,
+          }))}
+        />
+      </section>
 
       <section aria-labelledby="host-check-heading" className="flex flex-col gap-3">
         <div>
