@@ -62,9 +62,11 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
   }
 
   // Messages from our Before User Created hook (private.hook_before_user_created). Auth passes the
-  // hook's message through as the error message ("phone_blocked" arrives as status 403).
+  // hook's message through as the error message.
   if (message === "signup_closed") return "signup_closed";
   if (message === "invalid_phone") return "invalid_phone";
+  // The hook stopped saying this in 20261226150000 (POST /auth/otp asks the database itself). Kept for a
+  // database that hasn't got that migration yet.
   if (message === "phone_blocked") return "phone_blocked";
   // The ban list's key is missing (packages/db/README.md): nothing the visitor can fix, and it must
   // not read as "blocked". The hook refuses and no code is sent.

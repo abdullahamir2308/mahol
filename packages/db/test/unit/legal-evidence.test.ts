@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptLegalTerms, getLegalVersion, getMyAccountStatus } from "../../src/legal";
-import { adminViewEvidence } from "../../src/moderation-evidence";
+import { adminEvidenceStatus, adminViewEvidence } from "../../src/moderation-evidence";
 import { completeOnboarding } from "../../src/rpc";
 import { createFakeClient } from "./fake-client";
 
@@ -56,6 +56,42 @@ describe("legal wrappers", () => {
     await completeOnboarding(client, { ...ONBOARDING, legalVersion: "draft-1" });
     expect(rpcCalls[0]?.args).not.toHaveProperty("p_legal_version");
     expect(rpcCalls[1]?.args).toMatchObject({ p_legal_version: "draft-1" });
+  });
+});
+
+describe("adminEvidenceStatus", () => {
+  it("returns the reports that still have a copy, in batches of 200", async () => {
+    const ids = Array.from(
+      { length: 201 },
+      (_, i) => `33333333-3333-4333-8333-${String(i).padStart(12, "0")}`,
+    );
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:admin_evidence_status": [
+        {
+          data: [
+            { report_id: ids[0], kept: true },
+            { report_id: ids[1], kept: false },
+          ],
+          error: null,
+        },
+        { data: [{ report_id: ids[200], kept: true }], error: null },
+      ],
+    });
+    expect([...(await adminEvidenceStatus(client, [...ids, ids[0]!]))]).toEqual([ids[0], ids[200]]);
+    expect(rpcCalls.map((c) => (c.args as { p_report_ids: string[] }).p_report_ids.length)).toEqual(
+      [200, 1],
+    );
+  });
+
+  it("asks nothing for an empty list, and types an error", async () => {
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:admin_evidence_status": [{ data: null, error: { message: "forbidden", code: "42501" } }],
+    });
+    expect((await adminEvidenceStatus(client, [])).size).toBe(0);
+    expect(rpcCalls).toEqual([]);
+    await expect(adminEvidenceStatus(client, [REPORT])).rejects.toMatchObject({
+      message: "forbidden",
+    });
   });
 });
 

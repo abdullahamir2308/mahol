@@ -14,7 +14,7 @@
  * without a deploy.
  */
 import "server-only";
-import { createOtpSendAllowance, type Database } from "@mahol/db";
+import { createOtpSendAllowance, isPhoneBlockedForSignup, type Database } from "@mahol/db";
 import type { RateLimitRule } from "@mahol/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHmac } from "node:crypto";
@@ -115,6 +115,17 @@ export function defaultSendAllowance(
 ): ((phone: string) => Promise<{ allowed: boolean; reason: string }>) | null {
   const client = serviceRoleClient("limiter", env);
   return client ? (phone) => createOtpSendAllowance(client, phone) : null;
+}
+
+/**
+ * Whether a number may not create an account (packages/db, `check_phone_signup_block`), or null when no
+ * service-role key is configured. Throws when the database can't answer.
+ */
+export function defaultSignupBlockCheck(
+  env: Env = process.env,
+): ((phone: string) => Promise<boolean>) | null {
+  const client = serviceRoleClient("limiter", env);
+  return client ? (phone) => isPhoneBlockedForSignup(client, phone) : null;
 }
 
 /** A positive integer override (capped like the database's), else the rule's own limit. */

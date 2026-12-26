@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_PHONE_COUNTRIES } from "@mahol/core";
-import { createOtpSendAllowance, type Database } from "@mahol/db";
+import { createOtpSendAllowance, isPhoneBlockedForSignup, type Database } from "@mahol/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { INTEGRATION } from "@/app/p/[id]/_lib/integration-support";
 import { handleOtpRequest } from "@/lib/auth-otp";
@@ -84,6 +84,7 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth se
         countries: async () => DEFAULT_PHONE_COUNTRIES,
         verifyCaptcha: async () => ({ ok: true }),
         limits: { check: async () => ({ allowed: true }), required: true },
+        isBlocked: (to) => isPhoneBlockedForSignup(admin, to),
         allowSend: (to) => createOtpSendAllowance(admin, to),
         ip: null,
         allowSignup: async () => true,
@@ -240,6 +241,32 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("Send SMS hook behind a real Auth se
       expect((await verify(PHONE, provider.messages[0]!.code)).status).toBe(200);
       expect(hook.requests).toHaveLength(calls + 1);
     }, 60_000);
+
+    it("a direct call for a banned number gets the same answer as for any other; our route says why", async () => {
+      const block = (on: boolean) =>
+        stackSql(
+          apiUrl,
+          on
+            ? `select private.block_phone_hash(private.phone_hash('${OTHER_PHONE}'), 'banned')`
+            : `delete from private.phone_blocks where phone_hash = private.phone_hash('${OTHER_PHONE}')`,
+        );
+      await removeUsers();
+      const others = await directOtp(OTHER_PHONE);
+      expect(others.status).toBe(403);
+      try {
+        block(true);
+        // Status, code, message and shape, byte for byte.
+        expect(await directOtp(OTHER_PHONE)).toEqual(others);
+        expect(await viaRoute(OTHER_PHONE)).toEqual({
+          status: 403,
+          body: { ok: false, error: "phone_blocked" },
+        });
+        expect(provider.messages).toEqual([]);
+        expect(await findUser(OTHER_PHONE)).toBeUndefined();
+      } finally {
+        block(false);
+      }
+    }, 20_000);
 
     it("our own limit refuses the next sign-in, and lets it through after the hour", async () => {
       await new Promise((resolve) => setTimeout(resolve, 1100)); // Auth's per-user pause

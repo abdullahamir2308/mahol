@@ -323,11 +323,17 @@ test("a reported message outlives its sender's account; the copy goes when the r
   expect(await keptCopies(reportB)).toEqual([]);
   const still = await adminClient().from("reports").select("status").eq("id", reportB).single();
   expect(still.data?.status).toBe("open");
-  const late = await openKeptCopy(modPage, reportB);
-  await expect(late.card).toContainText("There is no kept copy for this report.");
-  await expect(late.card).not.toContainText(wordsB);
+  await modPage.goto("/admin/reports");
+  const late = modPage.locator(`[data-testid="report-card"][data-report-id="${reportB}"]`);
+  await expect(late.getByTestId("evidence-removed")).toContainText(
+    "The kept copy has been removed.",
+  );
+  await expect(late.getByTestId("open-evidence")).toHaveCount(0);
+  await expect(late).not.toContainText(wordsB);
   // Nothing is left to judge: the report can only be dismissed.
-  await late.card.getByRole("button", { name: "Take action" }).click();
+  const act = late.getByRole("button", { name: "Take action" });
+  await hydrated(act);
+  await act.click();
   const lateDialog = modPage.getByRole("dialog", { name: "Take action on this report" });
   await expect(lateDialog.locator('input[name^="action-"]')).toHaveCount(1);
   await expect(lateDialog.locator('input[value="dismiss"]')).toHaveCount(1);
@@ -347,16 +353,21 @@ test("a reported message outlives the HOST's account (plan and chat go) and the 
   const host = await member({ firstName: "Hana" });
   const sender = await member({ firstName: "Sami", gender: "male" });
   const reporter = await member({ firstName: "Rabia" });
+  const reporter2 = await member({ firstName: "Rida" });
   const plan = await seedPlan({
     hostId: host.id,
     title: unique("E2E journey host"),
     startsInHours: 72,
-    members: [{ userId: sender.id }, { userId: reporter.id }],
+    members: [sender, reporter, reporter2].map((p) => ({ userId: p.id })),
   });
   planIds.push(plan.id);
   const words = unique("rude words in the host's chat");
   await chatMessage(plan.id, sender.id, words);
   const reportId = await reportMessageInChat(page, reporter, plan.id, words);
+  const moreWords = unique("more rude words");
+  await chatMessage(plan.id, sender.id, moreWords);
+  await page.context().clearCookies();
+  const hideId = await reportMessageInChat(page, reporter2, plan.id, moreWords);
 
   await page.context().clearCookies();
   await openAs(page.context(), host, { baseURL: baseURL(), acceptTerms: true });
@@ -374,6 +385,16 @@ test("a reported message outlives the HOST's account (plan and chat go) and the 
   const dialog = modPage.getByRole("dialog", { name: "Take action on this report" });
   await chooseAction(dialog, "warn");
   await saveDecision(modPage, dialog);
+
+  // "Hide content" on the other message: the preview names the plan from the kept copy.
+  const other = await openKeptCopy(modPage, hideId);
+  await expect(other.evidence).toContainText(moreWords);
+  await other.card.getByRole("button", { name: "Take action" }).click();
+  const hideDialog = modPage.getByRole("dialog", { name: "Take action on this report" });
+  const preview = await chooseAction(hideDialog, "hide_content");
+  await expect(preview).toContainText("Your message was removed.");
+  await expect(preview).toContainText(plan.title);
+  await saveDecision(modPage, hideDialog);
   await modContext.close();
 
   const report = await adminClient()
@@ -383,6 +404,17 @@ test("a reported message outlives the HOST's account (plan and chat go) and the 
     .single();
   expect(report.data).toEqual({ status: "actioned", resolution_action: "warn" });
   expect((await notificationsOf(sender.id)).map(([type]) => type)).toContain("moderation_warning");
+
+  // The sender is told, by the plan's name, and the notice leads to no missing page.
+  await page.context().clearCookies();
+  await openAs(page.context(), sender, { baseURL: baseURL(), acceptTerms: true });
+  await page.goto("/notifications");
+  const notice = page
+    .locator("#main a, #main button")
+    .filter({ hasText: "Your message was removed." });
+  await expect(notice.first()).toContainText(plan.title);
+  await notice.first().click();
+  await expect(page).toHaveURL((url) => url.pathname === "/notifications");
 });
 
 test("first sign-up records the accepted version and time; newer terms ask the same person again", async ({

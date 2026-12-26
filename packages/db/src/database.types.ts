@@ -1772,6 +1772,15 @@ export type Database = {
                 };
                 Returns: undefined;
             };
+            "admin_evidence_status": {
+                Args: {
+                    "p_report_ids": (string)[];
+                };
+                Returns: {
+                    "kept": boolean;
+                    "report_id": string;
+                }[];
+            };
             "admin_lift_phone_block": {
                 Args: {
                     "p_phone": string;
@@ -1833,15 +1842,22 @@ export type Database = {
                     "account_deleted": boolean;
                     "can_ban": boolean;
                     "captured_at": string;
+                    "changed_since_report": boolean;
                     "content_created_at": string;
                     "expires_at": string;
                     "first_name": string;
                     "message_body": string;
                     "offender_id": string;
+                    "plan_area_name": string;
+                    "plan_cost_note": string;
+                    "plan_cover_path": string;
+                    "plan_cover_preset": string;
                     "plan_description": string;
                     "plan_starts_at": string;
                     "plan_title": string;
+                    "profile_bio": string;
                     "report_id": string;
+                    "reported_at": string;
                     "target_id": string;
                     "target_type": Database["public"]['Enums']["report_target"];
                 }[];
@@ -1918,6 +1934,12 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "check_phone_signup_block": {
+                Args: {
+                    "p_phone": string;
+                };
+                Returns: Json;
             };
             "check_rate_limit": {
                 Args: {

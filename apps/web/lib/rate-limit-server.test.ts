@@ -5,6 +5,7 @@ import {
   clientIp,
   defaultLimiterStore,
   defaultSendAllowance,
+  defaultSignupBlockCheck,
   effectiveLimit,
   hashKeyPart,
   ipv6Network,
@@ -46,6 +47,7 @@ describe("config", () => {
     expect(serverSecretKey({})).toBeUndefined();
     expect(defaultLimiterStore({})).toBeNull();
     expect(defaultSendAllowance({})).toBeNull();
+    expect(defaultSignupBlockCheck({})).toBeNull();
   });
 
   it("requires the limiter everywhere but local development and CI", () => {

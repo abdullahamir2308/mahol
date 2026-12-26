@@ -112,12 +112,12 @@ select tests.authenticate_as('pg_mod');
 select lives_ok($$ select public.set_user_status(tests.user_id('pg_ban'), 'banned', 'test') $$, 'a moderator bans');
 select lives_ok($$ select public.set_user_status(tests.user_id('pg_susp'), 'suspended', 'test') $$, 'a moderator suspends');
 select tests.clear_authentication();
-select is(pg_temp.hook('923000000091'), 'phone_blocked', 'hook: a banned number is refused');
-select is(pg_temp.hook('+923000000091'), 'phone_blocked', 'hook: with "+" too');
+select is(pg_temp.hook('923000000091'), 'sms_refused: no_allowance', 'hook: a banned number is refused');
+select is(pg_temp.hook('+923000000091'), 'sms_refused: no_allowance', 'hook: with "+" too');
 select is(pg_temp.hook('923000000092'), 'ok', 'suspending alone lists nothing');
 insert into public.signup_invites (phone) values ('+923000000091');
 update public.app_settings set public_signup = false;
-select is(pg_temp.hook('923000000091'), 'phone_blocked', 'hook: an invite does not get past a ban');
+select is(pg_temp.hook('923000000091'), 'signup_closed', 'hook: an invite does not get past a ban');
 update public.app_settings set public_signup = true;
 
 -- Reinstate, reduce to a suspension.
@@ -129,13 +129,13 @@ select is(pg_temp.hook('923000000091'), 'ok', 'reinstating removes the number');
 select tests.authenticate_as('pg_admin');
 update public.profiles set status = 'banned' where id = tests.user_id('pg_ban');
 select tests.clear_authentication();
-select is(pg_temp.hook('923000000091'), 'phone_blocked', 'a ban by direct admin update lists the number');
+select is(pg_temp.hook('923000000091'), 'sms_refused: no_allowance', 'a ban by direct admin update lists the number');
 
 -- The real auth.admin.deleteUser (as supabase_auth_admin) is in test/integration/otp-gate.test.ts.
 delete from auth.users where phone in ('923000000091', '923000000092');
 select is((select count(*)::int from auth.users where phone in ('923000000091', '923000000092')), 0, 'both accounts are deleted');
-select is(pg_temp.hook('923000000091'), 'phone_blocked', 'banned, then deleted the account: still refused');
-select is(pg_temp.hook('923000000092'), 'phone_blocked', 'suspended, then deleted the account: refused');
+select is(pg_temp.hook('923000000091'), 'sms_refused: no_allowance', 'banned, then deleted the account: still refused');
+select is(pg_temp.hook('923000000092'), 'sms_refused: no_allowance', 'suspended, then deleted the account: refused');
 select ok((select expires_at between now() + interval '89 days' and now() + interval '91 days' from private.phone_blocks
             where phone_hash = private.phone_hash('923000000092')), 'a suspension blocks for 90 days after deletion');
 select is((select expires_at from private.phone_blocks where phone_hash = private.phone_hash('923000000091')), null,
@@ -144,7 +144,7 @@ select is((select expires_at from private.phone_blocks where phone_hash = privat
 -- Expiry and cleanup at a shifted time.
 select private.cleanup_phone_gate(now() + interval '91 days');
 select is(pg_temp.hook('923000000092'), 'ok', 'after 90 days the suspended number may sign up again');
-select is(pg_temp.hook('923000000091'), 'phone_blocked', 'the ban is still there after 91 days');
+select is(pg_temp.hook('923000000091'), 'sms_refused: no_allowance', 'the ban is still there after 91 days');
 select is((select count(*)::int from private.otp_send_allowances) + (select count(*)::int from private.sms_hook_decisions), 0,
   'cleanup: expired allowances and old hook decisions are gone');
 insert into private.phone_blocks (phone_hash, reason, expires_at)
@@ -180,7 +180,7 @@ select pg_temp.new_user('pg_old', '923000000093');
 update public.profiles set status = 'banned' where id = tests.user_id('pg_old');
 delete from private.phone_blocks;
 select ok(private.backfill_phone_blocks() >= 1, 'backfill: counts banned accounts with a phone');
-select is(pg_temp.hook('923000000093'), 'phone_blocked', 'backfill: an account that was already banned is listed');
+select is(pg_temp.hook('923000000093'), 'sms_refused: no_allowance', 'backfill: an account that was already banned is listed');
 delete from vault.secrets where name = 'phone_hash_key';
 select is(pg_temp.hook('923000000091'), 'phone_check_unavailable', 'no key: sign-up is refused, not waved through');
 select is(public.create_otp_send_allowance('923000000091') ->> 'reason', 'unavailable', 'no key: no allowance');

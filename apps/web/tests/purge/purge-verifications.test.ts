@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   BATCH_SIZE,
-  BUCKET,
+  BUCKETS,
   createPurgeHandler,
   MAX_BATCHES,
   runPurge,
@@ -27,9 +27,13 @@ const rows = (count: number, from = 1): QueuedDeletion[] =>
     name: `${USER}/file-${from + i}.jpg`,
   }));
 
-/** An in-memory queue: claim hands out what is left, complete records what was confirmed. */
-function memory(queue: QueuedDeletion[], options: { failRemoveAt?: number[] } = {}) {
+/** An in-memory queue: claim hands out what is left of a bucket, complete records what was confirmed. */
+function memory(
+  queue: QueuedDeletion[],
+  options: { failRemoveAt?: number[]; covers?: QueuedDeletion[] } = {},
+) {
   const pending = [...queue];
+  const covers = [...(options.covers ?? [])];
   const claims: { bucket: string; limit: number }[] = [];
   const removed: string[][] = [];
   const completed: (number | string)[] = [];
@@ -37,7 +41,7 @@ function memory(queue: QueuedDeletion[], options: { failRemoveAt?: number[] } = 
   const store: PurgeStore = {
     async claim(bucket, limit) {
       claims.push({ bucket, limit });
-      return pending.splice(0, limit);
+      return (bucket === "plan-covers" ? covers : pending).splice(0, limit);
     },
     async complete(ids) {
       completed.push(...ids);
@@ -47,7 +51,7 @@ function memory(queue: QueuedDeletion[], options: { failRemoveAt?: number[] } = 
   const storage: PurgeStorage = {
     async remove(bucket, names) {
       removeCalls += 1;
-      expect(bucket).toBe(BUCKET);
+      expect(BUCKETS).toContain(bucket);
       if (options.failRemoveAt?.includes(removeCalls)) throw new Error("storage down");
       removed.push(names);
     },
@@ -57,7 +61,7 @@ function memory(queue: QueuedDeletion[], options: { failRemoveAt?: number[] } = 
 
 function setup(
   queue: QueuedDeletion[],
-  options?: { failRemoveAt?: number[]; secret?: string | null },
+  options?: { failRemoveAt?: number[]; secret?: string | null; covers?: QueuedDeletion[] },
 ) {
   const mem = memory(queue, options);
   const logs = captureLogs();
@@ -83,9 +87,29 @@ describe("runPurge", () => {
   it("claims the verification bucket, removes the objects, then marks exactly those rows done", async () => {
     const { deps, claims, removed, completed } = setup(rows(3));
     expect(await runPurge(deps)).toEqual({ batches: 1, claimed: 3, removed: 3, failed: 0 });
-    expect(claims).toEqual([{ bucket: "host-verifications", limit: BATCH_SIZE }]);
+    expect(claims).toEqual([
+      { bucket: "host-verifications", limit: BATCH_SIZE },
+      { bucket: "plan-covers", limit: BATCH_SIZE },
+    ]);
     expect(removed).toEqual([rows(3).map((row) => row.name)]);
     expect(completed).toEqual([1, 2, 3]);
+  });
+
+  it("then empties the queue of cover photos kept for a report", async () => {
+    const { deps, claims, removed, completed } = setup(rows(BATCH_SIZE), { covers: rows(2, 900) });
+    expect(await runPurge(deps)).toEqual({
+      batches: 2,
+      claimed: BATCH_SIZE + 2,
+      removed: BATCH_SIZE + 2,
+      failed: 0,
+    });
+    expect(claims.map((c) => c.bucket)).toEqual([
+      "host-verifications",
+      "host-verifications",
+      "plan-covers",
+    ]);
+    expect(removed[1]).toEqual(rows(2, 900).map((row) => row.name));
+    expect(completed.slice(-2)).toEqual([900, 901]);
   });
 
   it("does nothing when the queue is empty", async () => {
@@ -104,7 +128,8 @@ describe("runPurge", () => {
       removed: BATCH_SIZE * 2 + 5,
     });
     expect(removed.map((names) => names.length)).toEqual([BATCH_SIZE, BATCH_SIZE, 5]);
-    expect(claims).toHaveLength(3); // the short batch ended the run without a pointless extra claim
+    // The short batch ended this bucket without a pointless extra claim.
+    expect(claims.filter((c) => c.bucket === "host-verifications")).toHaveLength(3);
   });
 
   it("stops after MAX_BATCHES so one call stays within the function's time limit", async () => {

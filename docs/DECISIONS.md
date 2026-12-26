@@ -215,3 +215,26 @@ Context: the staging key was invalid, so the OTP limiter never counted there. Wi
 - **Not chosen:** raising the normal limits on staging (then staging no longer tests what production does), or one shared session for the smoke tests (ten codes a day still stops a busy day of deploys).
 - **Risk:** whoever holds the staging secret can ask for more codes there. Staging has no message provider, and the send allowance and hourly send limit still apply.
 Owner: Orchestrator. Revisit: when staging gets a message provider.
+
+## 2026-12-26 — A direct sign-in call no longer says that a number is banned
+Context: the sign-up hook answered `phone_blocked`, and anyone with the public key can call `/auth/v1/otp`, past Turnstile and our limits. So anyone could look up which numbers are banned. **An engineering choice by Claude; Abdullah has not decided it and can change it.** Decision:
+- A blocked number gets the refusal every other new number gets: `signup_closed` while sign-up is closed, and the Send SMS hook's `sms_refused: no_allowance` while it is open. Compared through a real Auth server: status, code and message are equal.
+- Our own `/auth/otp` tells the person, after Turnstile and the rate limits. If that check fails, the request goes on and the hook refuses, so no code is sent.
+- **What remains:** (1) with sign-up open, a blocked number is refused before the Send SMS function is called, so the answer can come faster (not measured). (2) When every other number gets another answer, a blocked one stands out: Auth's own hourly limit used up, the Send SMS hook off or down, or a public test number (staging and local). (3) Someone who solves Turnstile can still ask `/auth/otp` about a few numbers an hour; that is the price of telling the person. (4) Whether a number has an account can be seen from a direct call, as before.
+- **Not chosen:** letting the hook accept blocked numbers and relying on the missing send allowance alone. That would hide (1), but a ban would then depend on the Send SMS hook being on.
+Owner: Orchestrator. Revisit: before public sign-up opens in production.
+
+## 2026-12-26 — What was reported is kept as it was, per report, for at most 30 days
+Context: evidence was copied only when content was deleted, so a reported host could rewrite the plan before anyone looked. **An engineering choice by Claude; Abdullah has not decided it and can change it.** Decision:
+- Every report on a plan or a person stores a copy when it is filed: one per report, because one per plan would let a friend report a harmless version first. Messages can't be edited, so they need none.
+- It is deleted when that report closes, and at most 30 days after the report was filed, also while the content is still online. That is never longer than decision 4 of Phase 2.5 allows (30 days after a deletion). The deletion copy keeps its own 30 days.
+- The photo of a reported plan can't be overwritten or deleted by the host while a copy names it. Then its files are deleted, unless a plan still uses them.
+- **What remains:** a host who removes a photo and checks its old address, or calls the Storage API directly, can notice that it is still there and guess that the plan was reported. A host who asked for an overwriting upload link before the report can use it for up to two hours. The exact meeting point is not copied. Reports that were already open got a copy of the content as it was on the day of the migration.
+Owner: Orchestrator. Revisit: when profile photos can be uploaded (they must be copied too), or if reports stay open for weeks.
+
+## 2026-12-26 — Hidden content that is already gone: the author is still told; removed copies are shown as removed
+Context: when a host deletes the account, the plan and its chat go. "Hide content" on a reported message from that chat closed the report, but its sender heard nothing. **An engineering choice by Claude; Abdullah has not decided it and can change it.** Decision:
+- The author gets the usual "removed" notice once per message or plan, if their account is active. It names the plan from the kept copy and has no plan id, so it opens the notifications list (or My plans), not a missing page. Nobody is told if the author's account is gone too, or if the content was already hidden before.
+- A message's kept copy now also holds its plan's title, under the same limit (until the report closes, 30 days at most). The console shows the title only after the copy is opened, because opening is audited; before that it asks the moderator to open the copy first.
+- The report card says when a copy has been removed and stops offering it. With the original gone too, only "Dismiss" is offered.
+Owner: Orchestrator. Revisit: with the evidence rules above.

@@ -24,8 +24,8 @@ type EvidenceState =
 
 /**
  * "Take action" on one open report: choose warn, hide, suspend, ban or dismiss, see what the person will
- * be told, add a note, save. When the reported thing is gone (the person deleted their account, the plan
- * or the message) there is also "Open kept copy": it shows the copy that was kept, saves that the
+ * be told, add a note, save. For a plan or a person, and when the reported thing is gone (the person
+ * deleted their account, the plan or the message), there is also "Open kept copy": it shows the copy that was kept, saves that the
  * moderator opened it in the audit log, and narrows the actions to what still makes sense.
  */
 export function ReportActions({
@@ -34,6 +34,7 @@ export function ReportActions({
   offenderName,
   planTitle,
   targetGone,
+  copyKept,
   accountDeleted,
   contact,
   linkedBan,
@@ -43,8 +44,10 @@ export function ReportActions({
   offenderName: string | null;
   /** The plan the report is about or was posted in, for `{plan}` in the notices. */
   planTitle: string | null;
-  /** A kept copy may exist: show "Open kept copy". */
+  /** The original is gone. A copy of a plan or person exists either way, as it was when reported. */
   targetGone: boolean;
+  /** That copy is still there: it is removed after 30 days at most, also while the report is open. */
+  copyKept: boolean;
   /** Known from the report itself (the reported person is a soft-deleted account). */
   accountDeleted: boolean;
   contact: ContactInfo;
@@ -67,8 +70,11 @@ export function ReportActions({
 
   const copy = evidence.kind === "open" ? evidence.evidence : null;
   const gone = accountDeleted || (copy?.accountDeleted ?? false);
+  const copyExpected = targetGone || targetType !== "message";
+  const copyRemoved = copyExpected && !copy && (!copyKept || evidence.kind === "none");
   const actions = actionsForReport(targetType, {
-    accountDeleted: gone,
+    // With the original and its copy gone, nothing says who or what it was: only "dismiss" is left.
+    accountDeleted: gone || (targetGone && copyRemoved),
     // A deleted account can be banned only once its kept copy was opened and holds a number.
     canBan: copy?.canBan ?? false,
   });
@@ -124,7 +130,11 @@ export function ReportActions({
 
   return (
     <div className="flex flex-col gap-3">
-      {targetGone && evidence.kind !== "open" ? (
+      {copyRemoved ? (
+        <p role="status" className="text-meta" data-testid="evidence-removed">
+          {t(targetGone ? "evidence.removed" : "evidence.removedReported")}
+        </p>
+      ) : copyExpected && !copy ? (
         <div className="flex flex-col items-start gap-1">
           <Button
             variant="secondary"
@@ -134,12 +144,9 @@ export function ReportActions({
           >
             {t("evidence.open")}
           </Button>
-          <p className="text-meta text-muted">{t("evidence.openHint")}</p>
-          {evidence.kind === "none" ? (
-            <p role="status" className="text-meta">
-              {t("evidence.none")}
-            </p>
-          ) : null}
+          <p className="text-meta text-muted">
+            {t(targetGone ? "evidence.openHint" : "evidence.openHintReported")}
+          </p>
           {evidence.kind === "failed" ? <FormError>{t("evidence.failed")}</FormError> : null}
         </div>
       ) : null}
@@ -188,13 +195,18 @@ export function ReportActions({
                 description: t(`actionHints.${value}`),
               }))}
             />
+            {targetGone && !copy && !copyRemoved ? (
+              <p className="text-meta text-muted" data-testid="open-copy-first">
+                {t("evidence.openFirst")}
+              </p>
+            ) : null}
             <div aria-live="polite">
               {action ? (
                 <NoticePreview
                   action={action}
                   targetType={targetType}
                   accountDeleted={gone}
-                  planTitle={copy?.planTitle ?? planTitle}
+                  planTitle={planTitle ?? copy?.planTitle ?? null}
                   personName={offenderName ?? copy?.firstName ?? null}
                   contact={contact}
                   linkedBan={linkedBan}

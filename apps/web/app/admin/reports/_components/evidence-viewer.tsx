@@ -6,7 +6,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import { isolateUserText } from "@/app/(shell)/notifications/_lib/view";
 
 /**
- * A kept copy of reported content whose original is gone. The label says when the person deleted their
+ * A kept copy of reported content: a plan or profile as it was when it was reported ("Edited after the
+ * report" when it says something else now), or something whose original is gone. The label says when the person deleted their
  * account (nobody is left to warn or suspend; "ban" blocks the number); the last line says when the copy
  * itself is deleted, so a moderator knows how long there is to decide.
  */
@@ -33,7 +34,17 @@ export function EvidenceViewer({ evidence }: { evidence: EvidenceView }) {
             {t("accountDeleted")}
           </Badge>
         ) : null}
+        {evidence.changedSinceReport ? (
+          <Badge tone="outline" data-testid="evidence-changed-label">
+            {t("changed")}
+          </Badge>
+        ) : null}
       </div>
+      {evidence.asReported ? (
+        <p className="text-meta text-muted" data-testid="evidence-as-reported">
+          {t(evidence.changedSinceReport ? "changedHint" : "asReported")}
+        </p>
+      ) : null}
       {evidence.accountDeleted ? (
         <p className="text-meta text-muted">{t("accountDeletedHint")}</p>
       ) : null}
@@ -58,10 +69,41 @@ export function EvidenceViewer({ evidence }: { evidence: EvidenceView }) {
             <span className="break-words whitespace-pre-wrap">{evidence.planDescription}</span>
           </Row>
         ) : null}
+        {evidence.planAreaName ? (
+          <Row label={t("planArea")}>
+            <span className="break-words">{evidence.planAreaName}</span>
+          </Row>
+        ) : null}
+        {evidence.planCostNote ? (
+          <Row label={t("planCostNote")}>
+            <span className="break-words">{evidence.planCostNote}</span>
+          </Row>
+        ) : null}
+        {evidence.planCoverUrl ? (
+          <Row label={t("planPhoto")}>
+            {/* The kept file itself, not an optimised copy that a cache would hold on to. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={evidence.planCoverUrl}
+              alt={t("planPhotoAlt")}
+              className="aspect-[4/3] w-full max-w-xs rounded-card object-cover"
+              data-testid="evidence-photo"
+            />
+          </Row>
+        ) : null}
+        {evidence.profileBio ? (
+          <Row label={t("bio")}>
+            <span className="break-words whitespace-pre-wrap">{evidence.profileBio}</span>
+          </Row>
+        ) : null}
       </dl>
       <ul className="text-meta text-muted">
         {evidence.contentCreatedAt ? (
-          <li>{t("sent", { date: when(evidence.contentCreatedAt) })}</li>
+          <li>
+            {t(evidence.messageBody ? "sent" : "created", {
+              date: when(evidence.contentCreatedAt),
+            })}
+          </li>
         ) : null}
         {evidence.planStartsAt ? (
           <li>{t("planStarts", { date: when(evidence.planStartsAt) })}</li>

@@ -5,7 +5,7 @@ import {
   type ReportTiming,
   type SlaSummary,
 } from "@mahol/core";
-import { toMaholDbError, type Database, type MaholClient } from "@mahol/db";
+import { adminEvidenceStatus, toMaholDbError, type Database, type MaholClient } from "@mahol/db";
 import { AUDIT_PAGE_SIZE, REPORTS_PAGE_SIZE, type AuditGroup } from "./constants";
 import { chunk, distinct, pageOf, personName } from "./format";
 import { searchPlans, searchUsers, type PlanSearchRow, type UserSearchRow } from "./rpc";
@@ -93,6 +93,8 @@ export interface ReportView {
    * is gone): a kept copy may exist (`admin_view_evidence`, Phase 2.5).
    */
   targetGone: boolean;
+  /** Open reports: the kept copy is still there. It goes after 30 days at most, also while a report is open. */
+  copyKept: boolean;
 }
 
 export async function loadReports(
@@ -147,6 +149,13 @@ export async function loadReports(
     ...[...messages.values()].map((m) => m.senderId),
   ]);
 
+  const kept = open
+    ? await adminEvidenceStatus(
+        client,
+        reports.map((r) => r.id),
+      )
+    : new Set<string>();
+
   const items = reports.map((r): ReportView => {
     const targetMessage = r.target_type === "message" ? (messages.get(r.target_id) ?? null) : null;
     // For a message report this is the plan whose chat the message was posted in.
@@ -194,6 +203,7 @@ export async function loadReports(
       offender,
       accountDeleted,
       targetGone,
+      copyKept: kept.has(r.id),
     };
   });
   return { items, hasMore: page.hasMore };

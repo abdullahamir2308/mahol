@@ -3,6 +3,7 @@ import {
   adminLiftPhoneBlock,
   consumeOtpSendAllowance,
   createOtpSendAllowance,
+  isPhoneBlockedForSignup,
 } from "../../src/phone-gate";
 import { createFakeClient } from "./fake-client";
 
@@ -16,6 +17,22 @@ describe("phone gate wrappers", () => {
     });
     expect(await createOtpSendAllowance(client, PHONE)).toEqual(refusal);
     expect(rpcCalls[0]?.args).toEqual({ p_phone: PHONE });
+  });
+
+  it("answers the ban-list check, and throws rather than guess", async () => {
+    const { client, rpcCalls } = createFakeClient({
+      "rpc:check_phone_signup_block": [
+        { data: { blocked: true }, error: null },
+        { data: {}, error: null },
+        { data: null, error: { message: "phone_check_unavailable", code: "P0001" } },
+      ],
+    });
+    expect(await isPhoneBlockedForSignup(client, PHONE)).toBe(true);
+    expect(rpcCalls[0]?.args).toEqual({ p_phone: PHONE });
+    await expect(isPhoneBlockedForSignup(client, PHONE)).rejects.toMatchObject({ code: "unknown" });
+    await expect(isPhoneBlockedForSignup(client, PHONE)).rejects.toMatchObject({
+      code: "phone_check_unavailable",
+    });
   });
 
   it("passes the hook's user object unchanged, with the webhook id", async () => {

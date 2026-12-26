@@ -12,6 +12,7 @@ import {
   clientIp,
   defaultLimiterStore,
   defaultSendAllowance,
+  defaultSignupBlockCheck,
   limiterRequired,
 } from "@/lib/rate-limit-server";
 import { supabasePublicEnv } from "@/lib/supabase/env";
@@ -47,7 +48,7 @@ function allowedHostnames(request: Request): string[] {
 
 /**
  * POST /auth/otp `{ phone, turnstileToken, locale? }`: asks Supabase Auth to text a sign-in code,
- * after Cloudflare Turnstile, the per-IP / per-phone limits and the one-time send allowance
+ * after Cloudflare Turnstile, the per-IP / per-phone limits, the ban list and the one-time send allowance
  * (lib/auth-otp.ts). Same-origin JSON only. The code is verified in the browser as before (`verifyOtp`), which sets the session cookies.
  */
 export const POST = withRequestContext("/auth/otp", async (request: Request) => {
@@ -89,6 +90,7 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
         : null,
       required: limiterRequired(),
     },
+    isBlocked: defaultSignupBlockCheck(),
     allowSend: defaultSendAllowance(),
     ip,
     // Staging smoke runs only (APP_ENV=staging + secret header); production ignores the header.
@@ -103,6 +105,7 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
       }),
     log: (event, fields) =>
       event === "auth.otp.limiter_error" ||
+      event === "auth.otp.block_check_error" ||
       event === "auth.otp.allowance_refused" ||
       event.endsWith("_unconfigured")
         ? logger.error(event, fields)

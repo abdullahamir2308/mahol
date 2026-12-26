@@ -10,6 +10,7 @@ function deps(overrides: Partial<OtpDeps> = {}) {
     countries: async () => DEFAULT_PHONE_COUNTRIES,
     verifyCaptcha: vi.fn(async () => ({ ok: true as const })),
     limits: { check: vi.fn(async () => ({ allowed: true as const })), required: false },
+    isBlocked: vi.fn(async () => false),
     allowSend: vi.fn(async () => ({ allowed: true, reason: "ok" })),
     ip: "203.0.113.9",
     allowSignup: vi.fn(async () => true),
@@ -32,12 +33,21 @@ describe("the one-time send allowance", () => {
       countries: step("country", DEFAULT_PHONE_COUNTRIES),
       verifyCaptcha: step("captcha", { ok: true as const }),
       limits: { check: step("limits", { allowed: true as const }), required: true },
+      isBlocked: vi.fn(step("blocked", false)),
       allowSignup: step("signup", true),
       allowSend: vi.fn(step("allowance", { allowed: true, reason: "ok" })),
       sendOtp: step("send", { error: null }),
     });
     expect((await handleOtpRequest(BODY, d)).status).toBe(200);
-    expect(order).toEqual(["captcha", "country", "limits", "signup", "allowance", "send"]);
+    expect(order).toEqual([
+      "captcha",
+      "country",
+      "limits",
+      "blocked",
+      "signup",
+      "allowance",
+      "send",
+    ]);
     expect(d.allowSend).toHaveBeenCalledExactlyOnceWith(PHONE);
   });
 
@@ -87,6 +97,63 @@ describe("the one-time send allowance", () => {
       status: 502,
       body: { ok: false, error: "sms_failed" },
     });
+  });
+});
+
+describe("a number on the ban list", () => {
+  it("is told so with 403, without an allowance or a send, and is no error", async () => {
+    const d = deps({ isBlocked: vi.fn(async () => true) });
+    expect(await handleOtpRequest(BODY, d)).toEqual({
+      status: 403,
+      body: { ok: false, error: "phone_blocked" },
+    });
+    expect(d.isBlocked).toHaveBeenCalledExactlyOnceWith(PHONE);
+    expect(d.allowSend).not.toHaveBeenCalled();
+    expect(d.sendOtp).not.toHaveBeenCalled();
+    expect((d.log as ReturnType<typeof vi.fn>).mock.calls).toEqual([
+      ["auth.otp.phone_blocked", {}],
+    ]);
+  });
+
+  it("is only looked up after Turnstile and the limits", async () => {
+    const captcha = deps({
+      verifyCaptcha: async () => ({ ok: false, reason: "rejected", codes: [] }),
+    });
+    const limited = deps({
+      limits: {
+        check: async () => ({ allowed: false, rule: "otp_phone", retryAfterSeconds: 9 }),
+        required: true,
+      },
+    });
+    for (const d of [captcha, limited]) {
+      expect((await handleOtpRequest(BODY, d)).status).not.toBe(200);
+      expect(d.isBlocked).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ["sign-up closed", "signup_closed", 403, "signup_closed"],
+    ["sign-up open", "sms_refused: no_allowance", 502, "sms_failed"],
+  ])(
+    "when the check fails the hook's refusal decides (%s): no code, no phone in the log",
+    async (_label, message, status, code) => {
+      const d = deps({
+        isBlocked: async () => Promise.reject(new Error(`timeout for ${PHONE}`)),
+        sendOtp: async () => ({ error: { status: 403, code: "unknown", message } }),
+      });
+      expect(await handleOtpRequest(BODY, d)).toEqual({ status, body: { ok: false, error: code } });
+      expect(d.log).toHaveBeenCalledWith("auth.otp.block_check_error", {});
+      expect(JSON.stringify((d.log as ReturnType<typeof vi.fn>).mock.calls)).not.toContain(
+        "300123",
+      );
+    },
+  );
+
+  it("still maps the old hook's own answer, and as a refusal rather than a server error", async () => {
+    const error = { status: 403, code: "unknown", message: "phone_blocked" };
+    expect(
+      await handleOtpRequest(BODY, deps({ isBlocked: null, sendOtp: async () => ({ error }) })),
+    ).toEqual({ status: 403, body: { ok: false, error: "phone_blocked" } });
   });
 });
 

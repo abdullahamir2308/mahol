@@ -26,6 +26,8 @@ pg_cron, minute 17 of every hour
 - The database no longer reads Vault `project_url` or `service_role_key` for this. They may still exist in Vault from the earlier design; they are unused and can be deleted by hand whenever convenient. Nothing in the repository reads them.
 - The function logs counts only (`purge.completed` with `batches`, `claimed`, `removed`, `failed`); object names contain user ids and are never logged.
 
+The same function also empties the queue of a second bucket, `plan-covers`: photos of reported plans that were kept only as evidence. `private.purge_report_snapshots()` (minute 52 of every hour) queues them when the report closes, or 30 days after it was filed, and wakes the function with the same secret. All checks below work for it with `bucket_id = 'plan-covers'`. Until the function is configured those photos stay at their public, unguessable address.
+
 ## Secrets and configuration
 
 Names only; values are typed at the service's own prompt, never into chat or a file (docs/ops.md §16).

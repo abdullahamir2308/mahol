@@ -1,15 +1,16 @@
 /**
  * Phase 2.5 G1: evidence kept through the real auth.admin.deleteUser (GoTrue deletes as
  * supabase_auth_admin and the cascade fires our triggers), for a sender and for a host, and a report
- * filed at the same moment as the deletion (two real connections).
+ * filed at the same moment as the deletion (two real connections). G5: the version that was reported,
+ * under concurrent edits, and its cover files through the real Storage API.
  */
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-const { apiUrl, dbUrl, serviceRoleKey } = inject("supabase");
-const sql = postgres(dbUrl, { max: 3, onnotice: () => {} });
+const { apiUrl, anonKey, dbUrl, serviceRoleKey } = inject("supabase");
+const sql = postgres(dbUrl, { max: 8, onnotice: () => {} });
 const service = createClient(apiUrl, serviceRoleKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -175,4 +176,89 @@ describe("evidence through auth.admin.deleteUser", () => {
       has_hash: true,
     });
   });
+});
+
+describe("the reported version of a plan", () => {
+  const snapshots = (planId: string) =>
+    sql<{ plan_title: string; plan_cover_path: string | null }[]>`
+      select plan_title, plan_cover_path from private.report_snapshots where target_id = ${planId}`;
+
+  it("an edit doesn't wait for a report being filed, and can't change what the report keeps", async () => {
+    const plan = await createPlan(await createUser("Host"));
+    await sql.begin(async (tx) => {
+      await report(tx, "plan", plan); // not committed yet
+      await sql`update public.plans set title = 'Rewritten' where id = ${plan}`; // would hang here
+    });
+    expect(await snapshots(plan)).toMatchObject([{ plan_title: "Evidence plan" }]);
+  });
+
+  it("reports, edits, decisions, purges and the host's deletion at once: no deadlock, nothing lost", async () => {
+    for (let round = 0; round < 6; round++) {
+      const host = await createUser("Host");
+      const people = await Promise.all(["A", "B", "C", "D"].map((n) => createUser(`Person ${n}`)));
+      const plan = await createPlan(host);
+      const file = (by: string) => sql`
+        insert into public.reports (reporter_id, target_type, target_id, reason)
+        values (${by}, 'plan', ${plan}, 'spam'), (${by}, 'user', ${host}, 'spam')`;
+      await file(people[0]!);
+      const results = await Promise.allSettled([
+        ...people.slice(1).map(file),
+        sql`update public.plans set title = 'Rewritten' where id = ${plan}`.execute(),
+        sql`update public.profiles set bio = 'Rewritten' where id = ${host}`.execute(),
+        sql`update public.reports set status = 'actioned', handled_at = now(), resolution_action = 'warn'
+             where target_id = ${host} and reporter_id = ${people[0]!}`.execute(),
+        sql`select private.purge_report_snapshots()`.execute(),
+        service.auth.admin.deleteUser(host).then(({ error }) => {
+          if (error) throw error;
+        }),
+      ]);
+      expect(results.filter((r) => r.status === "rejected")).toEqual([]);
+      // The first report was there before all of it: its copy says what it was about.
+      const [first] = await sql`
+        select s.plan_title, s.first_name from private.report_snapshots s
+          join public.reports r on r.id = s.report_id
+         where r.target_id = ${plan} and r.reporter_id = ${people[0]!}`;
+      expect(first).toEqual({ plan_title: "Evidence plan", first_name: "Host" });
+      expect(await evidence(plan)).toBeDefined();
+      targets.push(host);
+    }
+  }, 60_000);
+
+  it("the host can't delete or overwrite the reported photo through the Storage API", async () => {
+    const host = createClient(apiUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const phone = "923000000001"; // seeded demo user (config.jsonc test_otp)
+    let sent = await host.auth.signInWithOtp({ phone });
+    for (let i = 0; i < 6 && sent.error?.code === "over_sms_send_rate_limit"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      sent = await host.auth.signInWithOtp({ phone });
+    }
+    const { data: session } = await host.auth.verifyOtp({ phone, token: "123456", type: "sms" });
+    const plan = await createPlan(session.user!.id);
+    const covers = host.storage.from("plan-covers");
+    const [kept, other] = [`${plan}/keptcover01-800.webp`, `${plan}/othercover1-800.webp`];
+    const options = { contentType: "image/webp" };
+    try {
+      for (const name of [kept, other])
+        expect((await covers.upload(name, Buffer.from("original"), options)).error).toBeNull();
+      await sql`update public.plans set cover_path = ${`${plan}/keptcover01`} where id = ${plan}`;
+      await report(sql, "plan", plan);
+      expect(await snapshots(plan)).toMatchObject([{ plan_cover_path: `${plan}/keptcover01` }]);
+
+      const overwrite = await covers.upload(kept, Buffer.from("new"), { ...options, upsert: true });
+      expect(overwrite.error).not.toBeNull();
+      const signed = await covers.createSignedUploadUrl(kept, { upsert: true });
+      expect(signed.error).not.toBeNull();
+      const removed = await covers.remove([kept, other]);
+      expect(removed.error).toBeNull(); // The app's own clean-up doesn't fail over it.
+      expect(removed.data?.map((o) => o.name)).toEqual([other]);
+      const file = await service.storage.from("plan-covers").download(kept);
+      expect(await file.data?.text()).toBe("original");
+    } finally {
+      await service.storage.from("plan-covers").remove([kept, other]);
+      await sql`delete from public.reports where target_id = ${plan}`;
+      await sql`delete from public.plans where id = ${plan}`;
+    }
+  }, 30_000);
 });
