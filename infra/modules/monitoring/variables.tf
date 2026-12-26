@@ -43,6 +43,12 @@ variable "alert_by_call" {
   default     = false
 }
 
+variable "alert_by_push" {
+  description = "Push messages to the Better Stack app as well as e-mail. Off: the free plan alerts by e-mail."
+  type        = bool
+  default     = false
+}
+
 variable "alert_by_sms" {
   description = "SMS on a confirmed outage."
   type        = bool
@@ -85,6 +91,18 @@ variable "heartbeat" {
 
 variable "heartbeat_paused" {
   description = "Keep the heartbeat silent. False only once the database job that reports in is running."
+  type        = bool
+  default     = true
+}
+
+variable "backup_heartbeat" {
+  description = "Create the heartbeat that backup.yml reports to (production only)."
+  type        = bool
+  default     = false
+}
+
+variable "backup_heartbeat_paused" {
+  description = "Keep the backup heartbeat silent. False once a first backup has been stored (docs/runbooks/restore.md)."
   type        = bool
   default     = true
 }

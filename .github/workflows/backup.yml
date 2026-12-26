@@ -1,0 +1,53 @@
+name: Backup
+
+# Our own nightly backup: Supabase's free plan has none. Dump, encrypt to a public key, store in a private
+# Cloudflare R2 bucket for 7 days. docs/runbooks/restore.md.
+#
+# THE REPOSITORY AND ITS LOGS ARE PUBLIC: never an artifact, a cache or a summary of the data.
+#
+# release.yml takes a SUCCESSFUL run of this file as proof of a backup (scripts/supabase/
+# check-production-project.mjs). So a run that stored nothing must never end in success: it fails, or, while
+# nothing is set up at all, the only job is skipped and the run ends as "skipped", which isn't red either.
+# Don't add a second job: one successful job would make the whole run successful.
+run-name: >-
+  ${{ github.event_name == 'schedule' && vars.BACKUP_AGE_RECIPIENT == '' && vars.BACKUP_R2_BUCKET == '' && vars.BACKUP_PG_HOST == '' && vars.BACKUP_PROJECT_REF == '' && 'Backup NOT set up: nothing stored' || 'Backup' }}
+
+on:
+  schedule:
+    - cron: "23 21 * * *" # 02:23 in Pakistan. May be late; the heartbeat watches the 26 hours.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: backup (skipped means not set up, nothing stored)
+    # Repository variables only: an environment's variables aren't known here. Running it by hand always runs.
+    if: github.event_name == 'workflow_dispatch' || vars.BACKUP_AGE_RECIPIENT != '' || vars.BACKUP_R2_BUCKET != '' || vars.BACKUP_PG_HOST != '' || vars.BACKUP_PROJECT_REF != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Its own environment, limited to `main`. NOT `production`: required reviewers there would hold every night.
+    environment: backup
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the backup tools
+        run: docker build -q -t mahol-backup scripts/backup
+      - name: Dump, encrypt and store
+        env:
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_R2_BUCKET: ${{ vars.BACKUP_R2_BUCKET }}
+          BACKUP_PG_HOST: ${{ vars.BACKUP_PG_HOST }}
+          BACKUP_PROJECT_REF: ${{ vars.BACKUP_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          BACKUP_R2_ENDPOINT: ${{ secrets.BACKUP_R2_ENDPOINT }}
+          BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          BACKUP_HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+        run: bash scripts/backup/run-hosted.sh backup.sh

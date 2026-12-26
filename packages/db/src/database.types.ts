@@ -76,6 +76,9 @@ export type Database = {
                     "email_sends_per_day": number;
                     "email_sends_per_month": number;
                     "email_signups_per_hour": number;
+                    "health_db_limit_mb": number;
+                    "health_ledger_expected": boolean;
+                    "health_sms_alert": boolean;
                     "hosts_need_checked_id": boolean;
                     "id": boolean;
                     "legal_version": string;
@@ -95,6 +98,9 @@ export type Database = {
                     "email_sends_per_day"?: number;
                     "email_sends_per_month"?: number;
                     "email_signups_per_hour"?: number;
+                    "health_db_limit_mb"?: number;
+                    "health_ledger_expected"?: boolean;
+                    "health_sms_alert"?: boolean;
                     "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
@@ -113,6 +119,9 @@ export type Database = {
                     "email_sends_per_day"?: number;
                     "email_sends_per_month"?: number;
                     "email_signups_per_hour"?: number;
+                    "health_db_limit_mb"?: number;
+                    "health_ledger_expected"?: boolean;
+                    "health_sms_alert"?: boolean;
                     "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
@@ -2366,6 +2375,10 @@ export type Database = {
                 }[];
             };
             "get_sign_in_options": {
+                Args: Record<PropertyKey, never>;
+                Returns: Json;
+            };
+            "health_check": {
                 Args: Record<PropertyKey, never>;
                 Returns: Json;
             };

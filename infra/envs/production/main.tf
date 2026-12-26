@@ -72,10 +72,12 @@ module "monitoring" {
   environment             = "production"
   base_url                = var.base_url
   check_frequency_seconds = 180                # the free plan's shortest
-  alert_by_call           = var.alert_by_phone # e-mail and push until there is a paid plan
+  alert_by_call           = var.alert_by_phone # e-mail only until there is a paid plan
 
-  heartbeat        = true
-  heartbeat_paused = var.heartbeat_paused
+  heartbeat               = true
+  heartbeat_paused        = var.heartbeat_paused
+  backup_heartbeat        = true
+  backup_heartbeat_paused = var.backup_heartbeat_paused
 
   plan_page_path = var.canary_plan_id == null ? null : "/p/${var.canary_plan_id}"
   sign_in_path   = var.sign_in_path

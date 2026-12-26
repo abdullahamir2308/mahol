@@ -68,7 +68,7 @@ On Windows without Terraform on `PATH`: `"$LOCALAPPDATA/Microsoft/WinGet/Links/t
 | `manage_github_environment_protection` (both) | `false` | the same |
 | `send_sms_hook`, `phone_sign_in` (production) | `false` | no codes by phone in production |
 | `alert_by_phone` (production) | `false` | needs a paid Better Stack plan |
-| `heartbeat_paused` (production) | `true` | until the job that reports in exists (R4) |
+| `heartbeat_paused`, `backup_heartbeat_paused` (production) | `true` | until the heartbeat URLs are connected (`docs/runbooks/oncall.md`) |
 | `github_reviewer_user_ids` | `[]` | numeric ids of reviewers when the flag above is on |
 
 Manual equivalents: `docs/runbooks/deploy.md`.
@@ -79,4 +79,4 @@ Manual equivalents: `docs/runbooks/deploy.md`.
 - The plan hides the whole `auth` value, because it contains secrets. The output `auth_settings_review` shows it without them.
 - The Data API exposes only `public`. Meeting-point and moderation data live in schemas that are not exposed (W1.2).
 - Auth setting keys follow the Supabase Management API and are validated by the API, not by Terraform. The first apply is their real test.
-- Better Stack: keyword monitor on `/api/health` (`"status":"ok"`), the landing page (it reads the database, so it notices a paused project), the sign-in page, and a plan page once `canary_plan_id` is set. Regions `eu` and `as`, every 180 s, confirmation 120 s, e-mail and push.
+- Better Stack: keyword monitor on `/api/health` (`"status":"ok"`), the landing page (it reads the database, so it notices a paused project), the sign-in page, and a plan page once `canary_plan_id` is set. Regions `eu` and `as`, every 180 s, confirmation 120 s, e-mail; and two heartbeats (background jobs, nightly backup).
