@@ -28,7 +28,7 @@ The whole way from the accounts to the first invites. Nothing here is run by a s
 
 **Go live, still closed**
 
-9. **First release, v0.1.0** (`docs/runbooks/deploy.md`, "Release to production (manual)"). It runs the migrations while sign-ups are off. It needs no backup, because there is nothing to back up. If it fails, repeat it with the same tag.
+9. **First release, v0.1.0** (`docs/runbooks/deploy.md`, "Release to production (manual)"). It runs the migrations while sign-ups are off. It needs no backup, because there is nothing to back up. If it fails: `deploy.md`, "When the first release fails".
 10. **Second lock on text messages:** `sms_sends_per_hour` to 0 (`deploy.md`, "After the first release").
 11. **Open the door, in two applies:** `before_user_created_hook = true`, apply; then `disable_signup = false`, apply. In the other order anyone could create an account; Terraform and `release.yml` both refuse it. Sign-up stays invite-only in the database. Check it with a Google account and an address that aren't invited: both refused.
 12. **First admin:** `docs/runbooks/first-admin.md`. This is the first real sign-in.
@@ -42,7 +42,9 @@ The whole way from the accounts to the first invites. Nothing here is run by a s
     1. From now on a release needs a green backup that started **less than 24 hours** ago: `gh workflow run backup.yml --ref main`, wait for green.
     2. Release `v0.1.1`.
     3. Back to v0.1.0: `gh workflow run release.yml --ref main -f mode=rollback -f tag=v0.1.0 -f confirm=v0.1.0`. Sign out and in again, with Google and with a code.
-    4. Forward to v0.1.1. **Not a release** (a tag is released once), but the same command with the newer tag: `gh workflow run release.yml --ref main -f mode=rollback -f tag=v0.1.1 -f confirm=v0.1.1`. Sign in again.
+    4. Forward to v0.1.1. **Not a release** (a tag is released once), but two steps:
+       - The functions: `gh workflow run release.yml --ref main -f mode=rollback -f tag=v0.1.1 -f confirm=v0.1.1`. Its step "Return production web..." may fail, because Vercel's Hobby plan only rolls back to the immediately previous deployment. That is expected; the steps before it must be green.
+       - The web, always, also if that step was green: promote v0.1.1 as in `rollback.md`, "Forward again, or further back". Then `/api/health` shows v0.1.1's commit. Sign in again.
     5. If anything failed, fix it before going on.
 
 **Invite**

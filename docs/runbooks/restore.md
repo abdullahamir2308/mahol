@@ -70,7 +70,7 @@ Time it takes: measured below. You need Docker Desktop (running), your age key a
 
 1. **Declare the incident** (`incident.md`). Then stop the things that would damage what you still have: `gh workflow disable backup.yml` and do not run a release. If the old database can still be read, copy the last deletions first: `gh workflow run deletion-ledger.yml`, wait for green. Then `gh workflow disable deletion-ledger.yml`.
 2. **Download** from the R2 bucket (dashboard) into an empty folder **outside** the repository: the newest good file of `db/`, and **every** file of `ledger/` into a folder `ledger/` inside it (an empty folder if there is none).
-3. **A new project**, region Mumbai. The free plan allows two active ones: pause `mahol-staging` for the time, not the old production project if it can still be read.
+3. **A new project**, region Mumbai. The free plan allows two active ones: pause `mahol-staging` for the time, not the old production project if it can still be read. **Switch sign-ups off at once:** in the new project, Authentication, Sign In / Providers, "Allow new users to sign up" off, Save. Otherwise anyone with its public key could create an account, and the restore refuses a project that has accounts. The apply in step 7 sets it as production had it, together with the hook that checks new accounts.
 4. **Which migrations?** Run the script of step 6; it shows the backup's newest migration and waits.
 5. **The same migrations:** find the release tag that was live when the backup was made (its newest file in `supabase/migrations` is the one shown). In a second Git Bash window, put that tag in a folder of its own, so that the folder the script runs from stays as it is:
 
@@ -100,7 +100,7 @@ Time it takes: measured below. You need Docker Desktop (running), your age key a
    terraform plan
    ```
 
-   **The plan must say `1 to import`, and the line `module.supabase.supabase_project.this` must show the new ref (`id`). Otherwise stop: don't apply.** It must not destroy or replace the Supabase or the Vercel project. The settings are listed as "will be created": that is their normal first write. Then apply (Auth settings, hooks, Vercel and GitHub values, the `backup` password). To go back before the apply: the old ref in the variable, then the same two commands. HCP Terraform keeps every earlier state (workspace, States).
+   **The plan must say `1 to import`, and the line `module.supabase.supabase_project.this` must show the new ref (`id`). Otherwise stop: don't apply.** It must not destroy or replace the Supabase or the Vercel project. The settings are listed as "will be created": that is their normal first write. Then apply (Auth settings, hooks, Vercel and GitHub values, the `backup` password). To go back before the apply: put the old ref, keys and password back into the workspace, then only `terraform plan`; it must say `1 to import` with the old ref. No second `state rm`: the project is already out of the state, so the command would only fail. HCP Terraform keeps every earlier state (workspace, States).
 
    Tried on 2026-12-27 with Terraform's built-in `terraform_data` and the same import block: changing only the ref gave no import and kept the old id; after `state rm` the plan said `1 to import` with the new one. Not tried: the apply, and the real state.
 

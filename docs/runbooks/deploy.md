@@ -92,8 +92,20 @@ All of this is read-only and runs before the tag, so nothing has changed when it
 
 - **Free plan** (`SUPABASE_PLAN=free`): Supabase makes no backups. A release needs a run of our own `backup.yml` on `main` that started in the last 24 hours and succeeded. If it is older: `gh workflow run backup.yml --ref main`, wait for green, run the release again. `backup.yml` must fail, never skip, when it stored nothing, because its green run is the proof. The release also refuses when the repository variable `BACKUP_PROJECT_REF` is not this project, or when the environment `backup` is not limited to `main` (`restore.md`, "Set up").
 - **Pro plan:** Supabase's latest finished backup goes into the run summary. None is a warning, for example on the day of the upgrade.
-- **The very first release** has nothing to back up: there is no account and no earlier release tag, and the summary says so. If it fails, run it again with the same tag; with a new one it counts as a second release and needs a backup.
+- **The very first release** has nothing to back up: there is no account and no earlier release tag, and the summary says so. If it fails, see below; with a new tag it would count as a second release and need a backup.
 - After an upgrade set `supabase_plan = "pro"` and apply. A release stops while the setting and the real plan differ.
+
+### When the first release fails
+
+The tag fixes the commit: once `v0.1.0` exists, running it again builds **the same commit**, also after a fix was merged. The tag is made after the read-only checks and before the migrations.
+
+| What failed | Do this |
+|---|---|
+| a check before the step "Create the tag" (there is no tag) | fix it, run again with `v0.1.0`. A code fix is included, because the tag will be made at the tip of `main` |
+| later, but the code is right (a setting, a service that was down) | fix it, run again with `v0.1.0` |
+| later, and the code needs a fix | merge the fix, wait for CI and the staging deploy, **delete the tag**, run again with `v0.1.0`: `git push origin :refs/tags/v0.1.0` |
+
+Not `v0.1.1`: the old tag would make it a second release, which needs a backup, and without our migrations there is nothing that `backup.yml` could store. Delete the tag **only** while no release has ever succeeded (`gh release list` is empty) and production has no account (dashboard, Authentication, Users). Sign-ups are still off, so that is the normal case. If some migrations did run, that is fine: the next run applies the rest. But a migration that already ran is not run again, so repair it with a new one, never by editing it.
 
 ### After the first release
 
@@ -403,6 +415,8 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 4. Look at what the admin did: `/admin`, Audit log, and `select id, role from public.profiles where role <> 'user';` (expected: ...03 admin, ...06 ambassador).
 
 The smoke tests, Lighthouse and k6 use ordinary members or nobody, so they work with or without it. Local and CI keep 123456. Six digits can still be guessed by somebody with much time (300 tries per 5 minutes and address), so change the code now and then in the same way. If staff get more test numbers in `seed.sql`, add them to `STAFF_TEST_PHONES` in `hosted-auth-config.mjs` (a unit test compares).
+
+**Never delete the secret `STAGING_STAFF_OTP`.** The next staging deploy would give the admin the public code 123456 again, with only a warning, and stay green. To change the code, set a new value.
 
 **Staging's public key in old logs.** Until 2026-12-27 `lighthouse.yml` and `load-smoke.yml` printed it. They now read it from the site and mask it; no workflow may take it from a variable, because GitHub prints those. Two optional steps, Abdullah's decision:
 
