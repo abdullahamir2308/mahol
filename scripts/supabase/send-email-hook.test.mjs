@@ -370,6 +370,19 @@ for (const [file, source, name] of [
   });
 }
 
+describe("the sender's daily limit is shared by staging and production", () => {
+  const none = { RESEND_API_KEY: "", BREVO_API_KEY: "", EMAIL_FROM: "" };
+  const env = { SEND_EMAIL_HOOK_SECRET: SECRET, EMAIL_PROVIDER: "disabled", ...none };
+  it("staging takes 10 a day before the function gets a sender, but keeps a value somebody chose", () => {
+    const log = bash(script(staging, "Configure send-email on staging (function secrets)"), env)["log.txt"];
+    assert.match(
+      log,
+      /db query --remote .*set email_sends_per_day = 10, email_sends_kept_for_members = 3 where id and email_sends_per_day = 90 and email_sends_kept_for_members = 30\n.*secrets set/,
+    );
+  });
+  it("a release never touches production's", () => assert.doesNotMatch(release, /email_sends_per_day/));
+});
+
 describe("release.yml: production without phone codes", () => {
   const inOrder = (source, wanted) =>
     assert.deepEqual(names(source).filter((name) => wanted.includes(name)), wanted);

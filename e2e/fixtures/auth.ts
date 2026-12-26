@@ -29,6 +29,10 @@ import { hydrated } from "../specs/_w15/hydration";
 import { adminClient, localSupabase, REMOTE_TARGET } from "./supabase";
 
 export const TEST_OTP = "123456";
+/** Staff numbers can have a secret code on staging (docs/runbooks/deploy.md, "Staging demo data"). */
+const codeFor = (index: TestUserIndex): string =>
+  (REMOTE_TARGET && TEST_USERS[index].role === "admin" && process.env.STAGING_STAFF_OTP) ||
+  TEST_OTP;
 
 export const TEST_USERS = {
   1: { phone: "+923000000001", national: "3000000001", gender: "male", role: "user" },
@@ -171,7 +175,7 @@ export async function signInAs(
 ): Promise<void> {
   await openSignIn(page, options.next);
   await requestCodeViaUi(page, TEST_USERS[index].national);
-  await enterCodeViaUi(page);
+  await enterCodeViaUi(page, codeFor(index));
   await page.waitForURL(
     (url) => !url.pathname.startsWith("/sign-in") && !url.pathname.startsWith("/auth/"),
     { timeout: 20_000 },

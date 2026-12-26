@@ -492,6 +492,11 @@ jobs:
             fail "EMAIL_PROVIDER=brevo needs the secret BREVO_API_KEY and the variable EMAIL_FROM."
           fi
 
+          # A sender's daily limit counts per account, so staging's codes come off production's. Before the function
+          # gets a sender: a small limit of its own, unless somebody chose another (90 and 30 are the defaults).
+          .github/scripts/supabase.sh db query --remote --agent no --yes \
+            "update public.app_settings set email_sends_per_day = 10, email_sends_kept_for_members = 3 where id and email_sends_per_day = 90 and email_sends_kept_for_members = 30"
+
           umask 077
           env_file="$RUNNER_TEMP/send-email.env"
           trap 'rm -f "$env_file"' EXIT
@@ -522,6 +527,8 @@ jobs:
           SEND_EMAIL_HOOK_SECRET: ${{ steps.plan.outputs.email_hook == 'true' && secrets.SEND_EMAIL_HOOK_SECRET || '' }}
           # Optional and public: switches Google sign-in on for staging's own OAuth client.
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          # The code of the staff test numbers (6 digits). Not set: the public one, with a warning.
+          STAGING_STAFF_OTP: ${{ secrets.STAGING_STAFF_OTP }}
         run: node scripts/supabase/hosted-auth-config.mjs --env staging
       - name: Check the Send Email hook on staging
         if: steps.plan.outputs.auth == 'true' && steps.plan.outputs.email_hook == 'true'

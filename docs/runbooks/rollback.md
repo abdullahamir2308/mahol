@@ -34,7 +34,17 @@ It first switches the Send SMS hook off, which changes nothing while phone codes
 
 **Sign-in during a rollback.** Google and e-mail codes keep working. The Send Email hook stays on, in a rollback and in a failed release, because without it Supabase would send e-mail by itself, past our limits. Both end with a check that it is on; if that check is red, switch it on in the dashboard at once (Authentication, Hooks, Send Email). A tag from before `send-email` leaves the deployed function as it is. Phone codes, if they were switched on, need the next good release: `deploy.md`, "Phone codes in production".
 
-Manual, fastest (when Actions is unavailable): Vercel dashboard, Project, Deployments, open the last good Production deployment, Promote to Production. Or from a shell logged in to the right team: `vercel rollback` (previous production deployment) or `vercel rollback <deployment-url>`.
+Manual, fastest (when Actions is unavailable): Vercel dashboard, Project, Deployments, open the last good Production deployment, Promote to Production. Or from a shell logged in to the right team: `vercel rollback` (the previous production deployment).
+
+### Forward again, or further back
+
+**On the Hobby plan a rollback only reaches the immediately previous production deployment** ([Vercel's docs](https://vercel.com/docs/instant-rollback), checked 2026-12-27). To any other one, older or newer, `vercel rollback <url>` and the last web step of `mode=rollback` may be refused. The way out is to **promote** that deployment, which works for any of them and builds nothing. Abdullah does it, never a session:
+
+1. Vercel, project `mahol`, Deployments: find the Production deployment of the tag (its commit is on the tag's page at GitHub) and copy its address.
+2. In the dashboard: **Promote** in its menu; or, while the project is rolled back, **Manage** on the production tile of the overview, choose it, Confirm. From a shell instead: `npx vercel@69.0.0 promote <address> --scope <team>`.
+3. Check `/api/health`: `commit` is the tag's.
+
+Promoting moves the web only. For the tag's Edge Functions run `mode=rollback` with that tag as well; it does them before the web step, so they are done even if that step is refused. After any rollback one promote is needed anyway: until then Vercel doesn't assign the production domain to new deployments (a release promotes by itself).
 
 Verify: `curl -s https://<DOMAIN>/api/health` returns `status: ok` and the `commit` of the version you expect; Better Stack monitor is green.
 
@@ -87,5 +97,5 @@ deploy builds but does not go live. A session's permission rules may refuse `ver
 ## After any rollback
 
 1. Say what happened in `docs/STATE.md` (Orchestrator) and open the incident note (`incident.md`).
-2. Do not re-release the same tag. Fix, then cut a new patch tag.
+2. Do not re-release the same tag. Fix, then cut a new patch tag. The one exception is a first release that never succeeded: `deploy.md`, "When the first release fails".
 3. If a migration shipped in the failed release, check that the next release does not assume it is absent.

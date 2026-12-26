@@ -92,8 +92,20 @@ All of this is read-only and runs before the tag, so nothing has changed when it
 
 - **Free plan** (`SUPABASE_PLAN=free`): Supabase makes no backups. A release needs a run of our own `backup.yml` on `main` that started in the last 24 hours and succeeded. If it is older: `gh workflow run backup.yml --ref main`, wait for green, run the release again. `backup.yml` must fail, never skip, when it stored nothing, because its green run is the proof. The release also refuses when the repository variable `BACKUP_PROJECT_REF` is not this project, or when the environment `backup` is not limited to `main` (`restore.md`, "Set up").
 - **Pro plan:** Supabase's latest finished backup goes into the run summary. None is a warning, for example on the day of the upgrade.
-- **The very first release** has nothing to back up: there is no account and no earlier release tag, and the summary says so. If it fails, run it again with the same tag; with a new one it counts as a second release and needs a backup.
+- **The very first release** has nothing to back up: there is no account and no earlier release tag, and the summary says so. If it fails, see below; with a new tag it would count as a second release and need a backup.
 - After an upgrade set `supabase_plan = "pro"` and apply. A release stops while the setting and the real plan differ.
+
+### When the first release fails
+
+The tag fixes the commit: once `v0.1.0` exists, running it again builds **the same commit**, also after a fix was merged. The tag is made after the read-only checks and before the migrations.
+
+| What failed | Do this |
+|---|---|
+| a check before the step "Create the tag" (there is no tag) | fix it, run again with `v0.1.0`. A code fix is included, because the tag will be made at the tip of `main` |
+| later, but the code is right (a setting, a service that was down) | fix it, run again with `v0.1.0` |
+| later, and the code needs a fix | merge the fix, wait for CI and the staging deploy, **delete the tag**, run again with `v0.1.0`: `git push origin :refs/tags/v0.1.0` |
+
+Not `v0.1.1`: the old tag would make it a second release, which needs a backup, and without our migrations there is nothing that `backup.yml` could store. Delete the tag **only** while no release has ever succeeded (`gh release list` is empty) and production has no account (dashboard, Authentication, Users). Sign-ups are still off, so that is the normal case. If some migrations did run, that is fine: the next run applies the rest. But a migration that already ran is not run again, so repair it with a new one, never by editing it.
 
 ### After the first release
 
@@ -140,7 +152,7 @@ Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dum
 
 `supabase/config.jsonc` wires two Auth hooks for local and CI only (`supabase config push` is not used: it would push local values such as the Postgres Send SMS hook). Hosted projects:
 
-- **Staging: automatic.** After migrations, `deploy-staging.yml` runs `scripts/supabase/hosted-auth-config.mjs --env staging`. Through the Management API (GET, then PATCH only what differs, then GET to verify) it sets: `site_url` = `STAGING_URL`; adds `STAGING_URL/**` and `http://localhost:3000/**` to the redirect allow list (keeps entries added by hand); enables the phone provider; sets the test OTP numbers from `supabase/config.jsonc` (`auth.sms.test_otp`, code 123456) valid for 90 days, renewed when fewer than 30 days remain; keeps phone confirmations on (`sms_autoconfirm` false); enables Before User Created → `pg-functions://postgres/private/hook_before_user_created`; points the Send SMS hook at the `send-sms` function ("Send SMS hook" below); sets Auth's hourly SMS limit to go with that hook ("Hourly message limit" below); raises Auth's per-IP limits to `rate_limit_otp` (sign-ups/sign-ins) 1000 and `rate_limit_verify` 300 per 5 minutes (higher values are kept), because every OTP send now comes from our server's IPs and the app limiter (Turnstile + `otp_phone`/`otp_phone_day`/`otp_ip`) is the real control (W2.8 M4). It prints a redacted diff (secrets and test OTP codes hidden), never the token, and retries HTTP 429/5xx and network errors twice with backoff.
+- **Staging: automatic.** After migrations, `deploy-staging.yml` runs `scripts/supabase/hosted-auth-config.mjs --env staging`. Through the Management API (GET, then PATCH only what differs, then GET to verify) it sets: `site_url` = `STAGING_URL`; adds `STAGING_URL/**` and `http://localhost:3000/**` to the redirect allow list (keeps entries added by hand); enables the phone provider; sets the test OTP numbers from `supabase/config.jsonc` (`auth.sms.test_otp`, code 123456; the admin's from `STAGING_STAFF_OTP`, "Staging demo data") valid for 90 days, renewed when fewer than 30 days remain; keeps phone confirmations on (`sms_autoconfirm` false); enables Before User Created → `pg-functions://postgres/private/hook_before_user_created`; points the Send SMS hook at the `send-sms` function ("Send SMS hook" below); sets Auth's hourly SMS limit to go with that hook ("Hourly message limit" below); raises Auth's per-IP limits to `rate_limit_otp` (sign-ups/sign-ins) 1000 and `rate_limit_verify` 300 per 5 minutes (higher values are kept), because every OTP send now comes from our server's IPs and the app limiter (Turnstile + `otp_phone`/`otp_phone_day`/`otp_ip`) is the real control (W2.8 M4). It prints a redacted diff (secrets and test OTP codes hidden), never the token, and retries HTTP 429/5xx and network errors twice with backoff.
   - No SMS provider on staging yet, so the script sets the same **inert placeholder Twilio** IDs as local. Only the 8 test numbers can sign in on staging; a real number gets no SMS. Once a real provider is configured in the dashboard, the script leaves it alone.
   - The script refuses any `--env` other than `staging`, and uses an **allow-list**: the project's name (from the Management API) must contain "staging" (`mahol-staging` does); a missing or other name exits 2 before anything is read or changed. `--check-project` runs only that check; CI runs it before the seed. Test OTPs must never reach production.
   - Check without changing anything (needs a token in the environment, never pasted in chat): `SUPABASE_PROJECT_REF=<ref> STAGING_URL=<url> node scripts/supabase/hosted-auth-config.mjs --env staging --dry-run`.
@@ -180,7 +192,7 @@ The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `
 
 **The sign-in page finds out by itself** what is on: the phone form when Auth has phone sign-in; Google when the build has a client id and Auth has Google on; the e-mail form when Auth has e-mail on and `get_sign_in_options()` says yes, which it does once the function has run with a real sender (the deploy's signed check is enough) and the day's limit isn't 0.
 
-**Senders** (`supabase/functions/send-email/provider.ts`): `resend`; `brevo`, which needs the secret `BREVO_API_KEY` (the workflows don't pass it yet); `disabled`; `test`, the local mailbox, refused outside a local stack. Keep click and open tracking off at the sender: the message has no link and shouldn't get one.
+**Senders** (`supabase/functions/send-email/provider.ts`): `resend`; `brevo`, which needs the secret `BREVO_API_KEY`; `disabled`; `test`, the local mailbox, refused outside a local stack. Keep click and open tracking off at the sender: the message has no link and shouldn't get one.
 
 **Limits** are in `app_settings`; days and months are UTC, as at Resend. There is no admin page for them yet:
 
@@ -192,7 +204,9 @@ update public.app_settings set email_sends_per_day = 250;          -- after a ch
 update private.email_sender set paused_until = null, pause_reason = null;  -- end a pause early
 ```
 
-90 codes a day, the last 30 only for people who have an account; 2,900 a month. When the sender says its own limit is reached, codes stop until the next UTC day, and the page says so. Google isn't affected.
+90 codes a day, the last 30 only for people who have an account; 2,900 a month.
+
+**Staging shares the sender's limit.** Resend counts per account (100 a day, 3,000 a month), not per key, so staging's codes come off production's. With `SEND_EMAIL_HOOK=on` each staging deploy therefore sets staging to **10 a day**, 3 of them kept for members, if it still has the defaults 90 and 30. Any other value stays; to test with about 90, choose 89. A second Resend account for staging would end the sharing. When the sender says its own limit is reached, codes stop until the next UTC day, and the page says so. Google isn't affected.
 
 **Used today** (R4's alert is planned for 60, so that there is time to act before the 90):
 
@@ -391,7 +405,23 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 3. if it does, skips with a notice (every later deploy);
 4. if not, runs `begin; <seed.sql>; commit;` once with `supabase db query --remote --file`. One transaction, so a failure leaves nothing behind and the next deploy tries again.
 
-**Staging holds demo data only, never real personal data.** The test OTP code (123456) and the test numbers are public (they are in this repository), and the staging anon key ships in the staging web bundle, so anyone can sign in on staging as any test number, including the admin (`+923000000003`; kept because e2e covers admin flows) and the fresh-signup numbers 91 to 93. This is accepted for staging (docs/00-overview.md §3.6) because nothing real is there. Consequences: never copy production data to staging, never invite real users to staging, and treat everything on staging as public. Production never gets test numbers (the script and Terraform refuse it).
+**Staging holds demo data only, never real personal data.** The test OTP code (123456) and the test numbers are public (they are in this repository), and the staging anon key ships in the staging web bundle, so anyone who can reach it can sign in on staging as an ordinary test number (01, 02, 04, 05) or a fresh-signup number (91 to 93). This is accepted for staging (docs/00-overview.md §3.6) because nothing real is there. **The admin (`+923000000003`) is different:** without the secret below, a stranger could run staging. Consequences: never copy production data to staging, never invite real users to staging, and treat everything on staging as public. Production never gets test numbers (the script and Terraform refuse it).
+
+**The admin's own code** (Abdullah, once). Until this is done every staging deploy warns and the admin keeps the public code.
+
+1. `gh secret set STAGING_STAFF_OTP --env staging` and, at its prompt, 6 digits that nobody would guess (not 123456). Keep them in the password manager.
+2. `gh workflow run deploy-staging.yml --ref main`, wait for green. The warning is gone.
+3. Changing the code signs nobody out. SQL editor of **staging**: `delete from auth.sessions where user_id = '00000000-0000-4000-8000-000000000003';` ends every admin session that was opened before. An open page can still work for up to an hour.
+4. Look at what the admin did: `/admin`, Audit log, and `select id, role from public.profiles where role <> 'user';` (expected: ...03 admin, ...06 ambassador).
+
+The smoke tests, Lighthouse and k6 use ordinary members or nobody, so they work with or without it. Local and CI keep 123456. Six digits can still be guessed by somebody with much time (300 tries per 5 minutes and address), so change the code now and then in the same way. If staff get more test numbers in `seed.sql`, add them to `STAFF_TEST_PHONES` in `hosted-auth-config.mjs` (a unit test compares).
+
+**Never delete the secret `STAGING_STAFF_OTP`.** The next staging deploy would give the admin the public code 123456 again, with only a warning, and stay green. To change the code, set a new value.
+
+**Staging's public key in old logs.** Until 2026-12-27 `lighthouse.yml` and `load-smoke.yml` printed it. They now read it from the site and mask it; no workflow may take it from a variable, because GitHub prints those. Two optional steps, Abdullah's decision:
+
+- **Delete the old runs:** `gh run list --workflow lighthouse.yml --limit 200` and the same for `load-smoke.yml`, then `gh run delete <id>` for each run from before the change. Nothing else was in them: the Lighthouse reports, which hold the bypass secret and a test session, were never uploaded (the upload step skips the hidden folder `.lighthouseci`), and they are now cleaned before that step.
+- **New publishable key:** Supabase, `mahol-staging`, Settings, API Keys: create a second publishable key; put it in place of the old one in Vercel (project `mahol-staging`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; if `NEXT_PUBLIC_SUPABASE_ANON_KEY` holds the old one, there too) and in the GitHub variable of the same name; run Deploy staging; when it is green delete the old key. If the printed key is the older "anon" key (it starts with `eyJ`), it can only be switched off together with the old service-role key (same page, legacy keys): first check that nothing uses either.
 
 Changes to `seed.sql` therefore do not reach staging automatically. Demo plan dates are relative to the seed run, so they age. To re-seed staging (Abdullah, or a session with his OK; never production): in the dashboard SQL editor delete the seed users, `delete from auth.users where raw_user_meta_data ->> 'seed' = 'true';` (profiles, interests links, plans and memberships cascade), then run Deploy staging. Leave the interests: they come from a migration (`20261226170200`), and the seed skips the ones that exist.
 
