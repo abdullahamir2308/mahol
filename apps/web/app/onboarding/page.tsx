@@ -1,3 +1,4 @@
+import { getLegalVersion } from "@mahol/db";
 import { pickMessages } from "@mahol/i18n";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
@@ -28,9 +29,11 @@ export default async function OnboardingPage({
   if (isProfileOnboarded(profile)) redirect(next);
 
   const supabase = await createSupabaseServerClient();
-  const [locale, messages, citiesRes, interestsRes, mineRes] = await Promise.all([
+  const [locale, messages, legal, citiesRes, interestsRes, mineRes] = await Promise.all([
     getLocale(),
     getMessages(),
+    // The version of the terms the box below is ticked for (recorded with the profile, in one step).
+    getLegalVersion(supabase),
     supabase.from("cities").select("id, name_en, name_ur").eq("is_live", true).order("name_en"),
     // RLS returns only interests of live categories (interests_select_live_category).
     supabase
@@ -67,10 +70,11 @@ export default async function OnboardingPage({
   return (
     <AuthFrame>
       <NextIntlClientProvider
-        messages={pickMessages(messages, ["ui", "onboarding", "locale", "brand"])}
+        messages={pickMessages(messages, ["ui", "onboarding", "locale", "brand", "consent"])}
       >
         <OnboardingForm
           next={next}
+          legalVersion={legal.version}
           cities={cities}
           interestGroups={interestGroups}
           lockedGender={profile?.gender ?? null}

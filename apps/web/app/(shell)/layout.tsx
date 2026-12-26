@@ -1,4 +1,5 @@
 import { getSessionUser } from "@/lib/auth";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { unreadBadgeCount } from "@mahol/core";
 import { Mark } from "@mahol/ui";
@@ -18,8 +19,13 @@ import { countUnread } from "./notifications/_lib/load";
  * a top bar (mark + wordmark at the start; Discover, My plans, "Host a plan", Notifications,
  * Profile and language at the end), no bottom nav, and content up to 1200px with 32px gutters.
  * The shell ships almost no client JavaScript: only the two route-aware nav lists.
+ *
+ * Every signed-in page is under here, so this is also the second line of the account gate (the proxy
+ * is the first): nobody gets a page without an active account and the current terms accepted. Free
+ * while the proxy's hint is fresh; fails closed otherwise (lib/auth-profile-enforce.ts).
  */
 export default async function ShellLayout({ children }: { children: ReactNode }) {
+  await enforceAccountGate();
   const t = await getTranslations("shell");
   const brand = (await getTranslations("brand"))("name");
   // The badge on the Notifications item. A failed count never breaks a page (it reads as 0).

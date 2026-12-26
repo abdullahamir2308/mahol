@@ -10,6 +10,12 @@
  * Test users (supabase/seed.sql, all onboarded): 1 male, 2 female, 3 admin (male),
  * 4 female verified host, 5 male verified host. OTP is always 123456; no SMS is sent.
  *
+ * Terms (Phase 2.5, G4): nobody reaches a signed-in page without accepting the current version. The
+ * seeded users have never done that, so every helper that signs a user in accepts it the way a person
+ * would: `signInAs` ticks the box on the consent screen when it appears (also on a deployed URL), and
+ * the API helpers call `accept_legal_terms` with the user's own session. The gate itself is tested
+ * in specs/consent.spec.ts with accounts that do NOT accept (`{ acceptTerms: false }`).
+ *
  * Shared local stack: Supabase Auth allows one code per phone every 5 s and ~30 sign-ins per
  * 5 min per IP. The helpers retry on the 5 s limit, and `signInWithApi` caches one session per
  * test user per worker. Do NOT sign out inside a cached API session (use `{ fresh: true }` or the
@@ -112,8 +118,35 @@ export async function enterCodeViaUi(page: Page, code: string = TEST_OTP): Promi
 }
 
 /**
+ * Accepts the current terms as the client's own user (what the consent screen's button does).
+ * Idempotent: accepting the same version twice is harmless.
+ */
+export async function acceptCurrentTerms(client: SupabaseClient, locale: "en" | "ur" = "en") {
+  const version = await client.rpc("get_legal_version");
+  const current = (version.data as { version: string }[] | null)?.[0]?.version;
+  if (version.error || !current) throw version.error ?? new Error("no legal version");
+  const { error } = await client.rpc("accept_legal_terms", {
+    p_version: current,
+    p_locale: locale,
+  });
+  if (error) throw error;
+}
+
+/**
+ * If the app answered with the one-time acceptance screen (`/consent`), ticks the box and accepts, then
+ * waits until the page left it. A no-op for anyone who already accepted. Works on a deployed URL too.
+ */
+export async function acceptConsentIfAsked(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname !== "/consent") return;
+  await page.getByTestId("terms-checkbox").check();
+  await page.getByTestId("consent-form").locator('button[type="submit"]').click();
+  await page.waitForURL((url) => url.pathname !== "/consent", { timeout: 20_000 });
+}
+
+/**
  * Signs in through the real UI with the test OTP and waits until the app has left the auth pages
- * (Discover by default, `next` when given, or onboarding for unfinished profiles).
+ * (Discover by default, `next` when given, or onboarding for unfinished profiles). A returning user
+ * who has not accepted the current terms is taken through the consent screen first.
  */
 export async function signInAs(
   page: Page,
@@ -127,10 +160,11 @@ export async function signInAs(
     (url) => !url.pathname.startsWith("/sign-in") && !url.pathname.startsWith("/auth/"),
     { timeout: 20_000 },
   );
+  await acceptConsentIfAsked(page);
 }
 
-/** Fills and submits S3 onboarding with valid answers (first city, first three interests). */
-export async function completeOnboardingViaUi(
+/** Answers every S3 onboarding question with valid answers (first city, first three interests). Does not submit. */
+export async function fillOnboardingViaUi(
   page: Page,
   answers: { firstName?: string; lastInitial?: string; gender?: "female" | "male" } = {},
 ): Promise<void> {
@@ -145,6 +179,18 @@ export async function completeOnboardingViaUi(
   await page.locator("#onb-cityId").selectOption({ index: 1 });
   const interests = page.locator("#onb-interestIds button");
   for (let i = 0; i < 3; i++) await interests.nth(i).click();
+}
+
+/**
+ * Fills and submits S3 onboarding with valid answers. The terms box is required and never pre-ticked
+ * (Phase 2.5, G4), so a person ticks it before sending; use `fillOnboardingViaUi` to test the box itself.
+ */
+export async function completeOnboardingViaUi(
+  page: Page,
+  answers: { firstName?: string; lastInitial?: string; gender?: "female" | "male" } = {},
+): Promise<void> {
+  await fillOnboardingViaUi(page, answers);
+  await page.getByTestId("terms-checkbox").check();
   await page.locator('#main form button[type="submit"]').click();
 }
 
@@ -152,9 +198,13 @@ export async function completeOnboardingViaUi(
 // API flow (fast): real Supabase sessions written as @supabase/ssr cookies
 // ---------------------------------------------------------------------------------------------
 
-/** Runs `signIn` on a cookie-backed client and returns the auth cookies it wrote. */
+/**
+ * Runs `signIn` on a cookie-backed client and returns the auth cookies it wrote. `afterSignIn` runs
+ * on the same client once signed in (the user's own session), before the cookies are handed out.
+ */
 async function sessionCookies(
   signIn: (client: SupabaseClient) => Promise<{ error: unknown }>,
+  afterSignIn?: (client: SupabaseClient) => Promise<void>,
 ): Promise<Cookie[]> {
   const { url, publishableKey } = localSupabase();
   const jar = new Map<string, string>();
@@ -171,6 +221,7 @@ async function sessionCookies(
   });
   const { error } = await signIn(client as unknown as SupabaseClient);
   if (error) throw error instanceof Error ? error : new Error(JSON.stringify(error));
+  await afterSignIn?.(client as unknown as SupabaseClient);
   const expires = Math.floor(Date.now() / 1000) + 55 * 60;
   return [...jar].map(([name, value]) => ({
     name,
@@ -183,17 +234,20 @@ async function sessionCookies(
 
 async function otpSession(index: TestUserIndex): Promise<Cookie[]> {
   const { phone } = TEST_USERS[index];
-  return sessionCookies(async (client) => {
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const { error } = await client.auth.signInWithOtp({ phone });
-      if (!error) break;
-      if ((error as { status?: number }).status !== 429 || attempt === MAX_ATTEMPTS) {
-        return { error };
+  return sessionCookies(
+    async (client) => {
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const { error } = await client.auth.signInWithOtp({ phone });
+        if (!error) break;
+        if ((error as { status?: number }).status !== 429 || attempt === MAX_ATTEMPTS) {
+          return { error };
+        }
+        await new Promise((r) => setTimeout(r, RATE_LIMIT_WAIT_MS));
       }
-      await new Promise((r) => setTimeout(r, RATE_LIMIT_WAIT_MS));
-    }
-    return client.auth.verifyOtp({ phone, token: TEST_OTP, type: "sms" });
-  });
+      return client.auth.verifyOtp({ phone, token: TEST_OTP, type: "sms" });
+    },
+    (client) => acceptCurrentTerms(client),
+  );
 }
 
 const workerSessions = new Map<TestUserIndex, { cookies: Cookie[]; at: number }>();
@@ -271,10 +325,19 @@ async function deleteAccount(id: string): Promise<void> {
   if (error) throw new Error(`could not delete user ${id}: ${error.message}`);
 }
 
-/** Session cookies for a fresh user (password grant), without the UI. */
-export async function signInFreshWithApi(context: BrowserContext, user: FreshUser): Promise<void> {
-  const cookies = await sessionCookies((client) =>
-    client.auth.signInWithPassword({ phone: user.phone, password: user.password }),
+/**
+ * Session cookies for a fresh user (password grant), without the UI. The user accepts the current
+ * terms first, like everyone the other specs sign in; pass `{ acceptTerms: false }` to test what a
+ * person who has not accepted them sees.
+ */
+export async function signInFreshWithApi(
+  context: BrowserContext,
+  user: FreshUser,
+  options: { acceptTerms?: boolean } = {},
+): Promise<void> {
+  const cookies = await sessionCookies(
+    (client) => client.auth.signInWithPassword({ phone: user.phone, password: user.password }),
+    options.acceptTerms === false ? undefined : (client) => acceptCurrentTerms(client),
   );
   await context.addCookies(cookies);
 }

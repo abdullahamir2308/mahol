@@ -4,7 +4,14 @@ import { adminErrorKey } from "@/lib/admin/errors";
 import { getAdminActor } from "@/lib/admin/access";
 import { patchRateLimitOverrides } from "@/lib/admin/rpc";
 import { withActionContext } from "@/lib/log";
-import { liveToggleInputSchema, parseRateLimitPatch } from "@mahol/core";
+import {
+  banLinkedInputSchema,
+  firstErrorByField,
+  liftPhoneBlockInputSchema,
+  liveToggleInputSchema,
+  parseRateLimitPatch,
+} from "@mahol/core";
+import { adminLiftPhoneBlock } from "@mahol/db";
 import { revalidatePath } from "next/cache";
 import { refused, type AdminActionResult } from "../_lib/result";
 
@@ -53,5 +60,62 @@ export const saveRateLimitsAction = withActionContext(
     }
     revalidatePath("/admin/settings");
     return { ok: true };
+  },
+);
+
+/**
+ * Switches `app_settings.ban_linked_accounts`: when on, banning a person who deleted their account also
+ * bans the live account that uses the same number. A plain update as the signed-in admin (RLS lets only
+ * admins write it, and the audit trigger records the change).
+ */
+export const setBanLinkedAction = withActionContext(
+  "admin.setBanLinked",
+  async (input: unknown): Promise<AdminActionResult> => {
+    const parsed = banLinkedInputSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, code: "invalid" };
+    const actor = await getAdminActor("settings");
+    if (!actor.ok) return refused(actor.code);
+    const { data, error } = await actor.ctx.client
+      .from("app_settings")
+      .update({ ban_linked_accounts: parsed.data.enabled })
+      .eq("id", true)
+      .select("id");
+    if (error) return { ok: false, code: adminErrorKey(error) };
+    if (data.length === 0) return { ok: false, code: "forbidden" };
+    revalidatePath("/admin/settings");
+    return { ok: true };
+  },
+);
+
+/**
+ * "Lift number block" (admins only): lets a banned number join again. The typed number is checked here
+ * (shape, country code) and again by `admin_lift_phone_block`, which writes the audit row without the
+ * number and refuses a reason that holds one. The number is never logged, echoed or kept: the answer
+ * only says whether a block was lifted.
+ */
+export const liftPhoneBlockAction = withActionContext(
+  "admin.liftPhoneBlock",
+  async (input: unknown): Promise<AdminActionResult<{ lifted: boolean }>> => {
+    const parsed = liftPhoneBlockInputSchema.safeParse(input);
+    if (!parsed.success) {
+      const errors = firstErrorByField<"phone" | "reason">(parsed.error);
+      if (errors.phone) return { ok: false, code: "invalid_phone", fields: ["phone"] };
+      if (errors.reason === "reason_has_number") {
+        return { ok: false, code: "reason_has_number", fields: ["reason"] };
+      }
+      return { ok: false, code: "invalid", fields: Object.keys(errors) };
+    }
+    const actor = await getAdminActor("settings");
+    if (!actor.ok) return refused(actor.code);
+    try {
+      const lifted = await adminLiftPhoneBlock(
+        actor.ctx.client,
+        parsed.data.phone,
+        parsed.data.reason,
+      );
+      return { ok: true, lifted };
+    } catch (error) {
+      return { ok: false, code: adminErrorKey(error) };
+    }
   },
 );

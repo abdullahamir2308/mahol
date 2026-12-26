@@ -10,6 +10,8 @@ export const AUTH_ERROR_CODES = [
   "network",
   "sms_failed",
   "signup_closed",
+  /** The number was banned (or belongs to an account banned or suspended and then deleted). */
+  "phone_blocked",
   "unknown",
 ] as const;
 
@@ -59,9 +61,14 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
     return "rate_limited";
   }
 
-  // Messages from our Before User Created hook (private.hook_before_user_created).
+  // Messages from our Before User Created hook (private.hook_before_user_created). Auth passes the
+  // hook's message through as the error message ("phone_blocked" arrives as status 403).
   if (message === "signup_closed") return "signup_closed";
   if (message === "invalid_phone") return "invalid_phone";
+  if (message === "phone_blocked") return "phone_blocked";
+  // The ban list's key is missing (packages/db/README.md): nothing the visitor can fix, and it must
+  // not read as "blocked". The hook refuses and no code is sent.
+  if (message === "phone_check_unavailable") return "unknown";
 
   if (context.step === "request") {
     if (code === "validation_failed" || message.includes("invalid phone")) return "invalid_phone";

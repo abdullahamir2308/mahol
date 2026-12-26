@@ -9,6 +9,7 @@ const I = [
 ];
 
 const mocks = vi.hoisted(() => ({
+  logError: vi.fn(),
   user: null as { id: string } | null,
   rpc: vi.fn(),
   from: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("../../lib/supabase/server", () => ({
 vi.mock("../../lib/log", () => ({
   withActionContext: (_name: string, fn: unknown) => fn,
   bindUser: async () => undefined,
+  logger: { error: mocks.logError },
 }));
 vi.mock("../../lib/analytics/server", () => ({ trackServer: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: mocks.cookieSet }) }));
@@ -42,6 +44,8 @@ const valid = {
   cityId: CITY,
   interestIds: I,
   locale: "ur",
+  termsAccepted: true,
+  legalVersion: "draft-1",
 };
 
 function citySlugQuery() {
@@ -60,6 +64,8 @@ describe("completeOnboarding (server action)", () => {
     mocks.cookieSet.mockReset();
     mocks.after.mockReset();
     mocks.redirect.mockClear();
+    mocks.logError.mockClear();
+    vi.stubEnv("SUPABASE_SECRET_KEY", "test-only-server-key");
   });
 
   it("saves through the atomic RPC, sets cookies and redirects to next", async () => {
@@ -73,12 +79,27 @@ describe("completeOnboarding (server action)", () => {
       p_city_id: CITY,
       p_interest_ids: I,
       p_locale: "ur",
+      p_legal_version: "draft-1",
     });
     expect(mocks.cookieSet).toHaveBeenCalledWith(
       expect.objectContaining({ name: "NEXT_LOCALE", value: "ur" }),
     );
     expect(mocks.cookieSet).toHaveBeenCalledWith("mahol-onboarded", USER.id, expect.any(Object));
+    // The account gate hint is set too, so the first signed-in page does not ask again (<= 120 s).
+    expect(mocks.cookieSet).toHaveBeenCalledWith(
+      "mahol-gate",
+      expect.stringMatching(/^\d+~draft-1~[\w-]+$/),
+      expect.objectContaining({ maxAge: 120, httpOnly: true }),
+    );
     expect(mocks.after).toHaveBeenCalledTimes(1);
+  });
+
+  it("records nothing when the published version is not the text this build shows", async () => {
+    const result = await completeOnboarding({ ...valid, legalVersion: "2027-01" }, "/p/1");
+    expect(result).toEqual({ errors: { form: "save_failed" } });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+    expect(mocks.logError).toHaveBeenCalledWith("legal.text_version_mismatch", expect.anything());
   });
 
   it("isAdult: false writes nothing", async () => {
@@ -86,6 +107,33 @@ describe("completeOnboarding (server action)", () => {
     expect(result).toEqual({ errors: { isAdult: "under_18" } });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("an unticked terms box writes nothing and shows the terms error at the box", async () => {
+    const result = await completeOnboarding({ ...valid, termsAccepted: false }, "/p/1");
+    expect(result).toEqual({ errors: { termsAccepted: "terms_required" } });
+    expect(await completeOnboarding({ ...valid, termsAccepted: undefined }, "/p/1")).toEqual({
+      errors: { termsAccepted: "terms_required" },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("a malformed or missing version writes nothing and asks again", async () => {
+    expect(await completeOnboarding({ ...valid, legalVersion: "" }, "/p/1")).toEqual({
+      errors: { termsAccepted: "terms_outdated" },
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a version the database says is outdated saves nothing and asks again", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: "legal_version_outdated", code: "22023", details: null },
+    });
+    const result = await completeOnboarding(valid, "/p/1");
+    expect(result).toEqual({ errors: { termsAccepted: "terms_outdated" } });
     expect(mocks.cookieSet).not.toHaveBeenCalled();
   });
 

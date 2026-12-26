@@ -1,13 +1,9 @@
-import {
-  actionsForTarget,
-  REPORT_ACTIONS,
-  reportAgeMs,
-  reportSlaState,
-  type ReportAction,
-} from "@mahol/core";
+import { REPORT_ACTIONS, reportAgeMs, reportSlaState, type ReportAction } from "@mahol/core";
 import { Badge } from "@mahol/ui";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { contactInfo } from "@/app/(auth)/account-status/_lib/contact";
 import { personName } from "@/lib/admin/format";
+import type { Locale } from "@mahol/i18n";
 import type { ReportView } from "@/lib/admin/queries";
 import { Card, Fact } from "../../_components/card";
 import { SlaBadge } from "../../_components/sla-badge";
@@ -30,13 +26,23 @@ const isAction = (value: string): value is ReportAction =>
   (REPORT_ACTIONS as readonly string[]).includes(value);
 
 /** One report: who filed it, what it points at, how old it is, and (while open) the action button. */
-export async function ReportCard({ report, now }: { report: ReportView; now: number }) {
-  const [t, tc, ta, tu, format] = await Promise.all([
+export async function ReportCard({
+  report,
+  now,
+  linkedBan,
+}: {
+  report: ReportView;
+  now: number;
+  /** `app_settings.ban_linked_accounts` for admins; null for moderators, who can't read it. */
+  linkedBan: boolean | null;
+}) {
+  const [t, tc, ta, tu, format, locale] = await Promise.all([
     getTranslations("admin.reports"),
     getTranslations("admin.common"),
     getTranslations("admin"),
     getTranslations("ui.audience"),
     getFormatter(),
+    getLocale(),
   ]);
   const timing = {
     status: report.status,
@@ -148,8 +154,13 @@ export async function ReportCard({ report, now }: { report: ReportView; now: num
         <div>
           <ReportActions
             reportId={report.id}
-            actions={actionsForTarget(report.targetType)}
+            targetType={report.targetType}
             offenderName={offenderName}
+            planTitle={plan?.title ?? null}
+            targetGone={report.targetGone}
+            accountDeleted={report.accountDeleted}
+            contact={contactInfo(locale as Locale)}
+            linkedBan={linkedBan}
           />
         </div>
       ) : (

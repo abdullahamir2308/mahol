@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKIP = new Set(["node_modules", ".next", "public", "scripts", "tests"]);
 const SERVER_ONLY =
-  /from\s+["'][^"']*(rate-limit-server|auth-turnstile|auth-otp|service-role|verification-files|account\/delete)["']/;
+  /from\s+["'][^"']*(rate-limit-server|auth-turnstile|auth-otp|service-role|verification-files|account\/delete|auth-profile-gate|auth-profile-enforce)["']/;
 const SERVICE_ROLE = "lib/supabase/service-role.ts";
 
 function sources(dir: string): string[] {
@@ -53,6 +53,7 @@ describe("service-role key containment", () => {
       "lib/rate-limit-server.ts",
       "lib/admin/verification-files.ts",
       "lib/account/delete.ts",
+      "lib/auth-profile-gate.ts",
     ]) {
       const file = files.find((f) => f.path === path);
       expect(file?.text, path).toMatch(/^import "server-only";$/m);
@@ -67,6 +68,8 @@ describe("service-role key containment", () => {
     expect(users).toEqual([
       "lib/account/delete.ts",
       "lib/admin/verification-files.ts",
+      // Derives the gate cookie's HMAC key (derivedServerKey); builds no client.
+      "lib/auth-profile-gate.ts",
       "lib/rate-limit-server.ts",
     ]);
   });

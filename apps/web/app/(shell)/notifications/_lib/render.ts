@@ -10,13 +10,15 @@ export async function renderNotificationViews(
   rows: readonly NotificationRow[],
   now: Date = new Date(),
 ): Promise<NotificationView[]> {
-  const [notify, list, format] = await Promise.all([
+  const [notify, list, brand, format] = await Promise.all([
     getTranslations("notify"),
     getTranslations("notifications.list"),
+    getTranslations("brand"),
     getFormatter(),
   ]);
   const text = {
     notify: notify as unknown as Parameters<typeof toNotificationView>[1]["notify"],
+    brand: brand("name"),
     unknownTitle: list("unknownTitle"),
     unknownBody: list("unknownBody"),
   };

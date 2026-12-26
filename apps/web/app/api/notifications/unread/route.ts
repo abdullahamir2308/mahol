@@ -1,5 +1,6 @@
 import { withRequestContext } from "@/lib/log";
 import { getSessionUser } from "@/lib/auth";
+import { passesAccountGate } from "@/lib/auth-profile-enforce";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { unreadBadgeCount } from "@mahol/core";
 import { countUnread } from "@/app/(shell)/notifications/_lib/load";
@@ -11,8 +12,9 @@ import { countUnread } from "@/app/(shell)/notifications/_lib/load";
  */
 export const GET = withRequestContext("/api/notifications/unread", async () => {
   const user = await getSessionUser();
-  const count = user
-    ? unreadBadgeCount(await countUnread(await createSupabaseServerClient(), user.id))
-    : 0;
+  const count =
+    user && (await passesAccountGate())
+      ? unreadBadgeCount(await countUnread(await createSupabaseServerClient(), user.id))
+      : 0;
   return Response.json({ count }, { headers: { "Cache-Control": "no-store" } });
 });

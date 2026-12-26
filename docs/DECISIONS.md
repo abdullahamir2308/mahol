@@ -202,6 +202,13 @@ Context: Supabase Auth's project-wide hourly SMS limit (30) counts every call to
 - **What remains:** someone who passes Turnstile and stays under the per-number and per-address limits from many addresses can use up our limit with real sends, which blocks sign-in and costs up to that many messages an hour. And if the hook is switched off by hand without lowering Auth's limit first, direct calls can send at our cost until someone notices (docs/runbooks/deploy.md, "Hourly message limit").
 Owner: Orchestrator. Revisit: when a message provider account exists.
 
+## 2026-12-26 — The consent gate covers the web app, not direct API calls
+Context: acceptance of the terms is checked by the web app (proxy, layouts, pages and server actions). Someone who signs in can also call the database API with their own token and skip those screens.
+- **Decision:** leave direct API calls outside the consent gate. RLS and the RPCs still decide what an account may read and write, and paused, banned and deleted accounts are refused there. Nothing is ever recorded as accepted without the person's own call.
+- **Also:** the gate's cached "yes" is a signed cookie valid for 120 seconds; without the server key nothing is cached.
+- **Not chosen:** checking acceptance in every policy and RPC (a large change to all write paths for someone who is deliberately bypassing their own screen).
+Owner: Claude (engineering choice, not Abdullah's). Revisit: when a second client (the Android app) is built, or if counsel requires acceptance to be enforced in the database.
+
 ## 2026-12-26 — Smoke sign-ins on staging have a rate limit of their own
 Context: the staging key was invalid, so the OTP limiter never counted there. With a working key, the second deploy within an hour failed: each smoke run signs demo user 5 in four times, and `otp_phone` allows five codes an hour (run 51865041857). **An engineering choice by Claude; Abdullah has not decided it and can change it.** Decision, amending 2026-12-21:
 - A request with the accepted smoke header (`APP_ENV` exactly `staging`, and the secret) counts towards `otp_smoke`, 60 an hour per number, instead of `otp_ip`, `otp_phone` and `otp_phone_day`. Everyone else's limits are unchanged, on staging too. Production ignores the header.

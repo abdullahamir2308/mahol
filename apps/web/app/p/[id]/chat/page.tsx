@@ -1,4 +1,5 @@
 import { requireOnboardedUser } from "@/lib/auth";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@mahol/core";
 import type { Metadata } from "next";
@@ -27,6 +28,7 @@ export default async function PlanChatPage({ params }: Params) {
   if (!uuidSchema.safeParse(id).success) notFound();
 
   const { user, profile } = await requireOnboardedUser(`/p/${id}/chat`);
+  await enforceAccountGate();
   const supabase = await createSupabaseServerClient();
   const data = await loadChatPage(supabase, { id: user.id, profile }, id);
 

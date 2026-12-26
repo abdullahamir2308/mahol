@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   actor: null as unknown,
   revalidate: vi.fn(),
   moderateReport: vi.fn(),
+  adminViewEvidence: vi.fn(),
+  adminLiftPhoneBlock: vi.fn(),
   decideHostVerification: vi.fn(),
   setUserStatus: vi.fn(),
   setUserRole: vi.fn(),
@@ -39,16 +41,19 @@ vi.mock("@/lib/admin/rpc", () => ({
 vi.mock("@mahol/db", async (importOriginal) => ({
   ...(await importOriginal<typeof DbModule>()),
   moderateReport: mocks.moderateReport,
+  adminViewEvidence: mocks.adminViewEvidence,
+  adminLiftPhoneBlock: mocks.adminLiftPhoneBlock,
   decideHostVerification: mocks.decideHostVerification,
   setUserStatus: mocks.setUserStatus,
   setUserRole: mocks.setUserRole,
 }));
 
-const { moderateReportAction } = await import("./reports/actions");
+const { moderateReportAction, viewEvidenceAction } = await import("./reports/actions");
 const { decideVerificationAction, viewVerificationAction } =
   await import("./verifications/actions");
 const { setUserStatusAction, setUserRoleAction } = await import("./users/actions");
-const { toggleLiveAction, saveRateLimitsAction } = await import("./settings/actions");
+const { toggleLiveAction, saveRateLimitsAction, setBanLinkedAction, liftPhoneBlockAction } =
+  await import("./settings/actions");
 const { findHostsAction, createPlanForHostAction, validateBulkPlansAction, createBulkPlansAction } =
   await import("./ambassador/actions");
 
@@ -74,6 +79,8 @@ beforeEach(() => {
   mocks.serviceClient = null;
   for (const fn of Object.values(mocks)) if (vi.isMockFunction(fn)) fn.mockReset();
   mocks.moderateReport.mockResolvedValue({});
+  mocks.adminViewEvidence.mockResolvedValue([]);
+  mocks.adminLiftPhoneBlock.mockResolvedValue(true);
   mocks.decideHostVerification.mockResolvedValue({});
   mocks.setUserStatus.mockResolvedValue(undefined);
   mocks.setUserRole.mockResolvedValue(undefined);
@@ -127,6 +134,71 @@ describe("moderateReportAction", () => {
       code: "invalid_state",
     });
     expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("viewEvidenceAction (the kept copy, audited per report)", () => {
+  const evidenceRow = {
+    report_id: UUID,
+    target_type: "message",
+    target_id: UUID2,
+    offender_id: "33333333-3333-4333-8333-333333333333",
+    first_name: "Sana",
+    message_body: "kept text",
+    plan_title: null,
+    plan_description: null,
+    content_created_at: "2026-12-20T10:00:00Z",
+    plan_starts_at: null,
+    captured_at: "2026-12-21T10:00:00Z",
+    expires_at: "2027-01-20T10:00:00Z",
+    account_deleted: true,
+    can_ban: true,
+  };
+
+  it.each(refusals)("refuses when %s, and opens nothing", async (_label, actor) => {
+    mocks.actor = actor;
+    expect(await viewEvidenceAction({ reportId: UUID })).toEqual({ ok: false, code: actor.code });
+    expect(mocks.adminViewEvidence).not.toHaveBeenCalled();
+  });
+
+  it("asks for exactly one report, whatever the caller sends", async () => {
+    signInAs("moderator");
+    for (const input of [
+      null,
+      { reportId: "nope" },
+      { reportId: [UUID, UUID2] },
+      { reportIds: [UUID] },
+      { reportId: UUID, extra: true },
+    ]) {
+      expect(await viewEvidenceAction(input)).toEqual({ ok: false, code: "invalid" });
+    }
+    expect(mocks.adminViewEvidence).not.toHaveBeenCalled();
+  });
+
+  it("opens the copy for that one report and answers without any id", async () => {
+    const { client } = signInAs("moderator");
+    mocks.adminViewEvidence.mockResolvedValue([evidenceRow, { ...evidenceRow, report_id: UUID2 }]);
+    const result = await viewEvidenceAction({ reportId: UUID });
+    expect(mocks.adminViewEvidence).toHaveBeenCalledTimes(1);
+    expect(mocks.adminViewEvidence).toHaveBeenCalledWith(client, [UUID]);
+    expect(result).toMatchObject({
+      ok: true,
+      evidence: { messageBody: "kept text", accountDeleted: true, canBan: true },
+    });
+    expect(JSON.stringify(result)).not.toContain(evidenceRow.offender_id);
+  });
+
+  it("says there is no copy when the database returns none", async () => {
+    signInAs("moderator");
+    expect(await viewEvidenceAction({ reportId: UUID })).toEqual({ ok: true, evidence: null });
+  });
+
+  it("turns a database refusal into an error key", async () => {
+    signInAs("moderator");
+    mocks.adminViewEvidence.mockRejectedValue(
+      new MaholDbError("forbidden", "forbidden", null, null),
+    );
+    expect(await viewEvidenceAction({ reportId: UUID })).toEqual({ ok: false, code: "forbidden" });
   });
 });
 
@@ -438,8 +510,35 @@ describe("settings actions", () => {
     expect(await saveRateLimitsAction({ msg: 5 })).toEqual({ ok: false, code: "forbidden" });
   });
 
+  it("switches the linked ban as the signed-in admin (RLS decides) and reports a row not written", async () => {
+    let call: FakeCall | undefined;
+    signInAs("admin", (c) => {
+      call = c;
+      return { data: [{ id: true }] };
+    });
+    expect(await setBanLinkedAction({ enabled: false })).toEqual({ ok: true });
+    expect(call?.name).toBe("app_settings");
+    expect(call?.chain.find(([m]) => m === "update")?.[1]).toEqual([
+      { ban_linked_accounts: false },
+    ]);
+    expect(call?.chain.find(([m]) => m === "eq")?.[1]).toEqual(["id", true]);
+    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/settings");
+
+    signInAs("admin", () => ({ data: [] }));
+    expect(await setBanLinkedAction({ enabled: true })).toEqual({ ok: false, code: "forbidden" });
+    for (const input of [null, {}, { enabled: "yes" }, { enabled: true, extra: 1 }]) {
+      expect(await setBanLinkedAction(input)).toEqual({ ok: false, code: "invalid" });
+    }
+  });
+
   it("refuses everything for a moderator", async () => {
     mocks.actor = { ok: false, code: "forbidden" };
+    expect(await setBanLinkedAction({ enabled: false })).toEqual({ ok: false, code: "forbidden" });
+    expect(await liftPhoneBlockAction({ phone: "+923001234567" })).toEqual({
+      ok: false,
+      code: "forbidden",
+    });
+    expect(mocks.adminLiftPhoneBlock).not.toHaveBeenCalled();
     expect(await toggleLiveAction({ kind: "city", id: UUID, isLive: true })).toEqual({
       ok: false,
       code: "forbidden",
@@ -448,6 +547,77 @@ describe("settings actions", () => {
       ok: false,
       code: "forbidden",
     });
+  });
+});
+
+describe("liftPhoneBlockAction (admins only; the number is never kept)", () => {
+  it("lifts the block for a typed number and says whether there was one", async () => {
+    const { client } = signInAs("admin");
+    const result = await liftPhoneBlockAction({
+      phone: "+92 300 1234567",
+      reason: " SIM reissued ",
+    });
+    expect(result).toEqual({ ok: true, lifted: true });
+    // Spaces are stripped before the call; the reason is trimmed.
+    expect(mocks.adminLiftPhoneBlock).toHaveBeenCalledWith(client, "+923001234567", "SIM reissued");
+    mocks.adminLiftPhoneBlock.mockResolvedValue(false);
+    expect(await liftPhoneBlockAction({ phone: "03001234567".replace(/^0/, "92") })).toEqual({
+      ok: true,
+      lifted: false,
+    });
+    expect(mocks.adminLiftPhoneBlock).toHaveBeenLastCalledWith(client, "923001234567", null);
+  });
+
+  it("never echoes the number back", async () => {
+    signInAs("admin");
+    const ok = await liftPhoneBlockAction({ phone: "+923001234567", reason: "reissued" });
+    expect(JSON.stringify(ok)).not.toContain("3001234567");
+    mocks.adminLiftPhoneBlock.mockRejectedValue(
+      new MaholDbError("unknown", "phone_check_unavailable", null, null),
+    );
+    const failed = await liftPhoneBlockAction({ phone: "+923001234567" });
+    expect(failed).toEqual({ ok: false, code: "phone_check_unavailable" });
+    expect(JSON.stringify(failed)).not.toContain("3001234567");
+  });
+
+  it("refuses a number without a country code or of the wrong shape, before calling the database", async () => {
+    signInAs("admin");
+    for (const phone of ["", "abc", "0300 1234567", "+0123456789", "12345"]) {
+      expect(await liftPhoneBlockAction({ phone })).toEqual({
+        ok: false,
+        code: "invalid_phone",
+        fields: ["phone"],
+      });
+    }
+    expect(mocks.adminLiftPhoneBlock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a reason that holds a number or a long date, in any digits", async () => {
+    signInAs("admin");
+    for (const reason of [
+      "rang 03001234567",
+      "on 2026-12-26 12:00",
+      "٠٣٠٠١٢٣٤٥٦٧",
+      "۰۳۰۰۱۲۳۴۵۶۷",
+    ]) {
+      expect(await liftPhoneBlockAction({ phone: "+923001234567", reason })).toEqual({
+        ok: false,
+        code: "reason_has_number",
+        fields: ["reason"],
+      });
+    }
+    expect(mocks.adminLiftPhoneBlock).not.toHaveBeenCalled();
+  });
+
+  it("refuses other shapes", async () => {
+    signInAs("admin");
+    for (const input of [null, {}, { phone: "+923001234567", extra: 1 }]) {
+      expect(await liftPhoneBlockAction(input)).toMatchObject({ ok: false });
+    }
+    expect(
+      await liftPhoneBlockAction({ phone: "+923001234567", reason: "x".repeat(1001) }),
+    ).toEqual({ ok: false, code: "invalid", fields: ["reason"] });
+    expect(mocks.adminLiftPhoneBlock).not.toHaveBeenCalled();
   });
 });
 

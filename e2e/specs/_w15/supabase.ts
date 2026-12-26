@@ -116,8 +116,32 @@ export function clearSessionMemory(): void {
 /** Where the on-disk session cache lives (shared by every worker and spec file). */
 export const SESSION_CACHE_FILE = CACHE_FILE;
 
-/** Sign in as one of the seeded test users (cached until shortly before the token expires). */
+const acceptedTerms = new Set<string>();
+
+/** What the consent screen's button does, as the client's own user (no service role). */
+async function acceptCurrentTerms(client: SupabaseClient): Promise<void> {
+  const version = await client.rpc("get_legal_version");
+  const current = (version.data as { version: string }[] | null)?.[0]?.version;
+  if (version.error || !current) throw version.error ?? new Error("no legal version");
+  const { error } = await client.rpc("accept_legal_terms", { p_version: current, p_locale: "en" });
+  if (error) throw error;
+}
+
+/**
+ * Sign in as one of the seeded test users (cached until shortly before the token expires). Nobody
+ * reaches a signed-in page without accepting the current terms (Phase 2.5, G4), so the user accepts
+ * them once per process with their own session, the way the consent screen does.
+ */
 export async function signIn(user: UserKey): Promise<Session> {
+  const session = await signInSession(user);
+  if (!acceptedTerms.has(session.userId)) {
+    await acceptCurrentTerms(session.client);
+    acceptedTerms.add(session.userId);
+  }
+  return session;
+}
+
+async function signInSession(user: UserKey): Promise<Session> {
   const phone = USERS[user];
   const soon = Date.now() / 1000 + 300;
 

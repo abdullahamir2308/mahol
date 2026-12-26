@@ -10,9 +10,11 @@ import {
 } from "@mahol/core";
 import { Badge, EmptyState } from "@mahol/ui";
 import { BadgeCheck } from "lucide-react";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { SearchForm } from "../_components/search-form";
 import { Card } from "../_components/card";
+import { contactInfo } from "@/app/(auth)/account-status/_lib/contact";
+import type { Locale } from "@mahol/i18n";
 import { UserActions } from "./_components/user-actions";
 
 /** People search: by name, the last 4 digits of the phone, or an id; filter by role and status. */
@@ -28,11 +30,12 @@ export default async function UsersPage({
     role: typeof raw.role === "string" && raw.role !== "" ? raw.role : undefined,
     status: typeof raw.status === "string" && raw.status !== "" ? raw.status : undefined,
   });
-  const [t, ta, tc, format, rows] = await Promise.all([
+  const [t, ta, tc, format, locale, rows] = await Promise.all([
     getTranslations("admin.users"),
     getTranslations("admin"),
     getTranslations("admin.common"),
     getFormatter(),
+    getLocale(),
     searchUsers(ctx.client, {
       limit: 50,
       ...(search.q ? { query: search.q } : {}),
@@ -40,6 +43,8 @@ export default async function UsersPage({
       ...(search.status ? { status: search.status } : {}),
     }),
   ]);
+
+  const contact = contactInfo(locale as Locale);
 
   return (
     <div className="flex flex-col gap-5">
@@ -127,6 +132,7 @@ export default async function UsersPage({
                       role={row.role}
                       canChangeStatus={canStatus}
                       canChangeRole={canRole}
+                      contact={contact}
                     />
                   ) : staffBlocked ? (
                     <p className="text-meta text-muted">{t("staffNeedsAdmin")}</p>

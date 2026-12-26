@@ -17,6 +17,9 @@ export const ADMIN_ERROR_KEYS = [
   "starts_in_past",
   "category_requires_women_only",
   "verified_host_required",
+  "invalid_phone",
+  "reason_has_number",
+  "phone_check_unavailable",
   "unknown",
 ] as const;
 export type AdminErrorKey = (typeof ADMIN_ERROR_KEYS)[number];
@@ -39,6 +42,8 @@ const BY_MESSAGE: Record<string, AdminErrorKey> = {
   starts_in_past: "starts_in_past",
   category_requires_women_only: "category_requires_women_only",
   verified_host_required: "verified_host_required",
+  // Phase 2.5: the phone gate cannot work out the number's hash (the server secret is missing).
+  phone_check_unavailable: "phone_check_unavailable",
 };
 
 export function adminErrorKey(error: unknown): AdminErrorKey {

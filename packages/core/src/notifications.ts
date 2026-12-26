@@ -26,6 +26,13 @@ export const NOTIFICATION_TYPES = [
   "verification_decided",
   "report_actioned",
   "plan_created_on_behalf",
+  // Phase 2.5 (G4): moderation notices. A person is told when Mahol warns them, hides something of
+  // theirs or takes a plan down; the members of that plan hear "Mahol cancelled it", never "the host
+  // cancelled". Payloads never name a reporter or hold a moderator note.
+  "moderation_warning",
+  "moderation_message_hidden",
+  "moderation_plan_hidden",
+  "plan_removed",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -56,6 +63,11 @@ export const TYPE_CATEGORY: Record<NotificationType, PrefCategory | null> = {
   report_actioned: null,
   // An ambassador published a plan in the host's name: they must always hear about it.
   plan_created_on_behalf: null,
+  // Safety messages cannot be switched off.
+  moderation_warning: null,
+  moderation_message_hidden: null,
+  moderation_plan_hidden: null,
+  plan_removed: null,
 };
 
 export type NotificationPrefs = Record<PrefCategory, boolean>;
@@ -162,6 +174,15 @@ export function notificationHref(type: string, payload: unknown): string {
       return "/notifications";
     case "plan_created_on_behalf":
       return planId ? `/p/${planId}` : "/notifications";
+    // The guidelines the warning points to; a hidden message was in this plan's chat.
+    case "moderation_warning":
+      return "/guidelines";
+    case "moderation_message_hidden":
+      return planId ? `/p/${planId}/chat` : "/notifications";
+    // The plan is gone for everyone: its page would only say "not found". My plans is the useful place.
+    case "moderation_plan_hidden":
+    case "plan_removed":
+      return "/plans";
     default:
       return planId ? `/p/${planId}` : "/notifications";
   }

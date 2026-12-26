@@ -18,6 +18,7 @@ vi.mock("react", async (importOriginal) => ({
   // One request, one answer: the tests below reset state between cases instead.
   cache: <T>(fn: T) => fn,
 }));
+vi.mock("@/lib/auth-profile-enforce", () => ({ enforceAccountGate: async () => undefined }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("@/lib/auth", () => ({
   getSessionUser: async () => mocks.user,

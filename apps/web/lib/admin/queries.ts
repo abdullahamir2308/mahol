@@ -86,6 +86,13 @@ export interface ReportView {
   targetMessage: MessageTarget | null;
   /** The person an account action would hit: the user, the plan's host or the message's sender. */
   offender: Person | null;
+  /** The reported person deleted their account: nobody is left to warn or suspend (only "ban" the number). */
+  accountDeleted: boolean;
+  /**
+   * The reported thing is no longer there as it was (the account was deleted, or the plan or message
+   * is gone): a kept copy may exist (`admin_view_evidence`, Phase 2.5).
+   */
+  targetGone: boolean;
 }
 
 export async function loadReports(
@@ -156,6 +163,18 @@ export async function loadReports(
         : r.target_type === "plan"
           ? (targetPlan?.host_id ?? null)
           : (targetMessage?.senderId ?? null);
+    const offender = offenderId ? (people.get(offenderId) ?? null) : null;
+    // Nobody is left to warn or suspend: the person deleted their account (the profile is soft-deleted
+    // or gone, or the message's author was cleared).
+    const accountDeleted =
+      r.target_type === "user"
+        ? !targetUser || targetUser.deleted_at !== null
+        : r.target_type === "message" && targetMessage !== null && targetMessage.senderId === null
+          ? true
+          : offender !== null && offender.deleted_at !== null;
+    const targetGone =
+      accountDeleted ||
+      (r.target_type === "plan" ? !targetPlan : r.target_type === "message" && !targetMessage);
     return {
       id: r.id,
       status: r.status,
@@ -172,7 +191,9 @@ export async function loadReports(
       targetUser,
       targetPlan,
       targetMessage,
-      offender: offenderId ? (people.get(offenderId) ?? null) : null,
+      offender,
+      accountDeleted,
+      targetGone,
     };
   });
   return { items, hasMore: page.hasMore };
@@ -392,6 +413,21 @@ export async function loadCategories(client: MaholClient): Promise<LiveRow[]> {
     nameUr: r.name_ur,
     isLive: r.is_live,
   }));
+}
+
+/**
+ * Whether banning a person who deleted their account also bans the live account that uses the same
+ * number (`app_settings.ban_linked_accounts`, admins only: moderators can't read the table, so they
+ * get `null`).
+ */
+export async function loadBanLinkedAccounts(client: MaholClient): Promise<boolean | null> {
+  const { data, error } = await client
+    .from("app_settings")
+    .select("ban_linked_accounts")
+    .eq("id", true)
+    .maybeSingle();
+  if (error) fail(error);
+  return data ? data.ban_linked_accounts : null;
 }
 
 export async function loadRateLimitOverrides(client: MaholClient): Promise<unknown> {

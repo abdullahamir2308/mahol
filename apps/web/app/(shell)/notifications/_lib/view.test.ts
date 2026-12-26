@@ -25,6 +25,7 @@ notify.has = (key: string) => key in CATALOG;
 
 const text: ViewText = {
   notify,
+  brand: "Mahol",
   unknownTitle: "New activity",
   unknownBody: "Open to see what's new.",
 };

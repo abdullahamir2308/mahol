@@ -11,8 +11,11 @@ const BASE = "https://mahol.invalid";
 // Control characters, including tab/CR/LF that browsers strip from URLs.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
-/** Auth pages themselves are never a destination (prevents redirect loops). */
-const AUTH_PATHS = /^\/(?:sign-in|onboarding|auth)(?:[/?#]|$)/;
+/**
+ * Auth pages themselves are never a destination (prevents redirect loops). That includes the terms
+ * screen and the account-status screen (Phase 2.5): they carry their own `next` and unwrap to it.
+ */
+const AUTH_PATHS = /^\/(?:sign-in|onboarding|consent|account-status|auth)(?:[/?#]|$)/;
 
 /**
  * Returns `input` if it is a safe relative path ("/p/123?ref=wa#top"), otherwise `fallback`.

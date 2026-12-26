@@ -4,6 +4,7 @@
  *
  * Payload keys read (all optional; a missing one falls back to a neutral word so a push is never blank):
  *   plan_id, plan_title   crew_id, crew_name   actor_id, actor_name
+ * Moderation notices (Phase 2.5) carry at most plan_id and plan_title: never a reporter or a note.
  * Free text from users (plan titles, names) is cleaned, shortened and wrapped in Unicode isolates so
  * an Urdu name cannot reorder an English sentence or the reverse. Message text is never included.
  */
@@ -27,6 +28,13 @@ const PDI = "\u2069";
 const MAX_VALUE_CHARS = 60;
 const MAX_TITLE_CHARS = 100;
 const MAX_BODY_CHARS = 220;
+
+/**
+ * The brand in each language, for `{brand}` in the catalog. The function can't read the `brand`
+ * namespace (the snapshot holds `notify` only) and the catalogs may not repeat the name, so it lives
+ * here; a unit test compares it with `brand.name` in packages/i18n/messages.
+ */
+export const BRAND_NAME: Record<Locale, string> = { en: "Mahol", ur: "ماحول" };
 
 export function normaliseLocale(locale: string | null | undefined): Locale {
   return locale === "ur" ? "ur" : "en";
@@ -83,6 +91,15 @@ export function notificationUrl(
       return "/notifications";
     case "plan_created_on_behalf":
       return planId ? `/p/${planId}` : "/notifications";
+    // The guidelines a warning points to; a hidden message was in this plan's chat.
+    case "moderation_warning":
+      return "/guidelines";
+    case "moderation_message_hidden":
+      return planId ? `/p/${planId}/chat` : "/notifications";
+    // The plan is gone for everyone: its page would only say "not found". My plans is the useful place.
+    case "moderation_plan_hidden":
+    case "plan_removed":
+      return "/plans";
     default:
       return planId ? `/p/${planId}` : "/notifications";
   }
@@ -120,6 +137,7 @@ export function renderNotification(input: {
     plan: isolate(cleanUserText(payload?.plan_title) || fallback.plan || ""),
     actor: isolate(cleanUserText(payload?.actor_name) || fallback.actor || ""),
     crew: isolate(cleanUserText(payload?.crew_name) || fallback.crew || ""),
+    brand: BRAND_NAME[lang],
   };
 
   return {

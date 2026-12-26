@@ -8,7 +8,7 @@ import {
 } from "../../../../supabase/functions/notify/prefs.ts";
 
 describe("notification types", () => {
-  it("are the 15 types of the Wave 1 contract", () => {
+  it("are the 16 types of the Wave 1 contract and the 4 moderation notices of Phase 2.5", () => {
     expect([...NOTIFICATION_TYPES].sort()).toEqual(
       [
         "request_received",
@@ -27,6 +27,10 @@ describe("notification types", () => {
         "verification_decided",
         "report_actioned",
         "plan_created_on_behalf",
+        "moderation_warning",
+        "moderation_message_hidden",
+        "moderation_plan_hidden",
+        "plan_removed",
       ].sort(),
     );
     expect(isNotificationType("chat_message")).toBe(true);
@@ -37,6 +41,20 @@ describe("notification types", () => {
     const allowed = new Set(["chat", "reminders", "requests", "social", null]);
     for (const type of NOTIFICATION_TYPES)
       expect(allowed.has(TYPE_CATEGORY[type]), type).toBe(true);
+  });
+
+  it("always delivers a moderation notice: people can't switch it off", () => {
+    for (const type of [
+      "moderation_warning",
+      "moderation_message_hidden",
+      "moderation_plan_hidden",
+      "plan_removed",
+    ] as const) {
+      expect(TYPE_CATEGORY[type], type).toBeNull();
+      expect(
+        checkPreferences(type, { chat: false, reminders: false, requests: false, social: false }),
+      ).toEqual({ allowed: true });
+    }
   });
 
   it("exempts exactly reminder_2h and confirm_request from quiet hours", () => {

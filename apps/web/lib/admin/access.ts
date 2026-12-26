@@ -1,5 +1,6 @@
 import { currentPath, getMyProfile, getSessionUser, type MyProfile } from "@/lib/auth";
 import { signInPath } from "@/lib/auth-paths";
+import { enforceAccountGate } from "@/lib/auth-profile-enforce";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { canAccessSection, isStaffRole, type AdminSection, type StaffRole } from "@mahol/core";
 import type { MaholClient } from "@mahol/db";
@@ -62,5 +63,6 @@ export async function getAdminActor(section: AdminSection): Promise<AdminActor> 
   if (!user) return { ok: false, code: "not_authenticated" };
   const ctx = await getAdminContext();
   if (!ctx || !canAccessSection(ctx.role, section)) return { ok: false, code: "forbidden" };
+  await enforceAccountGate();
   return { ok: true, ctx };
 }
