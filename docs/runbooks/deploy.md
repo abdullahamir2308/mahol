@@ -32,7 +32,7 @@ Run it by hand: Actions, Deploy staging, Run workflow (branch `main`). On failur
 
 ## Release to production (manual)
 
-Only the owner can run `release.yml`. It is `workflow_dispatch` only.
+Only the owner can run `release.yml`. It is `workflow_dispatch` only. The first time, follow `infra/MANUAL.md`, "Production, step by step".
 
 1. Check `docs/STATE.md`, that staging is green on the commit you want to ship, and that the on-call person (Abdullah) is available for 30 minutes (§10.6).
 2. Pick the version, for example `v0.1.0` (semver, a leading `v`).
@@ -43,12 +43,62 @@ Only the owner can run `release.yml`. It is `workflow_dispatch` only.
    ```
 
    or Actions, Release, Run workflow from `main`: `mode` release, `tag` and `confirm` both `v0.1.0`.
-4. Job `gate` fails fast unless: the actor is `abdullahamir2308`, the run is from `main`, the tag looks like `v1.2.3`, and `confirm` equals `tag`. This is the software approval used while GitHub Pro is off (see below).
+4. Job `gate` fails fast unless: the actor is `abdullahamir2308`, the run is from `main`, the tag looks like `v1.2.3`, and `confirm` equals `tag`. This is the software approval (see "GitHub protection" below).
 5. Job `verify` checks that the commit is on `main`, that `ci.yml` and `deploy-staging.yml` succeeded for it, lists pending migrations, and enforces the contract rule (a `-- contract:` migration needs the previous release live 24 hours, §10.3). Read its summary.
-6. Job `deploy` (environment `production`) creates the tag, records the latest backup, applies migrations, deploys Edge Functions, builds web with production variables, deploys it without domains, runs the smoke tests against that URL, promotes it, switches the Send SMS hook on if `SEND_SMS_HOOK` is `on`, then watches `/api/health` for 15 minutes. If anything fails after promotion it switches that hook off again, rolls web back and opens a P1 issue. The database is fix-forward.
-7. On success it publishes the GitHub Release with generated notes. Note the previous tag as the rollback target.
+6. Job `staging-fingerprints` prepares the comparison with staging ("Settings for a release").
+7. Job `deploy` (environment `production`) first only looks: settings, project and backup, Auth ("What stops a release early"). Then it creates the tag, applies migrations, deploys Edge Functions, gives `notify`, `purge-verifications` and `send-email` their secrets and checks that each refuses a stranger, builds web with production variables, deploys it without domains, runs the smoke tests against that URL, promotes it, and watches `/api/health` for 15 minutes. If anything fails after promotion it rolls web back, checks that the Send Email hook is still on, and opens a P1 issue. The database is fix-forward.
+8. On success it publishes the GitHub Release with generated notes. Note the previous tag as the rollback target.
 
-Production needs every credential; unlike staging it fails instead of skipping. Environment `production` holds: vars `SUPABASE_PROJECT_REF`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`, `PRODUCTION_URL`, `PRODUCTION_DOMAIN`; secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`, optionally `VERCEL_AUTOMATION_BYPASS_SECRET`. The Send SMS hook's settings are needed only when `SEND_SMS_HOOK` is `on` ("Send SMS hook").
+### Settings for a release
+
+Production needs every setting; unlike staging it stops instead of skipping. `scripts/supabase/check-release-settings.mjs` is the first step and lists by name, never with a value, what is missing, forbidden or the same as on staging.
+
+Most settings are typed once, as variables of the HCP workspace `mahol-production`; Terraform copies them to GitHub, Vercel and Auth. "By hand" means `gh secret set <NAME> --env production`, which asks for the value. Never in chat.
+
+| Name | Where the release reads it | Entered as |
+|---|---|---|
+| `SUPABASE_ACCESS_TOKEN`, `VERCEL_TOKEN` | GitHub secret | by hand |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | GitHub secret; needed when the Vercel project protects its deployments (the default) | by hand, from Vercel: Project, Settings, Deployment Protection, Protection Bypass for Automation |
+| `SUPABASE_PROJECT_REF`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`, `PRODUCTION_URL`, optional `PRODUCTION_DOMAIN` | GitHub variable | `supabase_project_ref`, (made by Terraform), `vercel_team`, `base_url`, `domain` |
+| `SUPABASE_PLAN` | GitHub variable, `free` or `pro` | `supabase_plan`, default `free` |
+| `SUPABASE_DB_PASSWORD`, `SUPABASE_SECRET_KEY` | GitHub secret | `supabase_database_password`, `supabase_secret_key` |
+| `RATE_LIMIT_PEPPER`, `PURGE_SECRET`, `NOTIFY_SECRET` | GitHub secret | `rate_limit_pepper`, `purge_secret`, `notify_secret`: each a new `openssl rand -hex 32` |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (secrets), `VAPID_SUBJECT` (variable) | GitHub | `vapid_public_key`, `vapid_private_key`, `vapid_subject`: a new pair from `pnpm --filter @mahol/web vapid:generate` |
+| `SEND_EMAIL_HOOK` (`on`), `EMAIL_PROVIDER`, `EMAIL_FROM` | GitHub variable | (always `on`), `email_provider` (default `resend`), `email_from` |
+| `SEND_EMAIL_HOOK_SECRET`, `RESEND_API_KEY` | GitHub secret; the first also in Auth | `send_email_hook_secret`, `resend_api_key` |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `APP_ENV`, `NEXT_PUBLIC_APP_ENV` | Vercel | `supabase_publishable_key`, `supabase_anon_key`; the rest is derived |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Vercel, and Auth | `google_client_id` |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `LOG_HASH_SALT` | Vercel | `turnstile_site_key`, `turnstile_secret_key`, `log_hash_salt` |
+| Optional: `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, PostHog and Sentry keys | GitHub, Vercel | `sentry_*`, `posthog_*` |
+| **Never in production** | | `SMOKE_BYPASS_SECRET`, `FLAG_OVERRIDES`, `ENABLE_DEBUG_ROUTES`, test OTP numbers, the seed |
+| Off in production | | `SEND_SMS_HOOK` and its settings ("Phone codes in production") |
+
+**Compared with staging.** GitHub shows a job the secrets of one environment only, so job `staging-fingerprints` turns staging's into fingerprints and the next job compares. The logs of this public repository show those fingerprints, so they are salted anew in every run, slow to compute and cut to 40 bits: they say "the same" and don't help to guess a value. The access tokens and `VERCEL_ORG_ID` belong to the account and may be the same. What lives only in Vercel (Turnstile secret, log salt) can't be read back, so there only the names are checked.
+
+### What stops a release early
+
+All of this is read-only and runs before the tag, so nothing has changed when it stops.
+
+| Step | Stops when |
+|---|---|
+| Check the settings of this release | a setting is missing, forbidden or staging's |
+| Check the production project and its backup | the project is paused or unhealthy; it holds the demo data; `SUPABASE_PLAN` isn't the real plan; on `free` there is no good backup |
+| Check that nobody can sign up past our rules | sign-ups are open without the Before User Created hook; Google or e-mail sign-in is off; the Send Email hook is off or points elsewhere; phone sign-in is on without `SEND_SMS_HOOK=on`; Auth has test numbers; something is confirmed without a code |
+| Check that this release has the send-email function | `supabase/functions/send-email` isn't in the commit |
+
+**A paused project.** Supabase pauses a free project after about a week with little activity. Dashboard, open `mahol-prod`, Restore project, wait until it is healthy (minutes), run the release again.
+
+### Backup before a release
+
+- **Free plan** (`SUPABASE_PLAN=free`): Supabase makes no backups. A release needs a run of our own `backup.yml` on `main` that started in the last 24 hours and succeeded. If it is older: `gh workflow run backup.yml --ref main`, wait for green, run the release again. `backup.yml` must fail, never skip, when it stored nothing, because its green run is the proof.
+- **Pro plan:** Supabase's latest finished backup goes into the run summary. None is a warning, for example on the day of the upgrade.
+- **The very first release** has nothing to back up: no account exists yet, and the summary says so.
+- After an upgrade set `supabase_plan = "pro"` and apply. A release stops while the setting and the real plan differ.
+
+### After the first release
+
+1. In the SQL editor: `update public.app_settings set sms_sends_per_hour = 0;`. A second lock: no SMS goes out even if phone sign-in is switched on by mistake. Releases warn while it isn't 0.
+2. Switch the Before User Created hook on, and only then allow sign-ups (`infra/MANUAL.md`, "Production, step by step").
 
 ### Sign-in protection: Turnstile and the OTP limiter (W2.5)
 
@@ -59,7 +109,7 @@ Production needs every credential; unlike staging it fails instead of skipping. 
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Vercel project env (build time) | `mahol-staging`, production target | `mahol`, production target |
 | `TURNSTILE_SECRET_KEY` | Vercel project env (runtime) | same | same |
 | `SUPABASE_SECRET_KEY` | GitHub Environment secret, passed at deploy with `vercel deploy --env` | secret in `staging` (a warning when missing; OTP then answers 503) | secret in `production`, or the Vercel project env; `release.yml` fails without either |
-| `RATE_LIMIT_PEPPER` | GitHub Environment secret, passed the same way | optional | optional (recommended) |
+| `RATE_LIMIT_PEPPER` | GitHub Environment secret, passed the same way | optional | required |
 | `APP_ENV` | set by the workflow at deploy (`--env`) | `staging` | `production` |
 | `SMOKE_BYPASS_SECRET` | GitHub Environment secret (32+ characters), passed at deploy with `vercel deploy --env` and to the smoke tests | secret in `staging`; without it the sign-in smoke tests skip (notice) | never set, never passed; the app ignores it unless `APP_ENV=staging` |
 
@@ -67,33 +117,24 @@ Production needs every credential; unlike staging it fails instead of skipping. 
 
 NEXT_PUBLIC values are inlined at build time and differ per environment, so production is built with production variables from the same commit. It does not promote the staging build (this deviates from the wording of §7.4 step 5 and is intentional).
 
-## GitHub free plan: what is not enforced, and the manual steps for later
+## GitHub protection: free, not switched on
 
-On a private repository the free plan cannot do branch protection or required reviewers (the API answers 403). Until GitHub Pro is enabled:
+The repository is public, and for public repositories required reviewers on an environment and branch protection on `main` are free (checked 2026-12-26: GitHub's docs say so, and the branch protection API answers "Branch not protected" instead of the 403 it gave while the repository was private). Nothing is switched on. Until Abdullah does:
 
-- `main` is protected only by discipline: never push to it, always PR, merge only when `CI passed` is green. CODEOWNERS routes review requests to Abdullah but does not block merges.
-- `release.yml` uses the software gate above. `environment: production` is still on the jobs, so enabling reviewers later adds a real approval without editing the workflow.
-- The Terraform resources exist but are off: `manage_github_branch_protection` and `manage_github_environment_protection` (default `false`).
+- `main` is protected only by discipline: always a PR, merge only when `CI passed` is green. CODEOWNERS asks for a review but doesn't block a merge.
+- `release.yml` has only its software gate. `environment: production` is on its jobs, so required reviewers add a real approval without a change here.
+- If the repository becomes private again, both need GitHub Pro.
 
-When Abdullah enables GitHub Pro, do either of the following.
+To switch them on:
 
-**Option A, Terraform:** in the HCP workspaces set `manage_github_branch_protection = true` (staging root only), `manage_github_environment_protection = true` and `github_reviewer_user_ids = [<numeric id of abdullahamir2308>]` (find it with `gh api users/abdullahamir2308 --jq .id`), then review and apply by hand (`infra/README.md`).
+1. **Approval for production.** Terraform: workspace `mahol-production`, `manage_github_environment_protection = true` and `github_reviewer_user_ids = [<id>]` (`gh api users/abdullahamir2308 --jq .id`), review, apply. Or by hand: Settings, Environments, `production`: Required reviewers, add Abdullah (leave "Prevent self-review" off, there is only one person); Deployment branches: `main` only.
+2. **`main`.** By hand, because the staging root isn't applied: Settings, Branches, rule for `main`: require a pull request (0 approvals while there is one maintainer), require the check `CI passed`, linear history, no force pushes, no deletion.
 
-**Option B, by hand in the GitHub UI:**
-
-1. Settings, Branches, Add branch ruleset (or classic rule) for `main`:
-   - Require a pull request before merging; required approvals 0 while Abdullah is the only maintainer (the author cannot approve their own PR), and tick Require review from Code Owners once a second reviewer exists.
-   - Require status checks to pass: add `CI passed`; require branches to be up to date.
-   - Require linear history; block force pushes; block deletions.
-2. Settings, Environments, `production`: Required reviewers add Abdullah; Deployment branches limit to `main`.
-3. Settings, Environments, `staging`: leave open, deployment branches `main`.
-4. Settings, Code security: enable Dependabot alerts (free) and, if GHAS is bought, dependency review and CodeQL (docs/ops.md §7.2 `security` row).
-
-Afterwards, keep the software gate: it is cheap and stops accidental runs.
+Keep the software gate afterwards: it is cheap and stops accidental runs.
 
 ## Infrastructure changes
 
-Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dummy variables on every PR that touches `infra/`. Applying is done by Abdullah from HCP Terraform or his own shell, staging first, then production. No workflow and no session applies infrastructure.
+Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dummy variables on every PR that touches `infra/`. Only production is applied, by Abdullah, from HCP Terraform or their own shell (`infra/MANUAL.md`). The staging root describes what exists and is only planned. No workflow and no session applies infrastructure.
 
 ## Auth hooks (each hosted project)
 
@@ -104,18 +145,57 @@ Terraform lives in `infra/` (`infra/README.md`). CI validates and plans with dum
   - The script refuses any `--env` other than `staging`, and uses an **allow-list**: the project's name (from the Management API) must contain "staging" (`mahol-staging` does); a missing or other name exits 2 before anything is read or changed. `--check-project` runs only that check; CI runs it before the seed. Test OTPs must never reach production.
   - Check without changing anything (needs a token in the environment, never pasted in chat): `SUPABASE_PROJECT_REF=<ref> STAGING_URL=<url> node scripts/supabase/hosted-auth-config.mjs --env staging --dry-run`.
   - If test OTP sign-in stops working on staging after a long pause in deploys, the 90-day window lapsed: run Deploy staging.
-- **Production: by hand** (or Terraform: the production root's `before_user_created_hook` is `false` until the first release has run the migrations that create the hook function, then `true`; order in `infra/MANUAL.md`). No test OTPs, a real Twilio Verify account:
+- **Production: Terraform** (`infra/envs/production`): Google and e-mail on, phone off, the Send Email hook on, no test OTPs, Auth's own limits. `release.yml` only checks these settings and refuses a release when one is wrong.
 
-1. **Before User Created** → Postgres function `private.hook_before_user_created` (Dashboard → Authentication → Hooks). Rejects new accounts whose phone isn't from an enabled country, and enforces invite-only sign-up.
-2. **Send SMS** → the `send-sms` Edge Function, set by `release.yml` ("Send SMS hook" below). Never point it at the Postgres function `private.hook_send_sms`: that one is for local and CI and can't deliver anything. Also:
+1. **Before User Created** → Postgres function `private.hook_before_user_created`. Decides who may create an account, also while sign-up is invite-only. Off (`before_user_created_hook = false`) until the first release has run the migrations that create the function; order in `infra/MANUAL.md`.
+2. **Send Email** → the `send-email` Edge Function ("Send Email hook" below). On from the first apply.
+3. **Send SMS** → only with phone codes ("Phone codes in production" below), set by `release.yml`. Never point it at the Postgres function `private.hook_send_sms`: that one is for local and CI and can't deliver anything. Then also:
    - set the provider's own country limit to Pakistan only as soon as an account exists (Twilio: Messaging, Geo permissions). When a country is enabled in `allowed_phone_countries`, add it there in the same change;
-   - raise the per-IP "sign-ups and sign-ins" (1000) and "token verifications" (300) limits as on staging (W2.8 M4), and set the hourly SMS limit to 30. `release.yml` raises and lowers that one with the hook ("Hourly message limit" below); don't raise it by hand.
+   - set the hourly SMS limit to 30. `release.yml` raises and lowers that one with the hook ("Hourly message limit" below); don't raise it by hand.
 
-Terraform parity: `infra/modules/supabase_project` sets the same Before User Created keys (variable `before_user_created_hook`, default `true`) and allows `test_otp` only on a project whose name contains "staging". It does not set the test OTP expiry, so if HCP Terraform is applied to staging, re-run Deploy staging afterwards.
+Terraform parity: `infra/modules/supabase_project` sets the same Before User Created keys (variable `before_user_created_hook`, default `true`), the per-IP limits (1000 and 300, as on staging), and allows `test_otp` only on a project whose name contains "staging". It does not set the test OTP expiry, so if HCP Terraform is applied to staging, re-run Deploy staging afterwards.
 
 Enabling a country is a data change by an admin: `update public.allowed_phone_countries set enabled = true where iso_code = 'AE';` (insert the row first if it is missing, with its `national_pattern` and `national_max_digits`). Add `auth.countries.<name_key>` strings to both catalogs first; until then the sign-in page shows the ISO code and a generic hint.
 
+## Send Email hook
+
+Supabase's own address for codes can be called by anyone with the public key. So Auth doesn't send e-mail itself: it asks the Edge Function `send-email`, which sends only what our own page asked for (built in Phase 2.6, R8). **Without the hook Supabase sends by itself, past our limits**, so the hook and sign-in by e-mail are always on or off together, and nothing in a release or rollback switches it off.
+
+| Setting | Staging | Production |
+|---|---|---|
+| `SEND_EMAIL_HOOK` (GitHub variable) | not set: Auth's e-mail settings stay as they are, with a notice. `on`: the deploy sets them up, and fails when the function or the secret is missing. `off`: hook and e-mail sign-in off together | must be `on` |
+| `SEND_EMAIL_HOOK_SECRET` (GitHub secret) | needed with `on` | required; Terraform gives the same value to Auth |
+| `EMAIL_PROVIDER` (GitHub variable) | `disabled` when not set: nothing can be delivered | a real adapter, `resend` |
+| `EMAIL_FROM` (variable), `RESEND_API_KEY` (secret) | needed with `resend` | required |
+| `GOOGLE_CLIENT_ID` (GitHub variable) | optional: switches Google sign-in on and goes into the build as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | not used; Terraform sets it in Auth and Vercel |
+
+The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`. It must answer an unsigned call with HTTP 401 `{"error":"unauthorized"}`; `scripts/supabase/check-functions-ready.mjs send-email` checks that, and that Auth's hook is on and points at it. It runs before the web is built, after a failed release and at the end of a rollback.
+
+**Who sets the hook.** Staging: `hosted-auth-config.mjs` on each deploy. Production: Terraform, before the first release. The function doesn't exist then, which is safe: Auth can't send anything, and sign-ups are off.
+
+**Turn it on for staging:** `echo "v1,whsec_$(openssl rand -base64 32)" | gh secret set SEND_EMAIL_HOOK_SECRET --env staging`, `gh variable set SEND_EMAIL_HOOK --env staging --body on`, then Deploy staging.
+
+**Rotate production's secret:** new value in the workspace variable `send_email_hook_secret`, apply, then a release at once. Codes by e-mail fail between the two; Google keeps working.
+
+**Auth's own limit** (`rate_limit_email_sent`) is 1,000,000 an hour behind the hook. Auth counts calls that the hook refuses too, so a low limit would let anyone block real codes. The limit that counts is ours, in the database.
+
+## Phone codes in production
+
+Off: production sends no codes by phone. The code, staging's 8 test numbers and the tests stay. To bring them back:
+
+1. A provider adapter exists ("Message provider" below), and its account is limited to Pakistan with a spending limit.
+2. `gh secret set SEND_SMS_HOOK_SECRET --env production`, `gh variable set SMS_PROVIDER --env production --body <adapter>`, and `gh secret set SMS_HOOK_PROBE_PHONE --env production` ("Hourly message limit").
+3. Workspace variable `phone_sign_in = true`, apply. This one switch turns Auth's phone provider on and sets `SEND_SMS_HOOK` to `on`.
+4. SQL editor: `update public.app_settings set sms_sends_per_hour = 30;`.
+5. A release. It switches the Send SMS hook on.
+
+**Know this before you do it:** a failed release and every rollback switch the Send SMS hook off (below), and then Auth sends through its own SMS provider. Without one that works, nobody gets a code by phone until the next good release. Google and e-mail are not affected.
+
+To switch them off again: `phone_sign_in = false`, apply, limit back to 0.
+
 ## Send SMS hook
+
+In production this section applies only with phone codes switched on.
 
 Supabase's own `/auth/v1/otp` can be called by anyone with the public key, past Turnstile and our limits. So Auth doesn't send codes itself: it asks the Edge Function `send-sms`, which delivers only what our `POST /auth/otp` announced.
 
@@ -279,14 +359,16 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 | Sign-in says "Too many tries" to people who hardly tried | `send-sms` logs `send_cap_reached` (our hourly limit), or the web logs `auth.otp.send_failed` with nothing in `send-sms` (Auth's own) | "Hourly message limit" |
 | A log says `ACTION NEEDED: Auth's hourly SMS limit could not be lowered` | the Management API didn't answer, or the token lacks access | set it to 30 in the dashboard at once (Authentication, Rate Limits) |
 | `/auth/otp` answers 503 with `auth.otp.allowance_refused` in the web logs | the allowance couldn't be written: wrong or missing `SUPABASE_SECRET_KEY`, or the database is down | fix the key, redeploy |
-| "Check that nobody can sign up past our rules" stops a release | the message names it: sign-ups are allowed while the Before User Created hook is off, phone confirmations are off, or the server key is refused. Nothing has changed yet | `infra/MANUAL.md`, Supabase, "Production Auth hooks"; then run the release again |
+| "Check that nobody can sign up past our rules" stops a release | the message names the Auth setting that is wrong, or the server key is refused. Nothing has changed yet | "What stops a release early"; apply Terraform or correct the setting, then run the release again |
+| "Check the settings of this release" stops a release | the names are in the log | "Settings for a release" |
+| "Check the production project and its backup" stops a release | paused project, no backup, wrong `SUPABASE_PLAN` | "What stops a release early", "Backup before a release" |
+| "Check that the Send Email hook is still on" fails | somebody switched it off, or `send-email` has no secret | at once in the dashboard: Authentication, Hooks, Send Email on. Then apply Terraform and run a release |
 | Staging warns "SUPABASE_SECRET_KEY refused" | the stored value is not a working key (one likely cause: the Supabase CLI prints secret keys masked, so a copy from there never works) | dashboard, Project Settings, API Keys: copy the secret key, then `gh secret set SUPABASE_SECRET_KEY --env staging` and paste it at the prompt. Until then the deploy uses `SUPABASE_SERVICE_ROLE_KEY` |
 | Release stops at "Check the Send SMS hook settings" | `SEND_SMS_HOOK` is `on`, and `SEND_SMS_HOOK_SECRET` is missing, `SMS_PROVIDER` is missing, `disabled` or `test`, or production Auth has a test OTP number | the message names it. To ship without the hook, delete the variable `SEND_SMS_HOOK` |
 | "Turn the Send SMS hook off" fails in a release or rollback | the Management API didn't answer, or the token lacks access; the hook also stays on when Auth's limit couldn't be lowered | in the dashboard at once: Authentication, Rate Limits, SMS messages per hour to 30, then Authentication, Hooks, Send SMS off. With an older web live, every sign-in is refused until then |
 | `gate` fails with "only abdullahamir2308" | wrong account ran it | run it as the owner |
 | `gate` fails with "run from main" | picked a feature branch in the UI | choose `main` |
 | `verify` says no successful `deploy-staging.yml` for the SHA | staging deploy skipped (credentials missing) or failed | fix staging credentials, run Deploy staging on that commit |
-| `deploy` says missing production configuration | environment vars or secrets not set | set them (`infra/MANUAL.md`), rerun |
 | Staging deploy shows notices "skipped" | secrets not set yet | expected until `SUPABASE_ACCESS_TOKEN` and Vercel secrets are added |
 | `db push` says `connect ECONNREFUSED 127.0.0.1:54322` | the command ran without `--remote`, so the CLI aimed at a local database; keep `--remote` after `supabase link` |
 | `supabase db push` asks for a password | `SUPABASE_DB_PASSWORD` missing or wrong | re-set the environment secret |
@@ -295,4 +377,4 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 | Test number sign-in fails on staging with "invite-only" | not seeded yet, or `public_signup` was turned off | check the seed step's notice; `select public_signup from public.app_settings;` |
 | Seed step fails with a duplicate key | partial manual re-seed (demo interests still there) | follow the re-seed steps in "Staging demo data" |
 
-Unverified until the Vercel project exists (first staging run will confirm): `vercel deploy --target=staging` for a custom environment, the `--skip-domain` plus `promote` flow, `vercel rollback`, and filtering deployments by `meta-release`. Fix the workflow if the CLI behaves differently.
+Unverified until the first production release: the `--skip-domain` plus `promote` flow, `vercel rollback`, and filtering deployments by `meta-release`. Fix the workflow if the CLI behaves differently.

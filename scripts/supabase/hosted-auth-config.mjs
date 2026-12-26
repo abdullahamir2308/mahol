@@ -11,6 +11,11 @@
 // Send SMS hook (optional; without it the hook settings are left alone):
 //   SEND_SMS_HOOK_SECRET   `v1,whsec_<base64>` (never printed): points Auth at the send-sms function
 //   SEND_SMS_HOOK=off      switches the hook off instead, whatever the secret says
+// Sign-in by e-mail and with Google (optional; without them those settings are left alone):
+//   SEND_EMAIL_HOOK=on     with SEND_EMAIL_HOOK_SECRET (`v1,whsec_<base64>`, never printed): e-mail codes on,
+//                          sent by the send-email function
+//   SEND_EMAIL_HOOK=off    hook and e-mail sign-in off together: without the hook Supabase would send by itself
+//   GOOGLE_CLIENT_ID       Google on, for this OAuth client
 //
 // Auth's hourly SMS limit follows the hook (auth-sms-cap.mjs): high only once the hook is on, the
 // function has refused a signed call and Auth itself a direct one, 30 in every other case, also after a failure half way.
@@ -50,6 +55,11 @@ export const HOOK_SECRET_SHAPE = /^v1,whsec_[A-Za-z0-9+/]{32,86}={0,2}$/;
  * A higher value set by hand is kept.
  */
 export const AUTH_PER_IP_RATE_LIMITS = { rate_limit_otp: 1000, rate_limit_verify: 300 };
+/**
+ * Auth's hourly limit for e-mails behind the Send Email hook. As for SMS, Auth counts the calls that the hook
+ * refuses too, so a low limit would let anyone block real codes; the limit that counts is ours.
+ */
+export const EMAIL_RATE_LIMIT_BEHIND_HOOK = 1_000_000;
 /** Test OTPs expire; CI keeps pushing the date out, so they lapse if staging deploys stop. */
 export const TEST_OTP_VALID_DAYS = 90;
 export const TEST_OTP_REFRESH_DAYS = 30;
@@ -210,24 +220,31 @@ export function usesPlaceholderSms(auth) {
  * The hook keys that differ. The API may give the secret back as it is, hashed, or not at all; anything
  * we don't recognise is written again, which is harmless.
  */
-export function sendSmsHookPatch(current, { uri, secret }) {
+function hookPatch(hook, current, { uri, secret }) {
   const patch = {};
-  if (current.hook_send_sms_enabled !== true) patch.hook_send_sms_enabled = true;
-  if (current.hook_send_sms_uri !== uri) patch.hook_send_sms_uri = uri;
-  const stored = current.hook_send_sms_secrets;
-  if (stored !== secret && stored !== createHash("sha256").update(secret).digest("hex")) {
-    patch.hook_send_sms_secrets = secret;
-  }
+  if (current[`${hook}_enabled`] !== true) patch[`${hook}_enabled`] = true;
+  if (current[`${hook}_uri`] !== uri) patch[`${hook}_uri`] = uri;
+  if (!isStoredSecret(current[`${hook}_secrets`], secret)) patch[`${hook}_secrets`] = secret;
   return patch;
 }
+export const isStoredSecret = (stored, secret) =>
+  stored === secret || stored === createHash("sha256").update(secret).digest("hex");
+export const sendSmsHookPatch = (current, wanted) => hookPatch("hook_send_sms", current, wanted);
+
+export const sendEmailHookUri = (ref) => `https://${ref}.supabase.co/functions/v1/send-email`;
+export const sendEmailHookActive = (auth, ref) =>
+  auth?.hook_send_email_enabled === true && auth.hook_send_email_uri === sendEmailHookUri(ref);
 
 /**
  * The smallest PATCH body that brings `current` (GET /config/auth) to the staging settings, all but the
  * hourly SMS limit (auth-sms-cap.mjs).
  * Empty object = already up to date. Never touches a real SMS provider. `sendSmsHook` is
- * `{ uri, secret }`, "off", or undefined to leave an HTTP Send SMS hook alone.
+ * `{ uri, secret }`, "off", or undefined to leave an HTTP Send SMS hook alone; `sendEmailHook` the same.
  */
-export function desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook }) {
+export function desiredPatch(
+  current,
+  { siteUrl, testOtp, now, sendSmsHook, sendEmailHook, googleClientId },
+) {
   const patch = {};
   const set = (key, value) => {
     if (current[key] !== value) patch[key] = value;
@@ -269,6 +286,22 @@ export function desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook }) {
     (sendSmsHook === "off" || /^pg-functions:/.test(current.hook_send_sms_uri ?? ""))
   ) {
     patch.hook_send_sms_enabled = false;
+  }
+
+  if (sendEmailHook === "off") {
+    set("external_email_enabled", false);
+    set("hook_send_email_enabled", false);
+  } else if (sendEmailHook) {
+    Object.assign(patch, hookPatch("hook_send_email", current, sendEmailHook));
+    set("external_email_enabled", true);
+    set("mailer_autoconfirm", false);
+    set("mailer_otp_length", 6);
+    set("rate_limit_email_sent", EMAIL_RATE_LIMIT_BEHIND_HOOK);
+  }
+  if (googleClientId) {
+    set("external_google_enabled", true);
+    set("external_google_client_id", googleClientId);
+    set("external_google_skip_nonce_check", false);
   }
 
   for (const [key, min] of Object.entries(AUTH_PER_IP_RATE_LIMITS)) {
@@ -377,8 +410,9 @@ export async function run({
 } = {}) {
   const token = env.SUPABASE_ACCESS_TOKEN ?? "";
   const hookSecret = env.SEND_SMS_HOOK_SECRET ?? "";
-  // Belt and braces: whatever is printed, the token and the hook secret never are.
-  const scrub = scrubber(token, hookSecret);
+  const emailHookSecret = env.SEND_EMAIL_HOOK_SECRET ?? "";
+  // Belt and braces: whatever is printed, the token and the hook secrets never are.
+  const scrub = scrubber(token, hookSecret, emailHookSecret);
   const log = (text) => stdout(scrub(text));
   const fail = (text) => stderr(scrub(`hosted-auth-config: ${text}`));
 
@@ -405,6 +439,8 @@ export async function run({
   const ref = env.SUPABASE_PROJECT_REF ?? "";
   let siteUrl;
   let sendSmsHook;
+  let sendEmailHook;
+  const googleClientId = (env.GOOGLE_CLIENT_ID ?? "").trim();
   try {
     if (!token) throw new UsageError("SUPABASE_ACCESS_TOKEN is not set");
     if (!/^[a-z0-9]{20}$/.test(ref)) throw new UsageError("SUPABASE_PROJECT_REF is missing or malformed");
@@ -422,6 +458,19 @@ export async function run({
           throw new UsageError("SEND_SMS_HOOK_SECRET must look like v1,whsec_<base64>");
         }
         sendSmsHook = { uri: sendSmsHookUri(ref), secret: hookSecret };
+      }
+      if (!["", "on", "off"].includes(env.SEND_EMAIL_HOOK ?? "")) {
+        throw new UsageError("SEND_EMAIL_HOOK must be on, off or empty");
+      }
+      if (env.SEND_EMAIL_HOOK === "off") sendEmailHook = "off";
+      else if (env.SEND_EMAIL_HOOK === "on") {
+        if (!HOOK_SECRET_SHAPE.test(emailHookSecret)) {
+          throw new UsageError("SEND_EMAIL_HOOK_SECRET must look like v1,whsec_<base64>");
+        }
+        sendEmailHook = { uri: sendEmailHookUri(ref), secret: emailHookSecret };
+      }
+      if (googleClientId && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(googleClientId)) {
+        throw new UsageError("GOOGLE_CLIENT_ID must end in .apps.googleusercontent.com");
       }
     }
   } catch (err) {
@@ -454,7 +503,7 @@ export async function run({
     }
 
     const testOtp = await readTestOtp(configPath);
-    const patchOf = (current) => desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook });
+    const patchOf = (current) => desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook, sendEmailHook, googleClientId });
     const showPatch = (current, patch) => {
       log(`Auth config changes (${Object.keys(patch).length}):`);
       for (const line of diffLines(current, patch)) log(line);
@@ -467,6 +516,7 @@ export async function run({
       );
     };
     if (!sendSmsHook) log("Send SMS hook: SEND_SMS_HOOK_SECRET is not set, left as it is.");
+    if (!sendEmailHook) log("Send Email hook: SEND_EMAIL_HOOK is not set, left as it is.");
 
     if (args.dryRun) {
       const current = await request("GET", `/v1/projects/${ref}/config/auth`);

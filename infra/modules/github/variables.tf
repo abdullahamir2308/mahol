@@ -21,11 +21,10 @@ variable "environment_secrets" {
   sensitive   = true
 }
 
-# Protection is OFF by default: required reviewers, wait timers and branch protection on a private
-# repository need GitHub Pro (the API answers 403 on the free plan). The manual steps for when Pro
-# is enabled are in docs/runbooks/deploy.md.
+# Protection is OFF by default. The repository is public, so required reviewers and branch protection are
+# free (checked 2026-12-26); on a private repository both need GitHub Pro. docs/runbooks/deploy.md.
 variable "manage_environment_protection" {
-  description = "Manage required reviewers on the environment. Needs GitHub Pro for a private repository."
+  description = "Manage required reviewers on the environment. Free for a public repository."
   type        = bool
   default     = false
 }
@@ -37,7 +36,7 @@ variable "reviewer_user_ids" {
 }
 
 variable "manage_branch_protection" {
-  description = "Manage branch protection on the default branch. Needs GitHub Pro for a private repository. Set in ONE root only (staging)."
+  description = "Manage branch protection on the default branch. Free for a public repository. Set in ONE root only (staging)."
   type        = bool
   default     = false
 }

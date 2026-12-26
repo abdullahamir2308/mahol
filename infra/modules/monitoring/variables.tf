@@ -76,3 +76,15 @@ variable "sign_in_alert_by_call" {
   type        = bool
   default     = false
 }
+
+variable "heartbeat" {
+  description = "Create the heartbeat for the background jobs."
+  type        = bool
+  default     = false
+}
+
+variable "heartbeat_paused" {
+  description = "Keep the heartbeat silent. False only once the database job that reports in is running."
+  type        = bool
+  default     = true
+}

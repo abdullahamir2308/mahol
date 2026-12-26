@@ -7,12 +7,12 @@ Implements docs/ops.md §7. How the workflows fit together, how to test a workfl
 | File | Trigger | Purpose |
 |---|---|---|
 | `.github/workflows/ci.yml` | every PR, push to `main` | static, gitleaks, unit, db, build, e2e smoke, aggregate `CI passed` |
-| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, Edge Functions, notification secrets and Vault, staging Auth config (test OTPs, hooks), first-run demo seed, Vercel staging deploy, smoke, revert and issue on failure |
+| `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, Edge Functions, notification secrets and Vault, `send-email` secrets (opt-in), staging Auth config (test OTPs, hooks), first-run demo seed, Vercel staging deploy, smoke, revert and issue on failure |
 | `.github/workflows/release.yml` | manual only (`workflow_dispatch`) | production release and rollback behind the software gate |
 | `.github/workflows/infra.yml` | PRs and pushes touching `infra/`; manual | `terraform fmt -check`, `validate`, plan (dummy variables); real plan when HCP is configured |
 | `.github/dependabot.yml` | weekly | npm, GitHub Actions, Terraform updates, grouped |
 
-Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm install --frozen-lockfile`, Turborepo cache), `.github/scripts/supabase.sh` (one way to run the Supabase CLI), `.github/scripts/release-gate.sh` (release gate), `packages/config/ci/*.mjs` (bundle and migration guards), `scripts/supabase/hosted-auth-config.mjs` (hosted Auth settings through the Management API, staging only; `deploy.md`, "Auth hooks").
+Shared pieces: `.github/actions/setup` (pnpm, Node from `.nvmrc`, cached, `pnpm install --frozen-lockfile`, Turborepo cache), `.github/scripts/supabase.sh` (one way to run the Supabase CLI), `.github/scripts/release-gate.sh` (release gate), `packages/config/ci/*.mjs` (bundle and migration guards), `scripts/supabase/hosted-auth-config.mjs` (hosted Auth settings through the Management API, staging only; `deploy.md`, "Auth hooks"), and the read-only checks of a release: `check-release-settings.mjs`, `check-production-project.mjs`, `check-production-auth.mjs`, `check-functions-ready.mjs` (`deploy.md`, "What stops a release early").
 
 ### ci.yml jobs
 
@@ -55,29 +55,34 @@ Every workflow change is tested before merge:
 
    On Windows Git Bash prefix `MSYS_NO_PATHCONV=1`.
 2. **Run the logic that is not YAML.** Gate and guard logic lives in scripts with unit tests: `packages/config/ci/*.test.mjs` runs `release-gate.sh`, `check-client-bundle.mjs` and `lint-migrations.mjs` (`pnpm test`). Root `scripts/` use plain `node:test` with a mocked `fetch`: `node --test "scripts/**/*.test.mjs"`. They run in `ci.yml` job `unit` (step "Root script tests") on every PR, without any secret.
-3. **Run it for real on the PR.** `ci.yml` and `infra.yml` run on the pull request that changes them, so the PR's own checks are the dry run. For `deploy-staging.yml` use Run workflow on the branch (staging steps skip themselves when credentials are missing). `release.yml` can only be exercised by its gate: dispatching it with a wrong `confirm` must fail in job `gate`.
+3. **Run it for real on the PR.** `ci.yml` and `infra.yml` run on the pull request that changes them, so the PR's own checks are the dry run. For `deploy-staging.yml` use Run workflow on the branch (staging steps skip themselves when credentials are missing). `release.yml` can only be exercised by its gate: dispatching it with a wrong `confirm` must fail in job `gate`. Its other steps are run with bash against stubs in `scripts/supabase/send-email-hook.test.mjs` and `apps/web/tests/{notify,send-sms}/workflow.test.ts`.
 4. **Optional, local:** [`act`](https://github.com/nektos/act) can run `ci.yml` jobs in Docker (`act -j unit`). It is not required and cannot run the `db`, Docker-in-Docker or Vercel steps faithfully.
 
 Terraform: `cd infra/envs/<env> && terraform init -backend=false && terraform validate && terraform plan -var-file=ci.example.tfvars` (`infra/README.md`).
 
 ## Configuration reference
 
-GitHub Environments `staging` and `production` (Settings, Environments). Variables are `vars.*`, secrets are `secrets.*`.
+GitHub Environments `staging` and `production` (Settings, Environments). For production, `deploy.md`, "Settings for a release" is the full list, with where each value is entered. Variables are `vars.*`, secrets are `secrets.*`.
 
 | Name | Kind | staging | production | Used by |
 |---|---|---|---|---|
 | `SUPABASE_PROJECT_REF` | var | yes | yes | migrations, functions |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | yes | reference copies for builds and tests |
+| `SUPABASE_PLAN` | var | no | yes, `free` or `pro` | whether a release needs our own backup |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | no (in Vercel only) | reference copies for builds and tests |
 | `SUPABASE_ACCESS_TOKEN` | secret | yes | yes | `supabase link`, `db push`, `db query` (seed), Management API (staging Auth config), backups API |
 | `SUPABASE_DB_PASSWORD` | secret | yes | yes | `db push` |
-| `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | yes | server side only, never the client: tests, and the web app's runtime (OTP limits, sign-in allowance, account deletion). Staging checks that the database accepts the key before each web deploy and falls back to the second |
+| `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | only `SUPABASE_SECRET_KEY` | server side only, never the client: tests, and the web app's runtime (OTP limits, sign-in allowance, account deletion). Staging checks that the database accepts the key before each web deploy and falls back to the second |
 | `VERCEL_TOKEN` | secret | **set by Abdullah** (`gh secret set VERCEL_TOKEN --env staging`) | yes | deploys |
-| `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | yes (project `mahol-staging`) | yes (project `mahol`, on Pro) | deploys |
+| `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | var | yes (project `mahol-staging`) | yes (project `mahol`) | deploys |
 | `STAGING_URL`, `STAGING_DOMAIN` / `PRODUCTION_URL`, `PRODUCTION_DOMAIN` | var | yes | yes | environment link, health watch, rollback; `STAGING_URL` is also the staging Auth `site_url` |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | yes | optional | smoke tests through Vercel Deployment Protection |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | secret | yes | yes, while Vercel protects the deployments | smoke tests through Vercel Deployment Protection |
 | `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` (vars) | | optional | optional | Sentry source map upload during `vercel build`; skipped with a notice when unset (`oncall.md`) |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `NOTIFY_SECRET` (secrets), `VAPID_SUBJECT` (var, defaults to `STAGING_URL`) | | optional | later | Web Push: function secrets and Vault `notify_url`/`notify_secret` set by `deploy-staging.yml`; the public key is also built into the web app. All three secrets or none; skipped with a notice when unset (`notifications.md`) |
-| `PURGE_SECRET` (secret) | | optional | optional | Verification-photo purge: function secret and Vault `purge_url`/`purge_secret` set by `deploy-staging.yml` and `release.yml`; skipped with a notice when unset, so queued photos wait in Storage until it is set (`purge-verifications.md`) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `NOTIFY_SECRET` (secrets), `VAPID_SUBJECT` (var, defaults to `STAGING_URL`) | | optional | required | Web Push: function secrets and Vault `notify_url`/`notify_secret` set by `deploy-staging.yml` and `release.yml`; the public key is also built into the web app. All three secrets or none; staging skips them with a notice, production stops (`notifications.md`). `VAPID_SUBJECT` defaults to the site's URL |
+| `PURGE_SECRET` (secret) | | optional | required | Verification-photo purge: function secret and Vault `purge_url`/`purge_secret` set by `deploy-staging.yml` and `release.yml`; skipped with a notice when unset, so queued photos wait in Storage until it is set (`purge-verifications.md`) |
+| `RATE_LIMIT_PEPPER` | secret | optional | required | key of the limiter's hashes, passed to the web app at deploy time |
+| `SEND_EMAIL_HOOK` (var), `SEND_EMAIL_HOOK_SECRET` (secret) | | optional; `on` needs the function and the secret | required, `on` | Auth's Send Email hook (`deploy.md`, "Send Email hook") |
+| `EMAIL_PROVIDER`, `EMAIL_FROM` (vars), `RESEND_API_KEY` (secret) | | optional, `disabled` when unset | required | who sends the codes, from which address |
+| `GOOGLE_CLIENT_ID` | var | optional | no (Terraform sets it in Auth and Vercel) | Google sign-in on staging |
 | `SEND_SMS_HOOK_SECRET` | secret | yes; without it the hook steps are skipped with a notice | only when `SEND_SMS_HOOK` is `on` | signs Auth's calls to the `send-sms` function; copied to the function and to Auth (`deploy.md`, "Send SMS hook") |
 | `SMS_HOOK_PROBE_PHONE` | secret | no | recommended when `SEND_SMS_HOOK` is `on`; without it Auth's hourly SMS limit stays 30 | the number of a production account of our own, for the direct call that proves the hook (`deploy.md`, "Hourly message limit") |
 | `SMS_PROVIDER` | var | optional, `disabled` when unset | only when `SEND_SMS_HOOK` is `on`; must be a real adapter | message provider of the `send-sms` function |
@@ -115,7 +120,7 @@ Give it `lint`, `typecheck` and `test` scripts and Turborepo picks it up (a pack
 - Generated files named `*.generated.*` or `database.types.ts` are ignored by ESLint and Prettier.
 
 ## Staging on Vercel Hobby
-Staging is a separate Vercel project, `mahol-staging` (region bom1, Node 24, preview deployments off), created 12 Dec 2026. Hobby has no custom environments, so the project's **production** target is staging: `deploy-staging.yml` runs `vercel deploy --prebuilt --prod` against it, and `https://mahol-staging.vercel.app` is the staging URL. The real production app is a different project (`mahol`, on Pro) with its own `VERCEL_PROJECT_ID` in the `production` GitHub Environment, so a staging deploy can never touch it. Vercel Authentication protects every staging URL (only the account owner can open them); CI's smoke tests pass with `VERCEL_AUTOMATION_BYPASS_SECRET`. The project has no Git connection: only CI deploys it. Env vars (production target): the staging Supabase URL and keys, `NEXT_PUBLIC_APP_ENV=staging`, `NEXT_PUBLIC_SITE_URL`, `LOG_HASH_SALT`.
+Staging is a separate Vercel project, `mahol-staging` (region bom1, Node 24, preview deployments off), created 12 Dec 2026. Hobby has no custom environments, so the project's **production** target is staging: `deploy-staging.yml` runs `vercel deploy --prebuilt --prod` against it, and `https://mahol-staging.vercel.app` is the staging URL. The real production app is a different project (`mahol`, also on Hobby for now) with its own `VERCEL_PROJECT_ID` in the `production` GitHub Environment, so a staging deploy can never touch it. Vercel Authentication protects every staging URL (only the account owner can open them); CI's smoke tests pass with `VERCEL_AUTOMATION_BYPASS_SECRET`. The project has no Git connection: only CI deploys it. Env vars (production target): the staging Supabase URL and keys, `NEXT_PUBLIC_APP_ENV=staging`, `NEXT_PUBLIC_SITE_URL`, `LOG_HASH_SALT`.
 
 **Function region.** The project setting alone did not take effect on the first prebuilt deploy (functions ran in iad1), so the region is in code: `apps/web/vercel.json` (the project Root Directory, read by both `vercel build` and `vercel deploy --prebuilt`) sets `regions: ["bom1"]`, which the CLI sends when it creates the deployment, and `functions["app/**/*"].regions`, which `vercel build` writes into each page and route `.vc-config.json` (38 of 45 in a local build; Next's 404, global-error and Proxy functions rely on the top-level value). After a deploy, the second segment of `x-vercel-id` on `/api/health` must read `::bom1::`. Hobby allows one region.
 

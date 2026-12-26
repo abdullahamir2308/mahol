@@ -2,10 +2,10 @@ name: Release
 
 # docs/ops.md §7.4: the only path to production. Manual (workflow_dispatch) on purpose.
 #
-# Approval today is a SOFTWARE gate (GitHub Pro is not enabled, so required reviewers on the
-# `production` environment are unavailable): only the owner can run it, from main, and must type
-# the tag a second time in `confirm`. The jobs that touch production keep `environment: production`,
-# so enabling required reviewers on that environment later adds a real approval without edits here.
+# Approval today is a SOFTWARE gate: only the owner can run it, from main, and must type the tag a second
+# time in `confirm`. Required reviewers on the environment `production` are free for this public repository
+# but not switched on; the jobs that touch production keep `environment: production`, so switching them on
+# adds a real approval without edits here.
 # See docs/runbooks/deploy.md.
 on:
   workflow_dispatch:
@@ -128,9 +128,41 @@ jobs:
             [ "$age" -ge 86400 ] || { echo "::error::contract migration needs $previous live for 24h (it is ${age}s old)"; exit 1; }
           fi
 
+  # A job sees the secrets of one environment only. This one turns staging's into salted fingerprints, so
+  # that the next can say which of production's are the same (docs/runbooks/deploy.md, "Settings for a
+  # release"). It prints no value and changes nothing on staging.
+  staging-fingerprints:
+    name: fingerprints of staging's settings
+    needs: [gate, verify]
+    if: inputs.mode == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: staging
+    outputs:
+      fingerprints: ${{ steps.prints.outputs.fingerprints }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+      - name: Fingerprint staging's settings
+        id: prints
+        env:
+          VARS_JSON: ${{ toJSON(vars) }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PURGE_SECRET: ${{ secrets.PURGE_SECRET }}
+          RATE_LIMIT_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: node scripts/supabase/check-release-settings.mjs --fingerprints
+
   deploy:
     name: deploy to production
-    needs: [gate, verify]
+    needs: [gate, verify, staging-fingerprints]
     if: inputs.mode == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -140,6 +172,7 @@ jobs:
     permissions:
       contents: write # create the tag and the GitHub Release
       issues: write # P1 issue when the watch fails
+      actions: read # was there a good backup.yml run?
     env:
       TAG: ${{ inputs.tag }}
       SHA: ${{ needs.verify.outputs.sha }}
@@ -160,6 +193,27 @@ jobs:
         with:
           ref: ${{ needs.verify.outputs.sha }}
           fetch-depth: 0
+      # First of all, and read-only: names every setting that is missing, forbidden or staging's.
+      - name: Check the settings of this release
+        env:
+          VARS_JSON: ${{ toJSON(vars) }}
+          STAGING_FINGERPRINTS: ${{ needs.staging-fingerprints.outputs.fingerprints }}
+          SMOKE_BYPASS_SECRET_SET: ${{ secrets.SMOKE_BYPASS_SECRET != '' }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PURGE_SECRET: ${{ secrets.PURGE_SECRET }}
+          RATE_LIMIT_PEPPER: ${{ secrets.RATE_LIMIT_PEPPER }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: node scripts/supabase/check-release-settings.mjs --production
+      # Stops when the project is paused, holds demo data, or (free plan) has no backup from the last 24
+      # hours. Docs/ops.md §7.4 step 3: the backup it found goes into the summary.
+      - name: Check the production project and its backup
+        env:
+          SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }}
+        run: node scripts/supabase/check-production-project.mjs
       - uses: ./.github/actions/setup
         with:
           turbo-cache: "false"
@@ -211,11 +265,19 @@ jobs:
         run: node scripts/supabase/release-send-sms-hook.mjs --dry-run
 
       # The invite-only switch, the lock on draft legal pages and the ban list live in Auth's Before User
-      # Created hook. Read-only, and before anything changes.
+      # Created hook. Also refuses a release when Google or e-mail sign-in or the Send Email hook is off, or
+      # phone sign-in is on without SEND_SMS_HOOK=on. Read-only, and before anything changes.
       - name: Check that nobody can sign up past our rules
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
+          SEND_SMS_HOOK: ${{ vars.SEND_SMS_HOOK }}
         run: node scripts/supabase/check-production-auth.mjs
+      # The Send Email hook asks this function for every code, so a release without it can't be right.
+      - name: Check that this release has the send-email function
+        run: |
+          [ -f supabase/functions/send-email/index.ts ] ||
+            { echo "::error title=No send-email function::supabase/functions/send-email/index.ts is missing from this commit, so nobody could get a code by e-mail."; exit 1; }
 
       - name: Create the tag
         run: |
@@ -226,18 +288,6 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
 
-      - name: Snapshot point (latest backup)
-        run: |
-          backups="$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/backups")"
-          {
-            echo "### Snapshot point"
-            echo '```json'
-            echo "$backups" | jq '.backups[0] // "no backup found"'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          # TODO(Pro + PITR): also record the PITR timestamp.
-
       - name: Apply migrations and deploy Edge Functions
         run: |
           set -euo pipefail
@@ -245,14 +295,14 @@ jobs:
           .github/scripts/supabase.sh db push --remote --yes
           # One function at a time so each one's flags are explicit. `notify` and `purge-verifications` are
           # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret), and
-          # `send-sms` by Supabase Auth with a signed webhook, never with a user's JWT, so the gateway must not
+          # `send-sms` and `send-email` by Supabase Auth with a signed webhook, never with a user's JWT, so the gateway must not
           # demand one (each function authenticates its caller itself). Every other function keeps the default JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
           for dir in supabase/functions/*/; do
             name="$(basename "$dir")"
             case "$name" in _*) continue ;; esac
             [ -f "${dir}index.ts" ] || continue
             flags=(--use-api --yes)
-            case "$name" in send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
+            case "$name" in send-email|send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
             .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
           done
 
@@ -385,6 +435,129 @@ jobs:
           echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
           exit 1
 
+      # As on staging: the function and its secrets exist before the database learns where to post, and the
+      # two Vault entries are written in one transaction, so there are both or neither. The values are
+      # checked first, then go through files in RUNNER_TEMP, never onto a command line or into the log.
+      - name: Configure notifications in production (function secrets, Vault)
+        if: hashFiles('supabase/functions/notify/index.ts') != ''
+        env:
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || vars.PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          # Shapes, not only characters, so a truncated or swapped paste fails here with a clear message
+          # instead of as a 401/403 from every push service. bash's own =~ anchors to the whole value;
+          # grep would accept a multi-line value if one line matched. (MSYS/Git Bash caps {n,m} at 255.)
+          fail() { echo "::error title=Notification secrets::$1"; exit 1; }
+          secret_shape='^[A-Za-z0-9_:@./+=-]{32,255}$'
+          public_shape='^B[A-Za-z0-9_-]{86}$'
+          private_shape='^[A-Za-z0-9_-]{43}$'
+          subject_shape='^[A-Za-z0-9_:@./+=-]{8,255}$'
+          [[ "$NOTIFY_SECRET" =~ $secret_shape ]] ||
+            fail "NOTIFY_SECRET must be 32 to 255 characters from A-Z a-z 0-9 _ : @ . / + = - (try: openssl rand -hex 32)."
+          [[ "$VAPID_PUBLIC_KEY" =~ $public_shape ]] ||
+            fail "VAPID_PUBLIC_KEY must be exactly 87 base64url characters starting with B (pnpm --filter @mahol/web vapid:generate)."
+          [[ "$VAPID_PRIVATE_KEY" =~ $private_shape ]] ||
+            fail "VAPID_PRIVATE_KEY must be exactly 43 base64url characters (pnpm --filter @mahol/web vapid:generate)."
+          [[ "$VAPID_SUBJECT" =~ $subject_shape ]] ||
+            fail "VAPID_SUBJECT is empty or has characters outside A-Z a-z 0-9 _ : @ . / + = -"
+          case "$VAPID_SUBJECT" in
+            mailto:*|https://*) ;;
+            *) fail "VAPID_SUBJECT must start with mailto: or https://" ;;
+          esac
+
+          umask 077
+          env_file="$RUNNER_TEMP/notify.env"
+          sql_file="$RUNNER_TEMP/notify-vault.sql"
+          trap 'rm -f "$env_file" "$sql_file"' EXIT
+
+          # 1. Function secrets (SUPABASE_URL and the service-role key are injected by Supabase itself).
+          {
+            printf 'NOTIFY_SECRET=%s\n' "$NOTIFY_SECRET"
+            printf 'VAPID_PUBLIC_KEY=%s\n' "$VAPID_PUBLIC_KEY"
+            printf 'VAPID_PRIVATE_KEY=%s\n' "$VAPID_PRIVATE_KEY"
+            printf 'VAPID_SUBJECT=%s\n' "$VAPID_SUBJECT"
+          } > "$env_file"
+          .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
+
+          # 2. Vault: create or update, so reruns and rotations are the same code path.
+          url="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/notify"
+          cat > "$sql_file" <<SQL
+          do \$\$
+          declare
+            v_id uuid;
+          begin
+            select id into v_id from vault.secrets where name = 'notify_url';
+            if v_id is null then
+              perform vault.create_secret('${url}', 'notify_url', 'notify Edge Function URL (release.yml)');
+            else
+              perform vault.update_secret(v_id, '${url}', 'notify_url', 'notify Edge Function URL (release.yml)');
+            end if;
+            select id into v_id from vault.secrets where name = 'notify_secret';
+            if v_id is null then
+              perform vault.create_secret('${NOTIFY_SECRET}', 'notify_secret', 'notify shared secret (release.yml)');
+            else
+              perform vault.update_secret(v_id, '${NOTIFY_SECRET}', 'notify_secret', 'notify shared secret (release.yml)');
+            end if;
+          end
+          \$\$;
+          SQL
+          db_query() { .github/scripts/supabase.sh db query --remote --agent no "$@"; }
+          db_query --yes --file "$sql_file"
+
+          present="$(db_query --read-only --output-format json \
+            "select count(*) as n from vault.secrets where name in ('notify_url', 'notify_secret')" \
+            | jq -r '.[0].n')"
+          if [ "$present" != "2" ]; then
+            echo "::error title=Notification Vault::expected notify_url and notify_secret in Vault, found $present."
+            exit 1
+          fi
+          echo "Notifications configured in production: function secrets set, Vault notify_url and notify_secret present." >> "$GITHUB_STEP_SUMMARY"
+
+      # The Send Email hook itself is a setting in Auth, made by Terraform before the first release. A release
+      # only gives the function its secrets and never touches the hook, so a failed one leaves it on.
+      - name: Configure send-email in production (function secrets)
+        if: hashFiles('supabase/functions/send-email/index.ts') != ''
+        env:
+          SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+        run: |
+          set -euo pipefail
+          # bash's own =~ anchors to the whole value. 32 to 88 base64 characters are 24 to 64 bytes.
+          fail() { echo "::error title=Send Email hook::$1"; exit 1; }
+          secret_shape='^v1,whsec_[A-Za-z0-9+/]{32,86}={0,2}$'
+          provider_shape='^[a-z][a-z0-9_-]{1,40}$'
+          line_shape='^[[:graph:]]*$'
+          [[ "$SEND_EMAIL_HOOK_SECRET" =~ $secret_shape ]] ||
+            fail "SEND_EMAIL_HOOK_SECRET must be v1,whsec_ followed by 24 to 64 bytes in base64 (docs/runbooks/deploy.md)."
+          [[ "$EMAIL_PROVIDER" =~ $provider_shape ]] || fail "EMAIL_PROVIDER must be the name of an adapter, such as resend."
+          [[ "$RESEND_API_KEY" =~ $line_shape ]] || fail "RESEND_API_KEY has a space or a line break in it."
+          [[ "$EMAIL_FROM" =~ $line_shape ]] || fail "EMAIL_FROM must be an address only, without a name or spaces."
+          [ "$EMAIL_PROVIDER" != test ] || fail "EMAIL_PROVIDER=test is for the local stack only."
+          if [ "$EMAIL_PROVIDER" = resend ] && { [ -z "$RESEND_API_KEY" ] || [ -z "$EMAIL_FROM" ]; }; then
+            fail "EMAIL_PROVIDER=resend needs the secret RESEND_API_KEY and the variable EMAIL_FROM."
+          fi
+
+          umask 077
+          env_file="$RUNNER_TEMP/send-email.env"
+          trap 'rm -f "$env_file"' EXIT
+          {
+            printf 'SEND_EMAIL_HOOK_SECRET=%s\n' "$SEND_EMAIL_HOOK_SECRET"
+            printf 'EMAIL_PROVIDER=%s\n' "$EMAIL_PROVIDER"
+            if [ -n "$EMAIL_FROM" ]; then printf 'EMAIL_FROM=%s\n' "$EMAIL_FROM"; fi
+            if [ -n "$RESEND_API_KEY" ]; then printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY"; fi
+          } > "$env_file"
+          .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
+          echo "send-email configured in production: hook secret set, provider \`$EMAIL_PROVIDER\`." >> "$GITHUB_STEP_SUMMARY"
+      # The steps above accept `not_configured`, because the same text runs where a secret may be missing. Here
+      # every secret is set, so each function must refuse a stranger by itself, and Auth's hook must be on.
+      - name: Check that the functions have their secrets
+        run: node scripts/supabase/check-functions-ready.mjs notify purge-verifications send-email
+
       # NEXT_PUBLIC_* values are inlined at build time and differ per environment, so production is
       # built with production variables from the same commit rather than promoting the staging build.
       # The deployment is created without domains, smoke-tested, then promoted (UNVERIFIED until the
@@ -398,6 +571,8 @@ jobs:
           # The release name is the commit SHA, not the tag, so it matches /api/health and Sentry events.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_RELEASE: ${{ env.SHA }}
+          # Public by design: the Web Push key that goes into the client bundle, as on staging.
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           # Runtime-only secrets for the OTP limiter (W2.5, docs/runbooks/deploy.md): not named
           # SUPABASE_SECRET_KEY here so `next build` never sees them; passed with `vercel deploy --env`.
           LIMITER_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -512,6 +687,10 @@ jobs:
       - name: Roll production web back to the previous deployment
         if: failure() && steps.promote.outcome == 'success'
         run: npx --yes vercel@69.0.0 rollback --timeout 3m --token "$VERCEL_TOKEN"
+      # Nothing above touches it. If it is off anyway, somebody has to know at once.
+      - name: Check that the Send Email hook is still on
+        if: failure() && steps.promote.outcome == 'success'
+        run: node scripts/supabase/check-functions-ready.mjs send-email
       - name: Page the owner (P1 issue)
         if: failure()
         run: |
@@ -543,7 +722,8 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
       # First, and with the script from main: the tag may be older than the script, and its web may not
-      # write allowances. The hook stays off until a release with SEND_SMS_HOOK=on.
+      # write allowances. The hook stays off until a release with SEND_SMS_HOOK=on. While phone codes are off
+      # this changes nothing. The Send Email hook is left on: without it Supabase would send by itself.
       - uses: actions/checkout@v7
       - name: Turn the Send SMS hook off
         run: node scripts/supabase/release-send-sms-hook.mjs --off
@@ -555,7 +735,7 @@ jobs:
           set -euo pipefail
           # One function at a time so each one's flags are explicit. `notify` and `purge-verifications` are
           # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret), and
-          # `send-sms` by Supabase Auth with a signed webhook, never with a user's JWT, so the gateway must not
+          # `send-sms` and `send-email` by Supabase Auth with a signed webhook, never with a user's JWT, so the gateway must not
           # demand one (each function authenticates its caller itself). Every other function keeps the default JWT check. CLI 3.6 targets a project with --remote; `functions deploy` has no --project-ref.
           deployed=0
           for dir in supabase/functions/*/; do
@@ -563,7 +743,7 @@ jobs:
             case "$name" in _*) continue ;; esac
             [ -f "${dir}index.ts" ] || continue
             flags=(--use-api --yes)
-            case "$name" in send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
+            case "$name" in send-email|send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
             .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
             deployed=$((deployed + 1))
           done
@@ -640,3 +820,11 @@ jobs:
           [ -n "$url" ] || { echo "::error::no READY deployment found for $TAG"; exit 1; }
           npx --yes vercel@69.0.0 rollback "$url" --timeout 3m --token "$VERCEL_TOKEN"
           echo "Production web is back on $TAG ($url). The database was NOT rolled back: fix forward (docs/runbooks/rollback.md)." >> "$GITHUB_STEP_SUMMARY"
+      # After the web, so that this can't hold a rollback up. The script comes from main again.
+      - uses: actions/checkout@v7
+        if: ${{ !cancelled() }}
+        with:
+          path: main-scripts
+      - name: Check that the Send Email hook is still on
+        if: ${{ !cancelled() }}
+        run: node main-scripts/scripts/supabase/check-functions-ready.mjs send-email

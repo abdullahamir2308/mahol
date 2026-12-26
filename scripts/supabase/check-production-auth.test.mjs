@@ -1,5 +1,6 @@
 // Unit tests for check-production-auth.mjs. fetch is mocked: no network.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { run } from "./check-production-auth.mjs";
 import { BEFORE_USER_CREATED_URI } from "./hosted-auth-config.mjs";
@@ -12,12 +13,36 @@ const HOOK = {
   hook_before_user_created_uri: BEFORE_USER_CREATED_URI,
 };
 
-async function check({ auth = {}, name = "mahol-prod", env = {}, keyStatus = 200, authStatus = 200 }) {
+const EMAIL_KEY = "E".repeat(43);
+const EMAIL_SECRET = `v1,whsec_${EMAIL_KEY}=`;
+/** Production as planned: Google and e-mail on, phone off, our Send Email hook on. */
+const SIGN_IN = {
+  external_google_enabled: true,
+  external_google_client_id: "123-abc.apps.googleusercontent.com",
+  external_email_enabled: true,
+  external_phone_enabled: false,
+  mailer_autoconfirm: false,
+  rate_limit_email_sent: 1_000_000,
+  hook_send_email_enabled: true,
+  hook_send_email_uri: `https://${REF}.supabase.co/functions/v1/send-email`,
+};
+
+async function check({
+  auth: given = {},
+  name = "mahol-prod",
+  env = {},
+  keyStatus = 200,
+  authStatus = 200,
+  smsPerHour = 0,
+}) {
+  const auth = { ...SIGN_IN, ...given };
   const calls = [];
   const lines = [];
   const fetchImpl = async (url, init = {}) => {
     calls.push(`${init.method ?? "GET"} ${new URL(url).pathname}`);
-    if (url.includes("/rest/v1/")) return new Response("", { status: keyStatus });
+    if (url.includes("/rest/v1/")) {
+      return Response.json([{ id: true, sms_sends_per_hour: smsPerHour }], { status: keyStatus });
+    }
     if (url.endsWith("/config/auth")) return Response.json(auth, { status: authStatus });
     return Response.json({ id: REF, name });
   };
@@ -30,7 +55,7 @@ async function check({ auth = {}, name = "mahol-prod", env = {}, keyStatus = 200
     sleep: async () => {},
   });
   const out = lines.join("\n");
-  assert.ok(!out.includes(TOKEN) && !out.includes(KEY), "no secret is printed");
+  assert.ok(!out.includes(TOKEN) && !out.includes(KEY) && !out.includes(EMAIL_KEY), "no secret is printed");
   assert.ok(calls.every((call) => call.startsWith("GET ")), "it only reads");
   return { code, out, calls };
 }
@@ -82,5 +107,53 @@ describe("check-production-auth.mjs", () => {
     assert.equal((await check({ auth, authStatus: 503 })).code, 2);
     assert.equal((await check({ auth, env: { SUPABASE_ACCESS_TOKEN: "" } })).code, 2);
     assert.equal((await check({ auth, env: { SUPABASE_PROJECT_REF: "x" } })).code, 2);
+  });
+
+  it("passes with phone sign-in off and is refused with it on, unless phone codes are switched on", async () => {
+    const auth = { ...HOOK, sms_autoconfirm: false };
+    const phone = { ...auth, external_phone_enabled: true };
+    assert.equal((await check({ auth })).code, 0);
+    const refused = await check({ auth: phone });
+    assert.equal(refused.code, 1);
+    assert.match(refused.out, /Phone sign-in is on in Auth/);
+    assert.equal((await check({ auth: phone, env: { SEND_SMS_HOOK: "ON" } })).code, 1);
+    assert.equal((await check({ auth: phone, env: { SEND_SMS_HOOK: "on" } })).code, 0);
+    assert.equal((await check({ auth, env: { SEND_SMS_HOOK: "on" } })).code, 1);
+  });
+
+  it("refuses when Google, e-mail or the Send Email hook is off, or anything is confirmed without a code", async () => {
+    for (const [wrong, message] of [
+      [{ external_google_enabled: false }, /Google is off/],
+      [{ external_google_client_id: "" }, /Google is off/],
+      [{ external_email_enabled: false }, /by e-mail is off/],
+      [{ hook_send_email_enabled: false }, /Send Email hook is off/],
+      [{ hook_send_email_uri: "https://example.test" }, /Send Email hook is off/],
+      [{ mailer_autoconfirm: true }, /E-mail addresses could be confirmed/],
+      [{ external_anonymous_users_enabled: true }, /Anonymous/],
+      [{ sms_test_otp: "923000000001=123456" }, /test OTP/],
+    ]) {
+      const { code, out } = await check({ auth: { ...HOOK, sms_autoconfirm: false, ...wrong } });
+      assert.equal(code, 1, JSON.stringify(wrong));
+      assert.match(out, message);
+    }
+  });
+
+  it("notices when Auth and the function would get different hook secrets, however the API shows it", async () => {
+    const env = { SEND_EMAIL_HOOK_SECRET: EMAIL_SECRET };
+    const hash = createHash("sha256").update(EMAIL_SECRET).digest("hex");
+    for (const [stored, code] of [[EMAIL_SECRET, 0], [hash, 0], [undefined, 0], ["****", 0], ["0".repeat(64), 1]]) {
+      const auth = { ...HOOK, sms_autoconfirm: false, hook_send_email_secrets: stored };
+      assert.equal((await check({ auth, env })).code, code, stored);
+    }
+  });
+
+  it("warns, without stopping, about a low e-mail limit in Auth and an open second lock for SMS", async () => {
+    const auth = { ...HOOK, sms_autoconfirm: false };
+    const low = await check({ auth: { ...auth, rate_limit_email_sent: 30 } });
+    assert.equal(low.code, 0);
+    assert.match(low.out, /::warning title=Auth's hourly e-mail limit is low/);
+    const env = { SUPABASE_SECRET_KEY: KEY };
+    assert.match((await check({ auth, env, smsPerHour: 30 })).out, /::warning title=Second lock for SMS/);
+    assert.doesNotMatch((await check({ auth, env })).out, /::warning/);
   });
 });

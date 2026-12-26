@@ -224,8 +224,8 @@ export async function applyAuthSettings({
     if (Object.keys(patch).length > 0) {
       showPatch(auth, patch);
       auth = await patchAuth(patch);
-      // The secret can't be verified by reading it back; the signed call below proves it works.
-      const left = Object.keys(patchOf(auth)).filter((key) => key !== "hook_send_sms_secrets");
+      // A hook secret can't be verified by reading it back; for SMS the signed call below proves it works.
+      const left = Object.keys(patchOf(auth)).filter((key) => !/^hook_\w+_secrets$/.test(key));
       if (left.length > 0) {
         throw new Error(`PATCH accepted but these keys did not take effect: ${left.join(", ")}`);
       }

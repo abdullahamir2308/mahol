@@ -43,8 +43,31 @@ variable "disable_signup" {
   default     = false
 }
 
+variable "phone_sign_in" {
+  description = "Allow sign-in with a phone number. On for staging and its test numbers, off in production."
+  type        = bool
+}
+
+variable "google_client_id" {
+  description = "OAuth client id of the Google button (public). Null leaves Google sign-in as it is."
+  type        = string
+  default     = null
+}
+
+variable "send_email_hook_secret" {
+  description = "Secret of Auth's Send Email hook, v1,whsec_<base64>. Turns on sign-in by e-mail together with the hook that points at the send-email Edge Function. Null leaves both as they are."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.send_email_hook_secret == null || can(regex("^v1,whsec_[A-Za-z0-9+/]{32,86}={0,2}$", var.send_email_hook_secret))
+    error_message = "send_email_hook_secret must be v1,whsec_ followed by 24 to 64 bytes in base64."
+  }
+}
+
 variable "twilio_verify" {
-  description = "Twilio Verify credentials for phone OTP. Null leaves phone auth unconfigured (do it by hand, infra/MANUAL.md)."
+  description = "Twilio Verify credentials for phone OTP. Null leaves the SMS provider as it is."
   type = object({
     account_sid         = string
     auth_token          = string

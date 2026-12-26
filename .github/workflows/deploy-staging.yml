@@ -61,6 +61,8 @@ jobs:
           NOTIFY_SECRETS_SET: ${{ secrets.NOTIFY_SECRET != '' && secrets.VAPID_PUBLIC_KEY != '' && secrets.VAPID_PRIVATE_KEY != '' }}
           PURGE_SECRET_SET: ${{ secrets.PURGE_SECRET != '' }}
           SEND_SMS_SECRET_SET: ${{ secrets.SEND_SMS_HOOK_SECRET != '' }}
+          SEND_EMAIL_SECRET_SET: ${{ secrets.SEND_EMAIL_HOOK_SECRET != '' }}
+          SEND_EMAIL_HOOK: ${{ vars.SEND_EMAIL_HOOK }}
           # Not secret: the contact push services may use to reach the operator. Defaults to the staging URL.
           VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT || vars.STAGING_URL }}
         run: |
@@ -121,6 +123,26 @@ jobs:
             sms_hook=true
           fi
 
+          # Send Email hook (docs/runbooks/deploy.md, "Send Email hook"): opt-in, so deploys pass before the
+          # send-email function exists. Once it is `on`, a missing part fails the deploy instead of a skip.
+          email_hook=false
+          case "${SEND_EMAIL_HOOK:-}" in
+            on)
+              if [ "$functions" != true ] || [ ! -f supabase/functions/send-email/index.ts ]; then
+                echo "::error title=Send Email hook::variable SEND_EMAIL_HOOK is on, but the send-email function is not deployed in this run."
+                exit 1
+              elif [ "${SEND_EMAIL_SECRET_SET:-}" != true ]; then
+                echo "::error title=Send Email hook::variable SEND_EMAIL_HOOK is on, but secret SEND_EMAIL_HOOK_SECRET is not set in the staging environment."
+                exit 1
+              fi
+              email_hook=true ;;
+            off) skip "Send Email hook" "variable SEND_EMAIL_HOOK is off in the staging environment, so the hook and sign-in by e-mail are switched off together." ;;
+            "") skip "Send Email hook" "variable SEND_EMAIL_HOOK is not set in the staging environment, so Auth's e-mail settings stay as they are (docs/runbooks/deploy.md)." ;;
+            *)
+              echo "::error title=Send Email hook::variable SEND_EMAIL_HOOK must be on, off or not set."
+              exit 1 ;;
+          esac
+
           # Demo data (supabase/seed.sql: local and staging only) and the hosted Auth config both need the
           # migrated schema, so they run only when migrations do. Neither needs Vercel.
           seed=false
@@ -158,6 +180,7 @@ jobs:
             echo "notify=$notify"
             echo "purge=$purge"
             echo "sms_hook=$sms_hook"
+            echo "email_hook=$email_hook"
             echo "seed=$seed"
             echo "auth=$auth"
             echo "vercel=$vercel"
@@ -171,7 +194,7 @@ jobs:
 
       # Deployed one by one so each function's flags are explicit. `notify` and `purge-verifications` are
       # called by the database (pg_net) with a shared-secret header (x-notify-secret, x-purge-secret) and
-      # never with a user's JWT; `send-sms` is called by Supabase Auth with a signed webhook. So the gateway
+      # never with a user's JWT; `send-sms` and `send-email` are called by Supabase Auth with a signed webhook. So the gateway
       # must not demand a JWT; each function authenticates its caller itself
       # (supabase/functions/*/handler.ts). Every other function keeps the default JWT check. --use-api bundles server-side, so no Docker is needed.
       - name: Deploy Edge Functions to staging
@@ -183,7 +206,7 @@ jobs:
             case "$name" in _*) continue ;; esac
             [ -f "${dir}index.ts" ] || continue
             flags=(--use-api --yes)
-            case "$name" in send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
+            case "$name" in send-email|send-sms|notify|purge-verifications) flags+=(--no-verify-jwt) ;; esac
             .github/scripts/supabase.sh functions deploy "$name" "${flags[@]}" --remote="$SUPABASE_PROJECT_REF"
           done
 
@@ -436,6 +459,46 @@ jobs:
           echo "::error title=send-sms function::it did not answer like the send-sms function (last HTTP ${code:-none}). Is it deployed with --no-verify-jwt? See docs/runbooks/deploy.md, 'Send SMS hook'."
           exit 1
 
+      # EMAIL_PROVIDER is `disabled` unless set: nothing can be delivered from staging then.
+      - name: Configure send-email on staging (function secrets)
+        if: steps.plan.outputs.email_hook == 'true'
+        env:
+          SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER || 'disabled' }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+        run: |
+          set -euo pipefail
+          # Same allow-list as the notifications step: never write these to a project that is not staging.
+          node scripts/supabase/hosted-auth-config.mjs --env staging --check-project
+
+          # bash's own =~ anchors to the whole value. 32 to 88 base64 characters are 24 to 64 bytes.
+          fail() { echo "::error title=Send Email hook::$1"; exit 1; }
+          secret_shape='^v1,whsec_[A-Za-z0-9+/]{32,86}={0,2}$'
+          provider_shape='^[a-z][a-z0-9_-]{1,40}$'
+          line_shape='^[[:graph:]]*$'
+          [[ "$SEND_EMAIL_HOOK_SECRET" =~ $secret_shape ]] ||
+            fail "SEND_EMAIL_HOOK_SECRET must be v1,whsec_ followed by 24 to 64 bytes in base64 (docs/runbooks/deploy.md)."
+          [[ "$EMAIL_PROVIDER" =~ $provider_shape ]] || fail "EMAIL_PROVIDER must be the name of an adapter, such as resend."
+          [[ "$RESEND_API_KEY" =~ $line_shape ]] || fail "RESEND_API_KEY has a space or a line break in it."
+          [[ "$EMAIL_FROM" =~ $line_shape ]] || fail "EMAIL_FROM must be an address only, without a name or spaces."
+          [ "$EMAIL_PROVIDER" != test ] || fail "EMAIL_PROVIDER=test is for the local stack only."
+          if [ "$EMAIL_PROVIDER" = resend ] && { [ -z "$RESEND_API_KEY" ] || [ -z "$EMAIL_FROM" ]; }; then
+            fail "EMAIL_PROVIDER=resend needs the secret RESEND_API_KEY and the variable EMAIL_FROM."
+          fi
+
+          umask 077
+          env_file="$RUNNER_TEMP/send-email.env"
+          trap 'rm -f "$env_file"' EXIT
+          {
+            printf 'SEND_EMAIL_HOOK_SECRET=%s\n' "$SEND_EMAIL_HOOK_SECRET"
+            printf 'EMAIL_PROVIDER=%s\n' "$EMAIL_PROVIDER"
+            if [ -n "$EMAIL_FROM" ]; then printf 'EMAIL_FROM=%s\n' "$EMAIL_FROM"; fi
+            if [ -n "$RESEND_API_KEY" ]; then printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY"; fi
+          } > "$env_file"
+          .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
+          echo "send-email configured on staging: hook secret set, provider \`$EMAIL_PROVIDER\`." >> "$GITHUB_STEP_SUMMARY"
+
       # Test OTP numbers, phone provider, before_user_created hook, Send SMS hook, and Auth's hourly SMS
       # limit, which is raised only after the function and Auth itself refused a test call (scripts/supabase/hosted-auth-config.mjs).
       # Idempotent: prints a redacted diff, PATCHes only what differs and verifies. The script refuses any --env but staging. Safe while the previous web
@@ -448,7 +511,15 @@ jobs:
           SEND_SMS_HOOK_SECRET: ${{ steps.plan.outputs.sms_hook == 'true' && secrets.SEND_SMS_HOOK_SECRET || '' }}
           # Repository or environment variable; `off` switches the hook off and keeps it off.
           SEND_SMS_HOOK: ${{ vars.SEND_SMS_HOOK }}
+          # `on` was checked by the planning step; empty leaves Auth's e-mail settings alone.
+          SEND_EMAIL_HOOK: ${{ vars.SEND_EMAIL_HOOK }}
+          SEND_EMAIL_HOOK_SECRET: ${{ steps.plan.outputs.email_hook == 'true' && secrets.SEND_EMAIL_HOOK_SECRET || '' }}
+          # Optional and public: switches Google sign-in on for staging's own OAuth client.
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: node scripts/supabase/hosted-auth-config.mjs --env staging
+      - name: Check the Send Email hook on staging
+        if: steps.plan.outputs.auth == 'true' && steps.plan.outputs.email_hook == 'true'
+        run: node scripts/supabase/check-functions-ready.mjs send-email
 
       # Calls Supabase Auth directly, as an attacker with the public key would, for a number nobody has.
       # Exit code 3 means Auth's own rate limit answered first, which proves nothing either way.
@@ -567,6 +638,8 @@ jobs:
           # the Sentry token: relies on the Vercel CLI passing this environment to `next build`. Fallback:
           # `vercel env add NEXT_PUBLIC_VAPID_PUBLIC_KEY production` (docs/runbooks/notifications.md).
           NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          # Public too; empty while staging has no OAuth client.
+          NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           # L6 (W2.8): the public origin for share links, Open Graph and the OTP route's allowed hosts.
           # next.config.ts fails a staging/production build without it; checked here first, clearly.
           NEXT_PUBLIC_SITE_URL: ${{ vars.STAGING_URL }}

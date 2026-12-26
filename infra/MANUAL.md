@@ -9,20 +9,36 @@ docs/ops.md §11.1: anything Terraform cannot (or should not) manage, with exact
 3. In `envs/<env>/versions.tf` replace `<hcp-organization>` and uncomment the `cloud {}` block. Run `terraform login` (it opens its own prompt) and `terraform init`.
 4. For `infra.yml` real plans: `gh secret set TF_API_TOKEN` (a team token) and `gh variable set TF_CLOUD_ENABLED --body true`.
 
-## GitHub (free plan today)
+5. The workspace `mahol-staging` is optional: that root is only planned. `mahol-production` is needed before the first apply.
+
+## Production, step by step
+
+Nothing here is run by a session or a workflow. Abdullah does it, in this order. Each secret goes into the service's own prompt or into HCP Terraform (Variables, type "Terraform", Sensitive on).
+
+1. **Accounts:** Google Cloud (OAuth client of type Web, with production's address as an authorized JavaScript origin), Resend (domain confirmed, a key that may only send), Cloudflare Turnstile (a widget for production's address only), Better Stack, HCP Terraform (above).
+2. **Supabase project by hand:** dashboard, New project, name `mahol-prod`, region Mumbai (`ap-south-1`), a generated password that you keep. By hand, because its API keys are needed in the next step. Its ref is the 20 letters in the address.
+3. **Workspace variables of `mahol-production`.** Providers: `supabase_access_token`, `vercel_api_token`, `vercel_team`, `betterstack_api_token`, `github_token`. The rest: `docs/runbooks/deploy.md`, "Settings for a release"; also `supabase_organization_id`. Every secret is a new value, never staging's. Leave `disable_signup` (true), `before_user_created_hook` (false) and `phone_sign_in` (false) at their defaults.
+4. **By hand in GitHub:** `gh secret set SUPABASE_ACCESS_TOKEN --env production`, `gh secret set VERCEL_TOKEN --env production`.
+5. **Plan:** `cd infra/envs/production && terraform init && terraform plan`. The import is part of it (`supabase_project_ref`). Check that it says **1 to import and 0 to destroy**, doesn't replace anything, and that the output `auth_settings_review` shows Google and e-mail `true`, phone `false`, `disable_signup` `true`, and the Send Email hook at this project's `send-email`.
+6. **Apply**, then plan again: it must show no changes. The first apply is the real test of the Auth keys, because only Supabase's API checks them.
+7. **Bypass for the smoke tests:** Vercel, project `mahol`, Settings, Deployment Protection, Protection Bypass for Automation; then `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET --env production`.
+8. **First release** (`docs/runbooks/deploy.md`). It runs the migrations while sign-ups are off. Then set `sms_sends_per_hour` to 0 ("After the first release").
+9. **Open the door, in two applies:** `before_user_created_hook = true`, apply; then `disable_signup = false`, apply. In the other order anyone could create an account; Terraform and `release.yml` both refuse it. Sign-up stays invite-only in the database. Check it with an address that isn't invited: refused.
+
+## GitHub
 
 - Environments `staging` and `production` exist or are created on first use. Variables and secrets: `docs/runbooks/ci-cd.md`.
 - Bootstrap secrets are set by hand, not by Terraform: `gh secret set SUPABASE_ACCESS_TOKEN --env staging`, `gh secret set VERCEL_TOKEN --env staging` (and `--env production`).
-- Branch protection and required reviewers need GitHub Pro: steps in `docs/runbooks/deploy.md`.
+- Branch protection and required reviewers are free, because the repository is public. Not switched on yet: steps in `docs/runbooks/deploy.md`, "GitHub protection".
 - Create the issue labels used by workflows: `gh label create deploy-failure --color B60205` and `gh label create P1 --color B60205` (the workflows fall back to no label if missing).
 
 ## Supabase
 
-- Staging exists. Production (`mahol-prod`, Pro plan, daily backups): create it in the dashboard or let Terraform create it.
+- Staging exists. Production (`mahol-prod`, free plan for now): "Production, step by step" above.
 - Staging Auth is applied by CI on every staging deploy (`deploy-staging.yml`, `scripts/supabase/hosted-auth-config.mjs --env staging`): site URL, redirect URLs, phone provider, the 8 test OTP numbers from `supabase/config.jsonc`, the Before User Created and Send SMS hooks and the SMS rate limit. Nothing to do by hand. Details: `docs/runbooks/deploy.md`, "Auth hooks".
 - Staging SMS provider: until Twilio exists, CI sets inert placeholder Twilio IDs, so only the test numbers can sign in on staging. When the Twilio account exists, configure it in the dashboard (below); CI then leaves the provider alone.
-- Phone auth (production, and staging once Twilio exists): Authentication, Providers, Phone. If `twilio_verify` is not passed to Terraform, enable Phone, choose Twilio Verify, paste the Account SID, Auth Token and Verify Service SID in the dashboard. Set Twilio Geo Permissions to Pakistan only.
-- Production Auth hooks, in this order: (1) create the project and apply Terraform with `before_user_created_hook = false` and `disable_signup = true` (the production defaults): the hook function does not exist yet, and without it nothing else would stop a direct sign-up; (2) run the first release (`release.yml`), which applies the migrations that create `private.hook_before_user_created`; (3) set the workspace variable `before_user_created_hook = true` and apply, or in the dashboard: Authentication, Hooks, Before User Created, Postgres function `private.hook_before_user_created`, and only after that set `disable_signup = false` (dashboard: Authentication, Sign In / Providers, Allow new users to sign up; set the workspace variable too, or the next apply closes sign-ups again); `release.yml` refuses every release while sign-ups are allowed without this hook, or while phone confirmations are off; (4) check that sign-up with a non-Pakistani number is refused. The Send SMS hook is set by `release.yml`, not by hand or Terraform, and only when asked: releases skip it until the GitHub environment `production` has the variable `SEND_SMS_HOOK` set to exactly `on`. Before that, add the secret `SEND_SMS_HOOK_SECRET` and the variable `SMS_PROVIDER` (a real adapter), and keep Auth's own SMS provider configured: it delivers the codes whenever the hook is off, for example after a rollback (`docs/runbooks/deploy.md`, "Send SMS hook"). Never point it at the Postgres function. Never add test OTP numbers to production (Terraform allows `test_otp` only on a project named `*staging*`).
+- Phone auth (staging once Twilio exists; production only with phone codes, `docs/runbooks/deploy.md`, "Phone codes in production"): Authentication, Providers, Phone. If `twilio_verify` is not passed to Terraform, enable Phone, choose Twilio Verify, paste the Account SID, Auth Token and Verify Service SID in the dashboard. Set Twilio Geo Permissions to Pakistan only.
+- Production Auth is Terraform's. The Before User Created hook goes on after the first release, and sign-ups are allowed only after that (steps 8 and 9 above). The Send Email hook is on from the first apply and is never switched off alone. The Send SMS hook is set by `release.yml`, and only with phone codes. Never point it at the Postgres function. Never add test OTP numbers to production (Terraform allows `test_otp` only on a project named `*staging*`).
 - Staging demo data: seeded once by CI (`docs/runbooks/deploy.md`, "Staging demo data"). Production is never seeded.
 - API keys: the publishable, anon, service-role and secret keys come from Project Settings, API Keys. Copy them to the HCP workspace variables and the GitHub Environment through the prompts above.
 - Captcha (Cloudflare Turnstile) on OTP request: Phase 2.
@@ -30,15 +46,16 @@ docs/ops.md §11.1: anything Terraform cannot (or should not) manage, with exact
 
 ## Vercel
 
-- Plan: Pro (custom environments and commercial use). Create the token at vercel.com/account/tokens; it is a Terraform variable and `VERCEL_TOKEN`.
-- `vercel_project` links the GitHub repository: install the Vercel GitHub app on the repository first (Settings, Git).
-- Deployment Protection: if Vercel Authentication protects deployments, create a Protection Bypass for Automation (Project, Settings, Deployment Protection) and store it as the environment secret `VERCEL_AUTOMATION_BYPASS_SECRET` so smoke tests can reach staging.
+- Plan: Hobby for both projects; its terms allow only personal, non-commercial use, which Abdullah accepted for now (docs/phases/phase-2.6.md §5B.2). Create the token at vercel.com/account/tokens; it is a Terraform variable and `VERCEL_TOKEN`.
+- Two projects, `mahol-staging` and `mahol`, neither connected to Git: only the deploy workflows deploy them.
+- Deployment Protection: if Vercel Authentication protects deployments, create a Protection Bypass for Automation (Project, Settings, Deployment Protection) and store it as the environment secret `VERCEL_AUTOMATION_BYPASS_SECRET` of that environment, so smoke tests can reach it.
 - Domains: after the domain exists, set the `domain` variable in each root (`staging.<DOMAIN>`, `<DOMAIN>`).
 
 ## Better Stack
 
 - Create the token under Settings, API tokens; it is a Terraform variable.
-- Create the on-call policy and add Abdullah's phone and email: Terraform sets email and push on every monitor and a phone call on production, but the call needs a verified number in the account.
+- Alerts go by e-mail and push, checks run every 3 minutes: the free plan's limits. Phone calls are one variable (`alert_by_phone`) and need a paid plan and a verified number.
+- The heartbeat `Mahol production background jobs` is created paused. Set `heartbeat_paused = false` once the database job that reports in is running (Phase 2.6, R4).
 - Status page: create one by hand and attach both monitors (not managed yet).
 
 ## DNS and domain (not built: no domain yet)

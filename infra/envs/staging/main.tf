@@ -1,6 +1,7 @@
-# Staging root module (workspace mahol-staging). Apply order: staging first. It also owns the
-# resources the two environments share: the Vercel project and the repository's branch protection.
-# Production reads the Vercel project id from this root's output (see infra/README.md).
+# Staging root module (workspace mahol-staging). It describes staging as it is; everything in it was made
+# by hand or by CI, and this root is planned but NOT applied (docs/phases/phase-2.6.md §5B.5). Before a
+# first apply, import what exists (infra/README.md). The two roots share only the repository's branch
+# protection, which this one owns.
 
 module "supabase" {
   source = "../../modules/supabase_project"
@@ -12,6 +13,7 @@ module "supabase" {
   database_password        = var.supabase_database_password
   site_url                 = var.base_url
   additional_redirect_urls = concat(["http://localhost:3000/**"], var.additional_redirect_urls)
+  phone_sign_in            = true # the 8 test numbers
   twilio_verify            = var.twilio_verify
   test_otp                 = var.test_otp
   # Also applied by CI (deploy-staging.yml, scripts/supabase/hosted-auth-config.mjs) with the same values.
@@ -21,10 +23,8 @@ module "supabase" {
 module "vercel" {
   source = "../../modules/vercel_project"
 
-  environment    = "staging"
-  create_project = true
-  git_repository = "${var.github_owner}/${var.github_repository}"
-  domain         = var.domain
+  project_name = "mahol-staging"
+  domain       = var.domain
 
   env_vars = merge(
     {
@@ -34,6 +34,7 @@ module "vercel" {
       NEXT_PUBLIC_SITE_URL                 = var.base_url
       APP_ENV                              = "staging"
       NEXT_PUBLIC_APP_ENV                  = "staging" # the browser's copy of APP_ENV (Sentry environment tag)
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY       = var.turnstile_site_key
     },
     # Observability. Left out while the account does not exist: the app then disables the service.
     var.sentry_dsn == null ? {} : { NEXT_PUBLIC_SENTRY_DSN = var.sentry_dsn },
@@ -41,9 +42,10 @@ module "vercel" {
     var.posthog_host == null ? {} : { NEXT_PUBLIC_POSTHOG_HOST = var.posthog_host },
   )
 
+  # deploy-staging.yml passes the server key at deploy time, so it is not here.
   secret_env_vars = {
-    SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key
-    SUPABASE_SECRET_KEY       = var.supabase_secret_key
+    TURNSTILE_SECRET_KEY = var.turnstile_secret_key
+    LOG_HASH_SALT        = var.log_hash_salt
   }
 }
 
