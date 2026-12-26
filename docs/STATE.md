@@ -64,5 +64,5 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 - Abdullah replaced the staging SUPABASE_SECRET_KEY on 2026-12-26. Run 51942414568: the key is accepted and used, 26 smoke tests pass, no errors in the web logs. The fallback to the legacy key is still in deploy-staging.yml (Phase 2.6, R1 drops it).
 - Waiting on Abdullah, not blocking the build: contact address for appeals and privacy, reviewed legal text, a message provider account.
 ## Next step
-1. Wait for Abdullah to answer docs/phases/phase-2.6.md §5B.2 and approve Phase 2.6. Until then: no code, accounts, Terraform apply or release.
+1. Phase 2.6 has Abdullah's main answers (DECISIONS 2026-12-26: all of Pakistan, WhatsApp, free plans). Wait for approval to build, and for the open points in docs/phases/phase-2.6.md §5B.2. Until then: no code, accounts, Terraform apply or release.
 2. Phase 3 only when Abdullah types "Start Phase 3".

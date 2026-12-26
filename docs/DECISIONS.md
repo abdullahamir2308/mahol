@@ -245,3 +245,12 @@ Owner: Orchestrator.
 
 ## 2026-12-26 — Phase 2.5 approved; production setup comes next
 Context: the Phase 2.5 gate asked for approval and for the next step. Decision (Abdullah, 2026-12-26, "Approve, then production setup"): Phase 2.5 is approved. Next is Phase 2.6, production setup, before Phase 3. The approval covers writing the plan and the list of accounts only: nothing is paid for or released without Abdullah's approval. Consequences: `docs/phases/phase-2.6.md` is a draft until its decisions (§5B.2) are answered. The seven choices listed in the Phase 2.5 report were not discussed one by one, so they stay Claude's and can still be changed. Owner: Abdullah. Revisit: when Phase 2.6 is approved.
+
+## 2026-12-26 — All of Pakistan can join; WhatsApp codes; production starts on free plans
+Context: answers to the draft of Phase 2.6. Decisions (Abdullah, 2026-12-26):
+- **Reach:** everyone in Pakistan can join. Peshawar is the focus for ground work only (ambassadors, partners), not a limit in the app. Other countries come later.
+- **Sign-in codes go by WhatsApp.** SendPK is an optional backup.
+- **Supabase free plan for production**, in the slot freed by pausing `linkedos`. Upgrade when usage grows.
+- **Vercel Hobby for production.** Abdullah was told that Vercel's terms allow it only for personal or non-commercial use, and accepts that. Upgrade when users grow.
+- **Contact address:** an `amitrixlabs.com` address until a Mahol domain exists; Claude recommends `hello@amitrixlabs.com`.
+Consequences: no Supabase backups and possible pausing, so Phase 2.6 plans our own encrypted nightly backup and an alert. WhatsApp codes need a business verified by Meta. Building Phase 2.6 is not approved by this entry. Owner: Abdullah. Revisit: at the upgrade points in docs/phases/phase-2.6.md §5B.2, or before the app earns money (Vercel).
