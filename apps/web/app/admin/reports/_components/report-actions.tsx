@@ -1,7 +1,7 @@
 "use client";
 
 import { ChoiceCards } from "@/app/(shell)/create/_components/fields";
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import type { ContactInfo } from "@/app/(auth)/account-status/_lib/contact";
 import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import { actionsForReport, type EvidenceView } from "@/lib/admin/evidence";

@@ -17,7 +17,7 @@ import {
   type PlanStep,
 } from "@mahol/core";
 import { TIME_ZONE } from "@mahol/i18n";
-import { Button, ProgressDots, useToast, type SelectOption } from "@mahol/ui";
+import { Button, ProgressDots, useToast } from "@mahol/ui";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import {
@@ -32,8 +32,10 @@ import dynamic from "next/dynamic";
 import { savePlanAction, type SavePlanResult } from "../actions";
 import type { PlanFormErrorCode } from "../_lib/errors";
 import { toRuleInput, type PlanFormValues } from "../_lib/form";
+import type { HostCheck } from "../_lib/host-check";
 import type { SharePayload } from "../_lib/share-payload";
 import { useCover, type StoredCover } from "../_lib/use-cover";
+import { HostCheckNotice } from "./host-check-notice";
 import { PlanPreview, type PreviewInput } from "./plan-preview";
 import type { ShareSheet as ShareSheetType } from "./share-sheet";
 import { ReviewStep } from "./review-step";
@@ -54,12 +56,15 @@ export interface PlanFormProps {
   existing: ExistingPlan | null;
   initial: PlanFormValues;
   hostGender: Gender;
-  cities: SelectOption[];
+  /** Name of `initial.cityId` in the viewer's language, or "". */
+  cityName: string;
   categories: CategoryOption[];
   /** Server time, so the earliest start is the same on the server and in the browser. */
   nowIso: string;
   /** The stored cover (edit mode). */
   initialCover?: StoredCover | null;
+  /** The host's ID has to be checked before a plan can go live: said up front, and drafts only. */
+  hostCheck?: HostCheck;
   /** New plan for a crew: the crew's members are invited first when it is published (W2.4). */
   crewId?: string | null;
 }
@@ -91,6 +96,7 @@ export function PlanForm(props: PlanFormProps) {
   const { toast } = useToast();
 
   const [values, setValues] = useState<PlanFormValues>(initial);
+  const [cityName, setCityName] = useState(props.cityName);
   const [errors, setErrors] = useState<PlanErrors>({});
   const [formError, setFormError] = useState<PlanFormErrorCode | null>(null);
   const [step, setStep] = useState<PlanStep>("what");
@@ -102,6 +108,12 @@ export function PlanForm(props: PlanFormProps) {
   const [focusRequest, setFocusRequest] = useState<{ field: PlanField; nonce: number } | null>(
     null,
   );
+  const [hostCheck, setHostCheck] = useState<HostCheck>(props.hostCheck ?? null);
+  /** Where to go once the draft is saved, and whether that save found fields to fill in first. */
+  const [leaving, setLeaving] = useState<{ to: string; blocked: boolean } | null>(null);
+  /** The values as last stored, to know whether leaving would lose something. */
+  const [stored, setStored] = useState(initial);
+  const [blockedPublish, setBlockedPublish] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** A save whose plan is stored but whose cover upload failed: retry or skip, then finish. */
   const [coverPending, setCoverPending] = useState<{
@@ -202,8 +214,9 @@ export function PlanForm(props: PlanFormProps) {
 
   const submitting = useRef(false);
 
-  async function submit(intent: Intent) {
+  async function submit(intent: Intent, to?: string) {
     if (pending || submitting.current) return;
+    setLeaving(null);
     submitting.current = true;
     const { validatePlan } = await loadRules().finally(() => {
       submitting.current = false;
@@ -212,6 +225,7 @@ export function PlanForm(props: PlanFormProps) {
     const checked = validatePlan(toRuleInput({ ...values }), context(), mode);
     if (!checked.ok) {
       showErrors(checked.errors);
+      if (to) setLeaving({ to, blocked: true });
       return;
     }
     setErrors({});
@@ -244,20 +258,32 @@ export function PlanForm(props: PlanFormProps) {
       }
       setPlanId(result.planId);
       setStatus(result.planStatus);
+      setStored(values);
+      if (result.hostCheckRequired) setHostCheck((known) => known ?? "needed");
+      if (to) setLeaving({ to, blocked: false });
       if (!(await cover.save(result.planId))) {
         setCoverPending({ result, intent });
         return;
       }
-      finish(result, intent);
+      finish(result, intent, to);
     });
   }
 
-  function finish(result: Extract<SavePlanResult, { status: "saved" }>, intent: Intent) {
+  function finish(
+    result: Extract<SavePlanResult, { status: "saved" }>,
+    intent: Intent,
+    to?: string,
+  ) {
     setCoverPending(null);
-    if (result.publishedNow && result.share) {
+    if (result.hostCheckRequired) {
+      // Asked to publish, and it couldn't: the notice at the top has the link.
+      setBlockedPublish(true);
+      window.scrollTo({ top: 0 });
+    } else if (result.publishedNow && result.share) {
       setShare(result.share);
     } else if (intent === "draft" && !live) {
       toast({ title: t("saved.draft"), tone: "success" });
+      if (to) router.push(to);
     } else {
       toast({ title: t("saved.changes"), tone: "success" });
       router.push(`/p/${result.planId}`);
@@ -269,7 +295,7 @@ export function PlanForm(props: PlanFormProps) {
     if (!pendingSave) return;
     startTransition(async () => {
       if (await cover.save(pendingSave.result.planId))
-        finish(pendingSave.result, pendingSave.intent);
+        finish(pendingSave.result, pendingSave.intent, leaving?.to);
     });
   }
 
@@ -279,7 +305,11 @@ export function PlanForm(props: PlanFormProps) {
     set,
     setCategory,
     hostGender,
-    cities: props.cities,
+    cityName,
+    setCity: (cityId, name) => {
+      set("cityId", cityId);
+      setCityName(name);
+    },
     categories,
     nowIso: props.nowIso,
     slug,
@@ -299,12 +329,11 @@ export function PlanForm(props: PlanFormProps) {
     },
   };
 
-  const city = props.cities.find((c) => c.value === values.cityId)?.label ?? "";
   const previewInput: PreviewInput = {
     title: values.title,
     startsAt: values.startsAt,
     area: values.areaName,
-    city,
+    city: cityName,
     categoryName: categories.find((c) => c.id === values.categoryId)?.name,
     categorySlug: slug,
     audience: values.audience,
@@ -329,6 +358,18 @@ export function PlanForm(props: PlanFormProps) {
         >
           <header className="flex flex-col gap-4">
             <h1 className="text-title">{title}</h1>
+            {hostCheck && !live ? (
+              <HostCheckNotice
+                state={hostCheck}
+                saved={blockedPublish}
+                incomplete={leaving?.blocked ?? false}
+                disabled={pending}
+                // Nothing written since the last save: a plain link. Otherwise the draft is saved first.
+                onLeave={
+                  values === stored && !cover.dirty ? undefined : (to) => void submit("draft", to)
+                }
+              />
+            ) : null}
             <div className="flex items-center justify-between gap-3">
               <ProgressDots
                 label={t("stepper.label")}
@@ -357,7 +398,7 @@ export function PlanForm(props: PlanFormProps) {
             <ReviewStep
               values={values}
               categories={categories}
-              cities={props.cities}
+              city={cityName}
               live={live}
               format={{
                 when: (iso) =>
@@ -400,7 +441,7 @@ export function PlanForm(props: PlanFormProps) {
                   type="button"
                   variant="secondary"
                   disabled={pending}
-                  onClick={() => finish(coverPending.result, coverPending.intent)}
+                  onClick={() => finish(coverPending.result, coverPending.intent, leaving?.to)}
                 >
                   {t("cover.skip")}
                 </Button>
@@ -448,21 +489,24 @@ export function PlanForm(props: PlanFormProps) {
                   <>
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant={hostCheck ? "primary" : "secondary"}
                       loading={busy === "draft"}
                       disabled={pending}
                       onClick={() => void submit("draft")}
                     >
                       {t("review.saveDraft")}
                     </Button>
-                    <Button
-                      type="button"
-                      loading={busy === "publish"}
-                      disabled={pending}
-                      onClick={() => void submit("publish")}
-                    >
-                      {t("review.publish")}
-                    </Button>
+                    {/* No button that can only fail: the notice at the top says what is missing. */}
+                    {hostCheck ? null : (
+                      <Button
+                        type="button"
+                        loading={busy === "publish"}
+                        disabled={pending}
+                        onClick={() => void submit("publish")}
+                      >
+                        {t("review.publish")}
+                      </Button>
+                    )}
                   </>
                 )}
               </div>

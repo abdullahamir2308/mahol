@@ -1,7 +1,8 @@
 "use client";
 
 import type { ContactInfo } from "@/app/(auth)/account-status/_lib/contact";
-import { ChoiceCards, TextareaField } from "@/app/(shell)/create/_components/fields";
+import { ChoiceCards } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import {
   ACCOUNT_STATUSES,

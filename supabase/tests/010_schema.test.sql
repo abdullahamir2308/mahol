@@ -108,11 +108,9 @@ select ok(
   'RPC internals are not executable by API roles');
 
 -- Reference data (migration-seeded, all environments) -----------------------------------------
-select results_eq(
-  $$ select slug from public.cities where is_live order by slug $$,
-  $$ values ('islamabad'), ('lahore'), ('peshawar') $$,
-  'Peshawar, Lahore and Islamabad are live');
-select is((select is_live from public.cities where slug = 'rawalpindi'), false, 'Rawalpindi exists but is not live');
+select ok((select count(*) from public.cities where is_live and region is not null) between 150 and 220,
+  'about 200 cities, all open');
+select is((select string_agg(slug, ',') from public.cities where is_focus), 'peshawar', 'Peshawar is the focus city');
 select results_eq(
   $$ select slug from public.categories order by sort $$,
   $$ values ('sports'), ('travel-trips'), ('tech-startups'), ('gaming-esports'), ('bikes-cars'), ('womens-circles') $$,

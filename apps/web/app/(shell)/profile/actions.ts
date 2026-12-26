@@ -17,7 +17,7 @@ export type UpdateProfileResult =
  * Saves the person's own profile basics. Only these columns are ever written: first name, last
  * initial, city, language and bio. Gender, role, status, verification and the privacy settings are not
  * in the list, so a crafted request cannot reach them (and the database would refuse most of them
- * anyway). The city must be live, like at onboarding.
+ * anyway). Moving needs an open city, which the database checks (`city_closed`); staying in a closed one is fine.
  */
 export const updateProfileAction = withActionContext(
   "updateProfile",
@@ -28,15 +28,6 @@ export const updateProfileAction = withActionContext(
     if (!actor.ok) return { status: "error", code: "not_authenticated" };
     const { client, user } = actor;
     const data = parsed.data;
-
-    const { data: city, error: cityError } = await client
-      .from("cities")
-      .select("id")
-      .eq("id", data.cityId)
-      .eq("is_live", true)
-      .maybeSingle();
-    if (cityError) throw toMaholDbError(cityError);
-    if (!city) return { status: "invalid", errors: { cityId: "city_required" } };
 
     const { data: updated, error } = await client
       .from("profiles")
@@ -50,7 +41,11 @@ export const updateProfileAction = withActionContext(
       .eq("id", user.id)
       .select("id")
       .maybeSingle();
-    if (error) throw toMaholDbError(error);
+    if (error) {
+      const failure = toMaholDbError(error);
+      if (failure.code !== "city_closed") throw failure;
+      return { status: "invalid", errors: { cityId: "city_closed" } };
+    }
     if (!updated) return { status: "error", code: "save_failed" };
 
     (await cookies()).set(localeCookie(data.locale));

@@ -28,6 +28,8 @@ export type SavePlanResult =
       planStatus: PlanLifecycleStatus;
       /** True when this save made the plan live: show the share sheet. */
       publishedNow: boolean;
+      /** Asked to publish, but saved as a draft: the host's ID has to be checked first. */
+      hostCheckRequired: boolean;
       share: SharePayload | null;
     }
   | { status: "invalid"; errors: PlanErrors }
@@ -143,12 +145,21 @@ export const savePlanAction = withActionContext(
         planId: saved.planId,
         planStatus: saved.status,
         publishedNow: saved.publishedNow,
+        hostCheckRequired: saved.hostCheckRequired,
         share: saved.publishedNow
           ? await buildSharePayload(saved.planId, data.title, data.startsAt)
           : null,
       };
     } catch (error) {
       const failure: PlanFailure = planFailureFromDb(error);
+      if (failure.status === "error" && failure.code === "not_allowed") {
+        // One reason has its own words: the city was closed (after the form was opened, or before a draft went live).
+        const cityId = uuidSchema.safeParse(values.cityId);
+        const { data: city } = cityId.success
+          ? await client.from("cities").select("is_live").eq("id", cityId.data).maybeSingle()
+          : { data: null };
+        if (city && !city.is_live) return { status: "invalid", errors: { cityId: "city_closed" } };
+      }
       // Unexpected failures (not a database refusal) still reach the logger and Sentry.
       if (failure.status === "error" && failure.code === "save_failed") throw error;
       return failure;

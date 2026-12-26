@@ -21,14 +21,15 @@ interface Row {
 export function ReviewStep({
   values,
   categories,
-  cities,
+  city,
   live,
   format,
   onChange,
 }: {
   values: PlanFormValues;
   categories: CategoryOption[];
-  cities: { value: string; label: string }[];
+  /** Name of the chosen city, or "". */
+  city: string;
   live: boolean;
   format: { when: (iso: string) => string; money: (amount: number) => string };
   onChange: (step: PlanStep) => void;
@@ -41,7 +42,6 @@ export function ReviewStep({
 
   const notSet = t("notSet");
   const perPerson = perPersonCost(values.costTotal, values.capacity);
-  const city = cities.find((c) => c.value === values.cityId)?.label;
   const category = categories.find((c) => c.id === values.categoryId)?.name;
   const when = values.startsAt
     ? values.endsAt

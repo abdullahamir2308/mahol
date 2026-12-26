@@ -19,6 +19,12 @@ export interface RealtimeHandlers {
   /** A `messages` row (insert or update); validate it before use. */
   onRow(row: unknown): void;
   onStatus(status: RealtimeStatus): void;
+  /**
+   * Rows arrive from now on. This comes AFTER "SUBSCRIBED", which only means the channel was joined: Realtime
+   * then starts reading the database for it, and rows written in between (seconds, on a cold server) are not
+   * delivered. Read the newest page again when this comes.
+   */
+  onReady(): void;
 }
 
 /**
@@ -47,6 +53,9 @@ export function subscribeToChat(
         { event: "*", schema: "public", table: "messages", filter: `plan_id=eq.${planId}` },
         (payload) => handlers.onRow(payload.new),
       )
+      .on("system", {}, (event: { extension?: string; status?: string }) => {
+        if (event.extension === "postgres_changes" && event.status === "ok") handlers.onReady();
+      })
       .subscribe((status) => {
         if (
           status === "SUBSCRIBED" ||

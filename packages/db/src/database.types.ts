@@ -317,37 +317,108 @@ export type Database = {
             };
             "cities": {
                 Row: {
+                    "aliases": (string)[];
                     "created_at": string;
                     "id": string;
+                    "is_focus": boolean;
                     "is_live": boolean;
                     "name_en": string;
                     "name_ur": string;
+                    "region": string | null;
                     "slug": string;
                     "timezone": string;
                     "updated_at": string;
                 };
                 ComputedFields: never;
                 Insert: {
+                    "aliases"?: (string)[];
                     "created_at"?: string;
                     "id"?: string;
+                    "is_focus"?: boolean;
                     "is_live"?: boolean;
                     "name_en": string;
                     "name_ur": string;
+                    "region"?: string | null;
                     "slug": string;
                     "timezone"?: string;
                     "updated_at"?: string;
                 };
                 Update: {
+                    "aliases"?: (string)[];
                     "created_at"?: string;
                     "id"?: string;
+                    "is_focus"?: boolean;
                     "is_live"?: boolean;
                     "name_en"?: string;
                     "name_ur"?: string;
+                    "region"?: string | null;
                     "slug"?: string;
                     "timezone"?: string;
                     "updated_at"?: string;
                 };
                 Relationships: [
+                ];
+            };
+            "city_requests": {
+                Row: {
+                    "created_at": string;
+                    "name": string;
+                    "name_key": string;
+                    "nearest_city_id": string | null;
+                    "updated_at": string;
+                    "user_id": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "name": string;
+                    "name_key"?: never;
+                    "nearest_city_id"?: string | null;
+                    "updated_at"?: string;
+                    "user_id": string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "name"?: string;
+                    "name_key"?: never;
+                    "nearest_city_id"?: string | null;
+                    "updated_at"?: string;
+                    "user_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "city_requests_nearest_city_id_fkey";
+                        columns: [
+                            "nearest_city_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "cities";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "city_requests_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: true;
+                        referencedRelation: "profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "city_requests_user_id_fkey";
+                        columns: [
+                            "user_id"
+                        ];
+                        isOneToOne: true;
+                        referencedRelation: "public_profiles";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
                 ];
             };
             "crew_members": {
@@ -1802,6 +1873,16 @@ export type Database = {
                 };
                 Returns: undefined;
             };
+            "admin_add_city": {
+                Args: {
+                    "p_aliases"?: (string)[];
+                    "p_name_en": string;
+                    "p_name_ur": string;
+                    "p_region": string;
+                    "p_request_key"?: string;
+                };
+                Returns: string;
+            };
             "admin_add_email_invites": {
                 Args: {
                     "p_emails": (string)[];
@@ -1819,6 +1900,12 @@ export type Database = {
                     "p_user_id": string;
                 };
                 Returns: Json;
+            };
+            "admin_dismiss_city_requests": {
+                Args: {
+                    "p_name_key": string;
+                };
+                Returns: number;
             };
             "admin_evidence_status": {
                 Args: {
@@ -1855,6 +1942,18 @@ export type Database = {
                     "last_initial": string;
                     "role": Database["public"]['Enums']["user_role"];
                     "status": Database["public"]['Enums']["account_status"];
+                }[];
+            };
+            "admin_list_city_requests": {
+                Args: {
+                    "p_limit"?: number;
+                };
+                Returns: {
+                    "last_requested_at": string;
+                    "name": string;
+                    "name_key": string;
+                    "nearest_city_id": string;
+                    "people": number;
                 }[];
             };
             "admin_list_email_invites": {
@@ -2436,9 +2535,71 @@ export type Database = {
                     "national_pattern": string;
                 }[];
             };
+            "list_plans_elsewhere": {
+                Args: {
+                    "p_city_id": string;
+                    "p_limit"?: number;
+                };
+                Returns: {
+                    "area_name": string;
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "capacity": number;
+                    "category_id": string;
+                    "city_id": string;
+                    "city_name_en": string;
+                    "city_name_ur": string;
+                    "city_slug": string;
+                    "cost_note": string;
+                    "cost_per_person_pkr": number;
+                    "cover_color": string;
+                    "cover_path": string;
+                    "cover_preset": string;
+                    "ends_at": string;
+                    "host_id": string;
+                    "id": string;
+                    "is_multi_day": boolean;
+                    "join_mode": Database["public"]['Enums']["join_mode"];
+                    "skill_level": Database["public"]['Enums']["skill_level"];
+                    "spots_taken": number;
+                    "starts_at": string;
+                    "status": Database["public"]['Enums']["plan_status"];
+                    "title": string;
+                    "waitlist_count": number;
+                }[];
+            };
             "list_public_plan_previews": {
                 Args: {
                     "p_city_id": string;
+                    "p_limit"?: number;
+                };
+                Returns: {
+                    "area_name": string;
+                    "audience": Database["public"]['Enums']["plan_audience"];
+                    "capacity": number;
+                    "category_id": string;
+                    "category_name_en": string;
+                    "category_name_ur": string;
+                    "category_slug": string;
+                    "city_id": string;
+                    "city_name_en": string;
+                    "city_name_ur": string;
+                    "city_slug": string;
+                    "cost_per_person_pkr": number;
+                    "cover_color": string;
+                    "cover_path": string;
+                    "cover_preset": string;
+                    "ends_at": string;
+                    "host_first_name": string;
+                    "host_last_initial": string;
+                    "id": string;
+                    "restricted": boolean;
+                    "spots_left": number;
+                    "starts_at": string;
+                    "title": string;
+                }[];
+            };
+            "list_public_plans_soon": {
+                Args: {
                     "p_limit"?: number;
                 };
                 Returns: {
@@ -2605,6 +2766,13 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "request_city": {
+                Args: {
+                    "p_name": string;
+                    "p_nearest_city_id": string;
+                };
+                Returns: undefined;
             };
             "request_email_code": {
                 Args: {

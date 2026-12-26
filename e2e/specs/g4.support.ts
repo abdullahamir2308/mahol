@@ -71,13 +71,7 @@ export async function createMember(
     });
     if (signedIn.error) throw signedIn.error;
     const admin = adminClient();
-    const city = await admin
-      .from("cities")
-      .select("id")
-      .eq("is_live", true)
-      .order("slug")
-      .limit(1)
-      .single();
+    const city = await admin.from("cities").select("id").eq("slug", "islamabad").single();
     if (city.error) throw city.error;
     const interests = await admin.from("interests").select("id").limit(3);
     if (interests.error) throw interests.error;

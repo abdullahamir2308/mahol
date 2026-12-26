@@ -5,7 +5,7 @@ import { Button, cn, Sheet } from "@mahol/ui";
 import { CircleCheck, Phone } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { reportContentAction, type ReportResult } from "./actions";
 import type { SafetyTarget } from "./types";
 

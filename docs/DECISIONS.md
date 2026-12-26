@@ -279,3 +279,19 @@ Context: Supabase Auth doesn't count wrong tries per code, only calls per connec
 Decision (Orchestrator): codes by e-mail have eight digits and live 10 minutes. Phone codes stay at six.
 Consequences: about 0.6% a day for the same attacker. The code is a little longer to type; the page shows it as 4 + 4 and takes it by paste. Hosted projects need `mailer_otp_length` = 8 and `mailer_otp_exp` = 600 (R1); with another length no code is sent.
 Owner: Orchestrator. Revisit: when Auth can limit tries per code, or before public sign-up.
+
+## 2026-12-26 — All of Pakistan: choices made while building the city list
+- **208 cities, all open.** District capitals and the larger towns of the 2023 census, plus Azad Kashmir and Gilgit-Baltistan as groups of their own. The groups are for finding a city, not a statement about borders. Towns that aren't listed are spellings of their neighbour, or a request.
+- **"Focus" is a label for our ground work.** It puts a city first in the picker and in the ambassador screens. It never limits anyone.
+- **A closed city** takes no new residents and no new plans. Its name, its people and its published plans stay. The landing page doesn't advertise plans there; "Plans in other cities" shows them.
+- **"My city isn't listed"** never holds up a sign-up: the person picks the nearest city. One request per person, admins only, gone with the account.
+- **The city list isn't in the page.** The picker loads it when it opens (`/api/cities`, cached for a minute), so a page costs the same with 4 or 200 cities.
+Owner: Claude. Revisit: when an admin sees many requests, or before other countries.
+
+## 2026-12-26 — Follow-ups from the Phase 2.6 reviews
+- **The chat filter's six starter words** come from a migration, not the seed, so production has them from the start. A migration runs once: a word that a moderator removes stays removed. Moderators keep the list under **Chat filter** in the admin console.
+- **Google accounts don't count for the limit per mailbox**, also when the person asked for a code by e-mail first. Only when Google confirmed that very address; the limit for e-mail accounts is unchanged.
+- **Pasted addresses:** of "Ali Khan <ali@x.pk>" the part in the brackets counts. Other brackets and quotes are refused. An apostrophe inside the name stays allowed, because real addresses have one.
+- **Hosts who need an ID check** are told on the create page before they write anything, and are only offered "Save draft".
+- **Chat:** Supabase Realtime says "subscribed" before it reads the database for the channel (about two seconds on a cold server). Messages from that gap were missing until the re-read every 30 seconds. The room now reads the newest page again when Realtime reports that it is ready.
+Owner: Claude. Revisit: the word list, once moderators have seen real reports.

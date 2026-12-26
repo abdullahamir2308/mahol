@@ -5,11 +5,12 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
-import { toggleLiveAction } from "../actions";
+import { setCityFocusAction, toggleLiveAction } from "../actions";
 
 /**
- * A switch for a city or a category: live (shown in the app) or hidden. A native checkbox with
- * role="switch", so keyboard and screen readers work; the state is also written as a word next to it.
+ * A switch for a city or a category: live (shown in the app) or hidden; or whether a city is a focus city. A
+ * native checkbox with role="switch", so keyboard and screen readers work; the state is also written as a word
+ * next to it.
  */
 export function LiveToggle({
   kind,
@@ -17,7 +18,7 @@ export function LiveToggle({
   name,
   initial,
 }: {
-  kind: "city" | "category";
+  kind: "city" | "category" | "focus";
   id: string;
   name: string;
   initial: boolean;
@@ -36,7 +37,10 @@ export function LiveToggle({
     startTransition(async () => {
       let result;
       try {
-        result = await toggleLiveAction({ kind, id, isLive: next });
+        result =
+          kind === "focus"
+            ? await setCityFocusAction({ id, isFocus: next })
+            : await toggleLiveAction({ kind, id, isLive: next });
       } catch {
         setLive(!next);
         setError(te("network"));
@@ -52,16 +56,30 @@ export function LiveToggle({
     });
   }
 
+  const focus = kind === "focus";
+  const state = focus
+    ? live
+      ? t("cityList.yes")
+      : t("cityList.no")
+    : live
+      ? t("live")
+      : t("hidden");
+  const action = focus
+    ? t(live ? "cityList.focusOff" : "cityList.focusOn", { name })
+    : t(live ? "toggleOff" : "toggleOn", { name });
+
   return (
     <div className="flex flex-col gap-1">
       <label
         className="flex min-h-11 cursor-pointer items-center justify-between gap-3"
         data-testid={`live-${kind}-${id}`}
       >
-        <span className="text-body break-words">{name}</span>
+        <span className={focus ? "text-meta text-muted" : "text-body break-words"}>
+          {focus ? t("cityList.focus") : name}
+        </span>
         <span className="flex shrink-0 items-center gap-3">
           <span className="text-meta text-muted" data-testid="live-state">
-            {live ? t("live") : t("hidden")}
+            {state}
           </span>
           <span className="relative inline-flex">
             <input
@@ -69,7 +87,7 @@ export function LiveToggle({
               role="switch"
               checked={live}
               disabled={pending}
-              aria-label={live ? t("toggleOff", { name }) : t("toggleOn", { name })}
+              aria-label={action}
               onChange={(event) => change(event.target.checked)}
               className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
             />

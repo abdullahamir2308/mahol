@@ -1,17 +1,19 @@
-import { loadPlanFormOptions } from "@/app/(shell)/create/_lib/load";
+import { loadCategoryOptions } from "@/app/(shell)/create/_lib/load";
 import { requireAdminSection } from "@/lib/admin/access";
+import { loadCities } from "@/lib/admin/queries";
 import { nowMs } from "@/lib/admin/format";
 import type { Locale } from "@mahol/i18n";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CreatePlanForm } from "./_components/create-plan-form";
 
-/** Create and publish a plan on behalf of a verified host. */
+/** Create and publish a plan on behalf of a verified host, in a focus city (other cities: bulk upload). */
 export default async function AmbassadorCreatePage() {
   const ctx = await requireAdminSection("ambassador");
   const locale = (await getLocale()) as Locale;
-  const [t, options] = await Promise.all([
+  const [t, categories, cities] = await Promise.all([
     getTranslations("admin.ambassador.create"),
-    loadPlanFormOptions(ctx.client, locale),
+    loadCategoryOptions(ctx.client, locale),
+    loadCities(ctx.client),
   ]);
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -20,8 +22,10 @@ export default async function AmbassadorCreatePage() {
         <p className="text-body text-muted">{t("intro")}</p>
       </div>
       <CreatePlanForm
-        cities={options.cities}
-        categories={options.categories}
+        cities={cities
+          .filter((c) => c.isLive && c.isFocus)
+          .map((c) => ({ value: c.id, label: locale === "ur" ? c.nameUr : c.nameEn }))}
+        categories={categories}
         nowIso={new Date(nowMs()).toISOString()}
       />
     </div>

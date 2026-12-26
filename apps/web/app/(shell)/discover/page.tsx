@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { CityPicker } from "./_components/city-picker";
 import { DiscoverFilters } from "./_components/discover-filters";
 import { feedGroups } from "./_components/feed";
+import { Elsewhere } from "./_components/elsewhere";
 import { discoverCardProps } from "./_components/plan-items";
 import { PlanList } from "./_components/plan-list";
 import { fillingFast } from "./_lib/day-groups";
@@ -62,7 +63,7 @@ export default async function DiscoverPage({
 
   return (
     // Sheets and the category rail read their chrome text from `ui.*`.
-    <NextIntlClientProvider messages={pickMessages(messages, ["ui"])}>
+    <NextIntlClientProvider messages={pickMessages(messages, ["ui", "cities"])}>
       <div className="flex flex-col gap-5 lg:gap-6">
         <h1 className="pt-2 text-title text-balance lg:pt-0">
           {city
@@ -70,13 +71,7 @@ export default async function DiscoverPage({
                 date: dateLabel ?? "",
                 city: city.name,
                 picker: (chunks) => (
-                  <CityPicker
-                    cities={context.cities}
-                    current={city.slug}
-                    filters={filters}
-                    title={t("cityPicker.title")}
-                    hint={t("cityPicker.hint")}
-                  >
+                  <CityPicker cityId={city.id} filters={filters} hint={t("cityPicker.hint")}>
                     {chunks}
                   </CityPicker>
                 ),
@@ -156,21 +151,53 @@ async function Results({
     );
   }
 
-  if (page.items.length === 0) {
-    const filtered = hasActiveFilters(filters);
+  const { city } = context;
+  const filtered = hasActiveFilters(filters);
+  // An empty or closed city still has something to show: the next plans in other cities.
+  const elsewhere =
+    city && !filtered && (page.items.length === 0 || !city.isOpen) ? (
+      <Suspense fallback={<ResultsSkeleton />}>
+        <Elsewhere client={supabase} cityId={city.id} categories={context.categories} />
+      </Suspense>
+    ) : null;
+  const closed =
+    city && !city.isOpen ? (
+      <div
+        role="note"
+        data-testid="city-closed"
+        className="flex flex-col gap-1 rounded-card border border-line bg-sand p-4"
+      >
+        <p className="text-heading">{t("closed.title", { city: city.name })}</p>
+        <p className="text-body">{t("closed.description")}</p>
+      </div>
+    ) : null;
+
+  if (page.items.length === 0 && closed && !filtered) {
     return (
+      <div className="flex flex-col gap-8">
+        {closed}
+        {elsewhere}
+      </div>
+    );
+  }
+
+  if (page.items.length === 0) {
+    const empty = (
       <EmptyState
         className="py-12"
-        title={filtered ? t("empty.filteredTitle") : t("empty.title")}
+        title={filtered ? t("empty.filteredTitle") : t("empty.title", { city: city?.name ?? "" })}
         description={
           filtered
             ? t("empty.filteredDescription")
-            : t("empty.description", { city: context.city?.name ?? "" })
+            : t("empty.description", { city: city?.name ?? "" })
         }
         action={
           <div className="flex flex-col items-center gap-3 sm:flex-row">
-            <Link href="/create" className={buttonClassName()}>
-              {t("empty.host")}
+            <Link
+              href={city?.isOpen ? `/create?city=${city.slug}` : "/create"}
+              className={buttonClassName()}
+            >
+              {filtered || !city ? t("empty.host") : t("empty.hostFirst", { city: city.name })}
             </Link>
             {filtered ? (
               <Link
@@ -184,15 +211,24 @@ async function Results({
         }
       />
     );
+    return elsewhere ? (
+      <div className="flex flex-col gap-8">
+        {empty}
+        {elsewhere}
+      </div>
+    ) : (
+      empty
+    );
   }
 
-  const cardContext = { hosts: page.hosts, city: context.city, categories: context.categories };
+  const cardContext = { hosts: page.hosts, city, categories: context.categories };
   // Only on the unfiltered feed: with a filter the list is short and focused already.
-  const fast = hasActiveFilters(filters) ? [] : fillingFast(page.items);
+  const fast = filtered ? [] : fillingFast(page.items);
   const groups = await feedGroups(page.items, cardContext, { priorityFirst: fast.length === 0 });
 
   return (
     <div className="flex flex-col gap-8 lg:gap-12">
+      {closed}
       {fast.length > 0 ? (
         <section aria-labelledby="filling-fast" className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
@@ -231,6 +267,7 @@ async function Results({
           retry: t("list.retry"),
         }}
       />
+      {elsewhere}
     </div>
   );
 }

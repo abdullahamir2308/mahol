@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   findHosts: vi.fn(),
   createPlanForHost: vi.fn(),
   patchRateLimitOverrides: vi.fn(),
+  adminAddCity: vi.fn(),
+  adminDismissCityRequests: vi.fn(),
   viewVerification: vi.fn(),
   searchUsers: vi.fn(),
   /** The service-role client verification files are signed with (null: no key configured). */
@@ -58,14 +60,25 @@ vi.mock("@mahol/db", async (importOriginal) => ({
   decideHostVerification: mocks.decideHostVerification,
   setUserStatus: mocks.setUserStatus,
   setUserRole: mocks.setUserRole,
+  adminAddCity: mocks.adminAddCity,
+  adminDismissCityRequests: mocks.adminDismissCityRequests,
 }));
 
 const { moderateReportAction, viewEvidenceAction } = await import("./reports/actions");
 const { decideVerificationAction, viewVerificationAction } =
   await import("./verifications/actions");
 const { setUserStatusAction, setUserRoleAction } = await import("./users/actions");
-const { toggleLiveAction, saveRateLimitsAction, setBanLinkedAction, liftPhoneBlockAction } =
-  await import("./settings/actions");
+const {
+  toggleLiveAction,
+  setCityFocusAction,
+  addCityAction,
+  dismissCityRequestsAction,
+  saveRateLimitsAction,
+  setBanLinkedAction,
+  liftPhoneBlockAction,
+} = await import("./settings/actions");
+const { addFilterWordAction, setFilterWordActiveAction, removeFilterWordAction } =
+  await import("./words/actions");
 const { findHostsAction, createPlanForHostAction, validateBulkPlansAction, createBulkPlansAction } =
   await import("./ambassador/actions");
 
@@ -1358,5 +1371,103 @@ it("finds hosts by e-mail address, in the picker and in a file, in one lookup", 
   expect(mocks.findHosts).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
     emails: ["hina@gmail.com"],
     limit: 200,
+  });
+});
+
+describe("cities (admins only)", () => {
+  const input = {
+    nameEn: "Kot Ditta",
+    nameUr: "کوٹ دتہ",
+    region: "punjab",
+    aliases: "kot dita",
+    requestKey: "kotditta",
+  };
+
+  it("marks a focus city and says when there is no such city", async () => {
+    let call: FakeCall | undefined;
+    signInAs("admin", (c) => {
+      call = c;
+      return { data: [{ id: UUID }] };
+    });
+    expect(await setCityFocusAction({ id: UUID, isFocus: true })).toEqual({ ok: true });
+    expect(call?.name).toBe("cities");
+    expect(call?.chain.find(([m]) => m === "update")?.[1]).toEqual([{ is_focus: true }]);
+    signInAs("admin", () => ({ data: [] }));
+    expect(await setCityFocusAction({ id: UUID, isFocus: false })).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+  });
+
+  it("adds a city, names the field that isn't right, and explains a duplicate", async () => {
+    signInAs("admin");
+    expect(await addCityAction(input)).toEqual({ ok: true });
+    expect(mocks.adminAddCity).toHaveBeenCalledTimes(1);
+    expect(await addCityAction({ ...input, region: "atlantis" })).toEqual({
+      ok: false,
+      code: "invalid",
+      fields: ["region"],
+    });
+    expect(mocks.adminAddCity).toHaveBeenCalledTimes(1);
+    mocks.adminAddCity.mockRejectedValue(
+      new MaholDbError("city_exists", "city_exists", null, null),
+    );
+    expect(await addCityAction(input)).toEqual({ ok: false, code: "city_exists" });
+  });
+
+  it("refuses moderators before anything is written", async () => {
+    mocks.actor = { ok: false, code: "forbidden" };
+    const refusal = { ok: false, code: "forbidden" };
+    expect(await setCityFocusAction({ id: UUID, isFocus: true })).toEqual(refusal);
+    expect(await addCityAction(input)).toEqual(refusal);
+    expect(await dismissCityRequestsAction({ requestKey: "kotditta" })).toEqual(refusal);
+    expect(mocks.adminAddCity).not.toHaveBeenCalled();
+    expect(mocks.adminDismissCityRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe("chat filter words (moderators and admins)", () => {
+  it("adds a word in its stored form, with who added it", async () => {
+    let call: FakeCall | undefined;
+    signInAs("moderator", (c) => {
+      call = c;
+      return {};
+    });
+    expect(await addFilterWordAction({ word: " Send  PICS " })).toEqual({ ok: true });
+    expect(call?.name).toBe("moderation_terms");
+    expect(call?.chain.find(([m]) => m === "insert")?.[1]).toEqual([
+      { term: "send pics", created_by: UUID },
+    ]);
+    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/words");
+  });
+
+  it("explains a word that is there already, and one that can't be used", async () => {
+    signInAs("moderator", () => ({ error: { message: "duplicate key", code: "23505" } }));
+    expect(await addFilterWordAction({ word: "escort" })).toEqual({
+      ok: false,
+      code: "word_exists",
+    });
+    expect(await addFilterWordAction({ word: "!" })).toEqual({ ok: false, code: "invalid_word" });
+  });
+
+  it("switches off and removes, and says when the word is gone", async () => {
+    let call: FakeCall | undefined;
+    signInAs("moderator", (c) => {
+      call = c;
+      return { data: [{ id: UUID }] };
+    });
+    expect(await setFilterWordActiveAction({ id: UUID, isActive: false })).toEqual({ ok: true });
+    expect(call?.chain.find(([m]) => m === "update")?.[1]).toEqual([{ is_active: false }]);
+    expect(await removeFilterWordAction({ id: UUID })).toEqual({ ok: true });
+    signInAs("moderator", () => ({ data: [] }));
+    expect(await removeFilterWordAction({ id: UUID })).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("refuses everybody else before anything is written", async () => {
+    mocks.actor = { ok: false, code: "forbidden" };
+    const refusal = { ok: false, code: "forbidden" };
+    expect(await addFilterWordAction({ word: "escort" })).toEqual(refusal);
+    expect(await setFilterWordActiveAction({ id: UUID, isActive: true })).toEqual(refusal);
+    expect(await removeFilterWordAction({ id: UUID })).toEqual(refusal);
   });
 });

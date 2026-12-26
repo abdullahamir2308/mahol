@@ -7,9 +7,14 @@ const PLAN = "11111111-1111-4111-8111-111111111111";
 function fakeClient(auth: () => Promise<void>) {
   const log: string[] = [];
   let onStatus: ((s: string) => void) | undefined;
+  let onSystem: ((e: unknown) => void) | undefined;
   let onChange: ((p: { new: unknown }) => void) | undefined;
   const channel = {
-    on: vi.fn((_type: string, filter: unknown, cb: (p: { new: unknown }) => void) => {
+    on: vi.fn((type: string, filter: unknown, cb: (p: { new: unknown }) => void) => {
+      if (type === "system") {
+        onSystem = cb as (e: unknown) => void;
+        return channel;
+      }
       log.push(`on ${JSON.stringify(filter)}`);
       onChange = cb;
       return channel;
@@ -41,11 +46,16 @@ function fakeClient(auth: () => Promise<void>) {
     log,
     raw: client,
     status: (s: string) => onStatus?.(s),
+    system: (event: unknown) => onSystem?.(event),
     change: (row: unknown) => onChange?.({ new: row }),
   };
 }
 
-const handlers = () => ({ onRow: vi.fn(), onStatus: vi.fn<(s: RealtimeStatus) => void>() });
+const handlers = () => ({
+  onRow: vi.fn(),
+  onStatus: vi.fn<(s: RealtimeStatus) => void>(),
+  onReady: vi.fn(),
+});
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("subscribeToChat", () => {
@@ -85,6 +95,19 @@ describe("subscribeToChat", () => {
       "TIMED_OUT",
       "CLOSED",
     ]);
+  });
+
+  it("says when rows really arrive, which is later than SUBSCRIBED", async () => {
+    const f = fakeClient(async () => undefined);
+    const h = handlers();
+    subscribeToChat(f.client, PLAN, 1, h);
+    await tick();
+    f.status("SUBSCRIBED");
+    f.system({ extension: "postgres_changes", status: "error", message: "not yet" });
+    f.system({ extension: "presence", status: "ok" });
+    expect(h.onReady).not.toHaveBeenCalled();
+    f.system({ extension: "postgres_changes", status: "ok", message: "Subscribed to PostgreSQL" });
+    expect(h.onReady).toHaveBeenCalledOnce();
   });
 
   it("closing before the token arrives never opens the channel", async () => {

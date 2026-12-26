@@ -537,6 +537,37 @@ describe("ChatRoomController", () => {
       expect(h.controller.getSnapshot().connection).toBe("reconnecting");
     });
 
+    it("shows a message written between joining the channel and rows arriving", async () => {
+      const h = harness();
+      h.setPage({ messages: [msg(1), msg(2)], hasMore: false });
+      h.controller.start();
+      await settle();
+      h.status("SUBSCRIBED");
+      await settle();
+      // Sara writes now: Realtime isn't reading the database for this channel yet, so no row comes.
+      h.setPage({ messages: [msg(1), msg(2), msg(3)], hasMore: false });
+      h.subs[0]!.handlers.onReady();
+      await settle();
+      expect(h.controller.getSnapshot().items.map((item) => item.id)).toContain(id(3));
+    });
+
+    it("reads the page once more when rows start arriving during a read", async () => {
+      const h = harness();
+      h.controller.start();
+      await settle();
+      const before = h.fetches.length;
+      h.status("SUBSCRIBED"); // starts a read
+      h.subs[0]!.handlers.onReady();
+      h.subs[0]!.handlers.onReady();
+      await settle();
+      expect(h.fetches).toHaveLength(before + 2);
+      // A replaced channel has no say.
+      h.status("CLOSED");
+      h.subs[0]!.handlers.onReady();
+      await settle();
+      expect(h.fetches).toHaveLength(before + 2);
+    });
+
     it("builds a fresh channel when the browser comes back online", async () => {
       const h = harness();
       h.controller.start();
