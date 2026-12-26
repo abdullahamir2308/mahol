@@ -42,7 +42,8 @@ import type { RealtimeHandlers, RealtimeStatus, RealtimeSubscription } from "./r
  *    the message as failed with a reason and a Retry button.
  *  - The realtime channel is rebuilt with backoff when it errors or closes. Every time it
  *    (re)subscribes, and on a timer while the page is visible, the newest page is fetched again so
- *    nothing missed during the outage stays missing. That fetch also removes messages a moderator
+ *    nothing missed during the outage stays missing. It is read once more when Realtime says that rows
+ *    arrive from now on, which can be seconds after the subscription. That fetch also removes messages a moderator
  *    hid, which Realtime can't tell other people about (the hidden row no longer passes their RLS).
  */
 
@@ -137,6 +138,7 @@ export class ChatRoomController {
 
   private reconcileTimer: Timer | null = null;
   private reconciling = false;
+  private reconcileAgain = false;
   private loadingOlder = false;
   private olderFailed = false;
   private readonly asked = new Set<string>();
@@ -270,6 +272,9 @@ export class ChatRoomController {
     this.subscription = this.deps.subscribe(client, this.options.planId, seq, {
       onRow: (row) => this.onRow(row),
       onStatus: (status) => this.onStatus(seq, status),
+      onReady: () => {
+        if (this.started && seq === this.seq) void this.reconcile();
+      },
     });
   }
 
@@ -327,7 +332,12 @@ export class ChatRoomController {
 
   /** Reads the newest page again and merges it (adds missed messages, drops hidden ones). */
   async reconcile(): Promise<void> {
-    if (!this.started || this.reconciling || !this.online) return;
+    if (!this.started || !this.online) return;
+    if (this.reconciling) {
+      // The running fetch may have read the page before the newest message.
+      this.reconcileAgain = true;
+      return;
+    }
     this.reconciling = true;
     // What we already held when this fetch began: if it is missing from the page, it is gone.
     const known = new Set(
@@ -354,6 +364,10 @@ export class ChatRoomController {
       // The next trigger (reconnect, timer, tab focus) tries again.
     } finally {
       this.reconciling = false;
+    }
+    if (this.reconcileAgain) {
+      this.reconcileAgain = false;
+      await this.reconcile();
     }
   }
 
