@@ -254,3 +254,11 @@ Context: answers to the draft of Phase 2.6. Decisions (Abdullah, 2026-12-26):
 - **Vercel Hobby for production.** Abdullah was told that Vercel's terms allow it only for personal or non-commercial use, and accepts that. Upgrade when users grow.
 - **Contact address:** an `amitrixlabs.com` address until a Mahol domain exists; Claude recommends `hello@amitrixlabs.com`.
 Consequences: no Supabase backups and possible pausing, so Phase 2.6 plans our own encrypted nightly backup and an alert. WhatsApp codes need a business verified by Meta. Building Phase 2.6 is not approved by this entry. Owner: Abdullah. Revisit: at the upgrade points in docs/phases/phase-2.6.md §5B.2, or before the app earns money (Vercel).
+
+## 2026-12-26 — Free sign-in: Google and a code by e-mail, before and after launch
+Context: WhatsApp codes cost money per message and seem to need a business verified by Meta, so sign-in, and with it the launch, depended on a provider. Decision (Abdullah, 2026-12-26 15:12 UTC): "go with free options which is valid after launch also." This replaces "Sign-in codes go by WhatsApp" in the entry above. **How Claude reads it, open to correction:**
+- Google first, a one-time code by e-mail second. No passwords. Phone codes stay in the code but are off in production.
+- WhatsApp and SMS are an optional later step and no condition for public sign-up.
+- Invites go to e-mail addresses. Bans cover the normalised address and the Google account, both hashed.
+- Bans get weaker than with phone numbers. Free measures make up for a part of it; the plan lists what stays weaker.
+Consequences: `docs/phases/phase-2.6.md` is changed; nothing is built. Free e-mail has a daily cap (Resend: 100). Owner: Abdullah. Revisit: before public sign-up.

@@ -10,11 +10,11 @@ Workstreams are called R1…R7 (R for release). Each has: the agent type (`.clau
 
 ## 5B. Phase 2.6 — Production setup and an invite-only first release
 
-**Goal:** a production Mahol that invited people anywhere in Pakistan can sign in to with a WhatsApp code, that tells Abdullah when it breaks, that can be restored, and that can be rolled back without locking everyone out. Public sign-up stays off.
+**Goal:** a production Mahol that invited people anywhere in Pakistan can sign in to with Google or a code by e-mail, both on free plans before and after launch, that tells Abdullah when it breaks, that can be restored, and that can be rolled back without locking everyone out. Public sign-up stays off.
 
-**Expected agents:** Wave 1 = 2, Wave 2 = 2, Wave 3 = 1, Wave 4 = none (the Orchestrator with Abdullah), plus the read-only reviewer. Never more than two code agents at once.
+**Expected agents:** Wave 1 = 2, Wave 2 = 1 (R8, then R7), Wave 3 = 1, Wave 4 = none (the Orchestrator with Abdullah), plus the read-only reviewer. Never more than two code agents at once.
 
-**Out of scope:** public sign-up, the reviewed legal text itself, the Urdu text review, a second message provider, other countries (time zones, currencies), the Android app, load tests, PITR.
+**Out of scope:** public sign-up, the reviewed legal text itself, the Urdu text review, any paid message provider (WhatsApp, SMS), passwords, other countries (time zones, currencies), the Android app, load tests, PITR.
 
 **Who does what in production:** a session prepares, checks and reads. Abdullah applies Terraform, types secrets into each service's own prompt and starts `release.yml`. No session does any of these (`CLAUDE.md`).
 
@@ -38,6 +38,12 @@ Checked on `main` at 50b0fd5 by reading the code. Nothing was run against produc
 
 The GitHub environment `production` exists and holds no variables, no secrets and no protection rules.
 
+**What the new sign-in changes in this list:** points 3 and 4 stop being blockers, because production no longer sends codes by SMS. New ones:
+
+14. **Only phone numbers are understood (blocker).** The sign-up hook refuses any account without a Pakistani number. Invites, the ban list, admin search and ambassador bulk upload work by phone. Without a change nobody could join, or a banned person could come back through Google.
+15. **`amitrixlabs.com` can't receive e-mail.** A public lookup on 2026-12-26 found no mail records (MX); its DNS is at Vercel. Any contact address there needs a mailbox service first. Sending codes from it needs DNS records too, but no mailbox.
+16. **Hosting doesn't need a checked ID today.** Any active adult can host; "verified host" only matters for plans an ambassador uploads.
+
 **Good news:** the repository is public now, and GitHub's docs say that required reviewers on an environment are free for public repositories. The real approval button that §7.4 wanted no longer needs GitHub Pro. R1 checks this, and branch protection too.
 
 ### 5B.2 Decisions
@@ -47,32 +53,70 @@ Answered by Abdullah on 2026-12-26:
 | # | Decision | Answer |
 |---|---|---|
 | 1 | Who can join | **All of Pakistan.** Peshawar stays the focus for ground work only, not a limit in the app |
-| 2 | Message route | **WhatsApp.** SendPK becomes an optional backup, not a requirement |
+| 2 | Sign-in | **"Go with free options which is valid after launch also"** (15:12 UTC). Read as: **Google first, a one-time code by e-mail second, no passwords, no paid codes.** This replaces the WhatsApp codes chosen earlier the same day. Paid messages are no condition for public sign-up |
 | 3 | Production database | **Supabase free plan**, in the slot freed by pausing `linkedos`. Upgrade when usage grows |
 | 4 | Website | **Vercel Hobby.** Abdullah was told that the terms allow it only for "personal or non-commercial use" and accepts that. Upgrade when users grow |
-| 5 | Contact address | An `amitrixlabs.com` address until there is a Mahol domain. **Recommended: `hello@amitrixlabs.com`**, not a personal address, because it is printed on public pages. It is one setting already (`CONTACT_ADDRESS` in `packages/i18n/legal/index.ts`) |
+| 5 | Contact address | An `amitrixlabs.com` address until there is a Mahol domain. **Recommended: `hello@amitrixlabs.com`**, not a personal address, because it is printed on public pages. It needs a mailbox service first (point 15). It is one setting already (`CONTACT_ADDRESS` in `packages/i18n/legal/index.ts`) |
 
 Still open:
 
 | # | Decision | Recommended default |
 |---|---|---|
-| 6 | **Which registered business does Meta verify?** | Amitrix Labs, if it is registered: the name on the papers, the Meta account and the website must match. **Without verification there are no WhatsApp codes** (below) |
-| 7 | Which number sends the codes? | A new SIM only for this. It can't be in use with WhatsApp |
+| 6 | Must every host have an ID checked by hand before the first plan? | **Yes during the beta**, as a switch in admin. It is the strongest free replacement for the phone check. The price: each new host waits for you, and "host the first plan in your city" takes a day instead of a minute |
+| 7 | How do we keep it to Pakistan without +92? | People choose a Pakistani city and confirm that they live there. A soft limit, see below |
 | 8 | May outsiders join while the legal text is a draft? | Only the team, until a co-founder or lawyer has reviewed it. The code doesn't enforce this for invites |
-| 9 | Domain | Buy it before inviting outsiders. Installed apps and push subscriptions belong to one address and don't move |
+| 9 | Address | **Free: `mahol.amitrixlabs.com`**, a subdomain of the domain that exists. Google wants a domain that we can prove is ours, and `*.vercel.app` belongs to Vercel. The DNS is already at Vercel, so this is a small step. Moving to a Mahol domain later means that people install the app and allow notifications again |
 | 10 | Alerts | E-mail for now. Phone calls (USD 29 to 34 a month at Better Stack) before public sign-up |
 | 11 | Terraform for the first production setup | Yes, after R1 corrects it. Staging stays as it is |
 | 12 | When to upgrade Supabase | At the first of: 350 MB of data, 70% of any other free limit, or public sign-up. Until then a crash can lose up to one day |
 | 13 | Does the city list include Azad Kashmir and Gilgit-Baltistan? | Yes: Muzaffarabad, Mirpur, Gilgit, Skardu and so on, grouped under those names |
 
-**What WhatsApp needs**
+**How sign-in works**
 
-- **Verification first.** Two Meta partners (360dialog and Vonage) write that code templates need a verified business, or another of Meta's "scaling paths", and a limit of 2,000 people. Meta's own pages, as far as they could be read, don't say it on the template page. The plan assumes the partners are right. This replaces the earlier note that 250 people might work without verification.
-- **Papers:** official documents in English that show the business name and address, matching the Meta profile, and a website that shows the legal name. The Pakistani list wasn't read. Time: not stated.
-- **Text is fixed by Meta:** "<code> is your verification code", plus optional security and expiry lines and a copy button. Urdu (`ur`) is a supported language. We can't change the wording.
-- **Price:** about USD 0.015 per delivered code in Pakistan, from third-party sites. Meta confirms only that the rate rose on 1 April and 1 October 2026. Each country has its own rate.
-- **Who gets nothing:** people without WhatsApp on that number. A backup route (SendPK needs an NTN; Rs 10,000 for 2,083 messages) closes that gap later.
-- **Does it solve sign-in worldwide? Only the delivery.** A country must still be switched on in `allowed_phone_countries`, with its price accepted, and the app still shows Pakistan time and rupees only.
+*Google (the first, big button)*
+
+- Google's own button gives our page a signed proof, and Supabase turns it into a session. We use this instead of Supabase's redirect, which would show `<project-id>.supabase.co`, "which does not inspire trust" in Supabase's own words. No paid Supabase domain is needed.
+- **What people see on Google's page:** until Google has checked our brand, only our web address; afterwards "Mahol" and the logo. The check takes a few business days, and sign-in works without it. We read only name and e-mail, which needs no larger review. The app must be switched from "Testing" (100 people at most) to "In production".
+- **Built-in browsers:** Google forbids sign-in inside other apps' browsers, for example a link opened inside Instagram. The page notices, offers the e-mail code there, and explains how to open the normal browser.
+- **Android app later (Phase 3):** one more free client id in the same Google project, tied to the fingerprint of the key that signs the app, and the native Google window. Same accounts, same bans.
+
+*Code by e-mail (the second choice)*
+
+- For people without Google, and for built-in browsers. Six digits, typed into the page. No link, because mail apps open links in the wrong browser.
+- **Supabase's own sender is not usable:** 2 e-mails an hour on every plan. We need a sender:
+
+| | Resend free | Brevo free |
+|---|---|---|
+| Per day | **100** | **300** |
+| Per month | 3,000 | about 9,000 (300 a day) |
+| Look | ours | always carries a "Sent with Brevo" sticker |
+| At the limit | refuses with a clear error, sends nothing | stops until the next day |
+
+- **Recommended: Resend**, because a code with another company's sticker looks less trustworthy. Brevo is the free way up when 100 a day is too little: one setting and other DNS records.
+- **The cap is real after launch too: 100 codes a day.** So Google comes first, and people stay signed in. We count ourselves and stop at 90: up to 60 for new accounts, the rest kept for people who already have one. At the cap the page says "No more e-mail codes today. Use Google, or try again tomorrow", never a silent failure.
+- Google and e-mail with the same address lead to the same account; Supabase links them by itself.
+
+*Phone codes* stay in the code, on staging and in the automated tests. In production they are off, and one setting brings them back. WhatsApp or SMS is a possible later step, not a condition for anything.
+
+**What replaces the phone check, all free**
+
+- Bans by e-mail address and Google account number (R2).
+- Turnstile before every e-mail code; limits per address and per connection, as for phone codes today.
+- A limit on new accounts per hour, in total and per connection, inside the database, so that a program that skips our page meets it too. It must be generous per connection, because Pakistani mobile networks put many people behind one address.
+- Known throw-away e-mail services are refused.
+- Hosts are checked by hand during the beta (decision 6). Host approval, reports, reliability and the women-only rules stay as they are.
+
+**Still weaker than a phone check, honestly**
+
+- A banned person can make a new Google account in minutes. A new SIM needs an ID check.
+- One person can hold several accounts, and nothing free stops that.
+- Gender is what the person says, as today, but a fake account now costs nothing. **This matters most for women-only plans.** Host approval and reports are the protection.
+- We can't give the police or a worried guest a phone number.
+- The list of throw-away services is never complete.
+
+This is acceptable for invited people. **Before public sign-up, look at the reports of the beta and decide again,** with ID-checked guests for women-only plans as one free option.
+
+**Pakistan only: a soft limit.** The city list holds only Pakistani cities, sign-up asks for one and for "I live in Pakistan", and visitors from abroad see a friendly note. Nobody is blocked by location, because of VPNs, travellers and wrong guesses. Someone abroad who wants in can say yes and get in. While sign-up is by invite, the invite list is the hard limit.
 
 **What it costs now**
 
@@ -80,20 +124,14 @@ Still open:
 |---|---|---|
 | Supabase | 0: 500 MB, 50,000 people a month, sleeps when idle, no backups (R4 makes our own) | USD 25 a month in an organization that holds only `mahol-prod`: daily backups for 7 days, no sleeping |
 | Vercel | 0: when a limit is reached the site can be paused; more can't be bought | USD 20 a month |
-| WhatsApp | about USD 15 per 1,000 codes (unconfirmed rate) | the same |
+| Sign-in with Google | 0 | 0; no page names a fee or a limit |
+| Codes by e-mail | 0, up to 100 a day | 0 with Brevo up to 300 a day; more is paid |
 | Alerts, errors, analytics, Terraform state, backup storage (Cloudflare R2, 10 GB) | 0 | USD 29 to 34 a month with phone calls |
-| Domain | a yearly fee, not checked | the same |
+| Address | 0 (`mahol.amitrixlabs.com`) | a yearly fee for a Mahol domain, not checked |
 
 Upgrading the present Supabase organization would bill every active project in it, so a separate one is cheaper. Better Stack calls its free plan "for personal projects". Taxes and card fees are not included.
 
-**Backup route: SendPK Short Code** (optional, not in this phase). Needs an NTN, CNIC, face photo and signed forms. Facts read 2026-12-26 from its own pages; its claims ("PTA-Approved", "99.9%") were not verified.
-
-What the SendPK API means for the adapter:
-- `https://sendpk.com/api/sms.php` takes the key as a normal parameter, not a header. Use POST, so it never lands in a URL log.
-- Every message needs an approved `template_id`, one for English and one for Urdu. Only the code, expiry and brand name may vary; free text is refused.
-- Success is `OK ID:<n>`; errors are numbers (1 key, 7 recipient, 8 no credit, 9 and 12 rejected).
-- No delivery webhook is mentioned, only a status lookup. No spending cap is mentioned either, but credit is prepaid, so the balance is the cap.
-- They keep message content up to 90 days ("OTPs typically far sooner") and API logs up to 12 months. The privacy text must name every provider we use, Meta included.
+**Free after launch, honestly:** Google sign-in stays free at any size we plan for, e-mail codes up to the daily cap. Supabase and Vercel stay free only up to their limits, and Vercel's terms exclude commercial use, so the day the app earns money it needs Pro.
 
 ### 5B.3 Accounts to open, in this order
 
@@ -101,22 +139,21 @@ Abdullah opens them. Secrets go into the service's own prompt, never into chat. 
 
 | # | Account | For | Cost | What Abdullah does | Blocks |
 |---|---|---|---|---|---|
-| 1 | Meta business account, verified | WhatsApp codes | 0 to open | Create it in the registered business's name, upload the papers, wait for approval | Every real sign-in |
-| 2 | A phone number for the sender | WhatsApp codes | A SIM | A number not used with WhatsApp; receive the confirmation code | 3 |
-| 3 | WhatsApp Business Platform (Meta developer app) | Sending | about USD 0.015 per code | Add a payment card, create a permanent access token at the prompt I give. I prepare the two templates (en, ur) for you to submit | R3's live test |
-| 4 | Contact mailbox | Legal pages, appeals | 0 | Create `hello@amitrixlabs.com` and check that it receives mail | First outsider |
-| 5 | Supabase production project | Database and sign-in | 0 | New project `mahol-prod`, region Mumbai (`ap-south-1`), in the free slot. **Create it only when R1 to R4 and R7 are merged**, or it goes to sleep unused | R5 |
+| 1 | Google Cloud project (OAuth client) | Sign-in | 0 | Create it with an account that stays with the project, and enter the names and links I prepare. Later press "Publish" and ask for the brand check | Google sign-in |
+| 2 | DNS entries for `amitrixlabs.com` (at Vercel) | Our address; proof to Google; permission to send e-mail | 0 | Add the records I list | 1's brand check, 3, R5 |
+| 3 | Resend | Sends the codes | 0 | Create the account, add the domain, make a key that may only send, and type it into the prompt I give | E-mail codes |
+| 4 | Mailbox service | `hello@amitrixlabs.com` for legal pages and appeals | Not checked yet; I look for a free one | Choose one, add its records, send a test mail | First outsider |
+| 5 | Supabase production project | Database and sign-in | 0 | New project `mahol-prod`, region Mumbai (`ap-south-1`), in the free slot. **Create it only when R1, R2, R4, R7 and R8 are merged**, or it goes to sleep unused | R5 |
 | 6 | HCP Terraform | Stores the infrastructure state, which contains secrets | 0 | Create the organization, `terraform login`, enter the variables in its website | R5, step 1 |
 | 7 | Vercel | The website | 0 | Nothing new: Terraform adds a project to the present account | R5 |
-| 8 | Cloudflare | Bot check for the production address; private storage for backups; later DNS | 0 | Create the widget and a private R2 bucket, store the keys with the prompts I give | First sign-in, backups |
+| 8 | Cloudflare | Bot check for the e-mail code; private storage for backups | 0 | Create the Turnstile widget and a private R2 bucket, store the keys with the prompts I give | E-mail codes, backups |
 | 9 | Better Stack | Uptime and alerts | 0 | Create the account and a token | Alerts |
 | 10 | Sentry, PostHog | Errors; analytics and feature flags | 0 | One organization and project each | Error alerts, flags |
-| 11 | Domain | The public address | Yearly fee | Buy it | First outsider |
-| - | SendPK | Optional backup route | Rs 10,000 | Nothing now | Nothing |
+| 11 | Mahol domain | A better address | Yearly fee | Later, when you like | Nothing |
 
-Also needed: a few phones with WhatsApp whose owners agree to the test, with numbers from Jazz, Zong, Telenor and Ufone.
+Also needed: a few people on Android and iPhone who agree to test, some with a Google account and some without. **No longer needed:** a Meta business check, a spare SIM, an NTN, SendPK.
 
-**Start with 1 today.** It is the only step whose length we don't control.
+**Nothing here waits for a company check any more.** The longest wait is Google's brand check, and sign-in works without it.
 
 ### 5B.4 Settings the first release needs
 
@@ -124,17 +161,19 @@ Names only. R1 turns this into a checked list in `docs/runbooks/deploy.md` and a
 
 | Where | Name | State |
 |---|---|---|
-| GitHub `production`, variables | `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `PRODUCTION_URL`, `SMS_PROVIDER` = `whatsapp`, `SEND_SMS_HOOK` = `on`; optional `PRODUCTION_DOMAIN`, `SENTRY_ORG`, `SENTRY_PROJECT` | read by `release.yml` or Terraform today; empty |
-| GitHub `production`, variables | `VAPID_SUBJECT`, `WHATSAPP_PHONE_NUMBER_ID`, the two template names, the public key that encrypts backups | **missing from `release.yml`** |
-| GitHub `production`, secrets | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_SECRET_KEY`, `VERCEL_TOKEN`, `SEND_SMS_HOOK_SECRET`, `PURGE_SECRET`, `RATE_LIMIT_PEPPER`; `VERCEL_AUTOMATION_BYPASS_SECRET` if deployments are protected; optional `SENTRY_AUTH_TOKEN` | read today; empty |
-| GitHub `production`, secrets | `NOTIFY_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `WHATSAPP_ACCESS_TOKEN`, the backup storage keys | **missing from `release.yml`**. New values, never staging's |
-| GitHub `production`, secret | `SMS_HOOK_PROBE_PHONE` | **second release only.** It must be a phone that already has a production account. Until then Auth's limit stays at 30 and the run warns |
+| GitHub `production`, variables | `SUPABASE_PROJECT_REF`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `PRODUCTION_URL`, optional `PRODUCTION_DOMAIN`, `SENTRY_ORG`, `SENTRY_PROJECT` | read by `release.yml` or Terraform today; empty |
+| GitHub `production`, variables | `VAPID_SUBJECT`, the public key that encrypts backups | **missing from `release.yml`** |
+| GitHub `production`, secrets | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_SECRET_KEY`, `VERCEL_TOKEN`, `PURGE_SECRET`, `RATE_LIMIT_PEPPER`; `VERCEL_AUTOMATION_BYPASS_SECRET` if deployments are protected; optional `SENTRY_AUTH_TOKEN` | read today; empty |
+| GitHub `production`, secrets | `NOTIFY_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, the backup storage keys | **missing from `release.yml`**. New values, never staging's |
+| GitHub `production`, secrets | `RESEND_API_KEY`, the secret of the Send Email hook | **new** |
+| Off in production | `SEND_SMS_HOOK`, `SEND_SMS_HOOK_SECRET`, `SMS_PROVIDER`, `SMS_HOOK_PROBE_PHONE` | production sends no codes by phone. Leaving `SEND_SMS_HOOK` unset keeps those steps off |
 | Vercel production project | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `APP_ENV`, `NEXT_PUBLIC_APP_ENV` | set by Terraform |
-| Vercel production project | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | **missing from Terraform**; `release.yml` refuses to build without them |
+| Vercel production project | the Google client id (public) | **new** |
+| Vercel production project | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | needed for the e-mail code; `release.yml` refuses to build without them; **missing from Terraform** |
 | Vercel production project | `LOG_HASH_SALT`, and Sentry and PostHog keys when the accounts exist | salt **missing from Terraform** |
 | Never in production | `SMOKE_BYPASS_SECRET`, `FLAG_OVERRIDES`, `ENABLE_DEBUG_ROUTES`, test OTP numbers, the seed | the script checks this |
-| Production Auth | phone sign-in on, phone confirmations on, `disable_signup` = true until the hook is on, per-address limits 1000 and 300 | by hand today; R1 puts them in Terraform |
-| Production database | `app_settings.sms_sends_per_hour` | **30 during the invited beta.** One address may ask for 30 codes an hour too, so one person could use up everyone's. Before public sign-up raise it well above 30, or lower `otp_ip` |
+| Production Auth | Google and e-mail on, **phone off**; Send Email hook on; our own e-mail limit instead of Supabase's 30 an hour; `disable_signup` = true until the hook is on | R1 puts them in Terraform |
+| Production database | `app_settings.sms_sends_per_hour` | **0**: a second lock, so no SMS goes out even if phone sign-in is switched on by mistake |
 | Production database | `app_settings.public_signup` | stays `false`. **It is one switch for the whole country**: opening it opens every city at once. `docs/ops.md` §10.5 calls the flag per city, which was never built |
 
 ### 5B.5 What Terraform would create in production
@@ -145,15 +184,15 @@ After R1's correction, nothing before Abdullah applies it:
 - **Vercel:** one new project `mahol`, region Mumbai, not connected to Git, with the variables above. The domain only once it exists.
 - **Better Stack:** 3 monitors (health, the landing page because it reads the database, sign-in), a fourth with a canary plan, and one heartbeat.
 - **GitHub:** the variables and secrets of the environment `production`, and the approval rule if R1 confirms that it is free.
-- **Not touched:** anything in staging, `linkedos`, DNS.
+- **Not touched:** anything in staging, `linkedos`, DNS (Abdullah adds the records by hand).
 
 ### Wave 1: can start before any account exists
 
 **R1 Terraform and the release pipeline** · agent `platform-engineer` (opus: it handles sign-in and production) · owns `infra/`, `.github/workflows/release.yml`, `.github/workflows/deploy-staging.yml`, `scripts/supabase/`, `docs/runbooks/deploy.md`, `docs/runbooks/ci-cd.md`, `docs/runbooks/rollback.md` · reads §7.4, §10.3, §10.4, §11.1
 > 1. Two Vercel projects: each root creates or attaches to its own. No custom environment, no Git connection. Production creates `mahol`. The staging root describes `mahol-staging` as it is and is only planned, not applied.
-> 2. Supabase: import instead of create, and document the order (project by hand, keys, import, plan, apply). Enable phone sign-in without Twilio, keep confirmations on, set the per-address limits. Add the Turnstile and log salt variables.
-> 3. `release.yml`: configure `notify` like staging does (function secrets, Vault, shape checks, both or neither) and pass the VAPID public key to the build. Add the provider's settings to "Configure send-sms" in both workflows. Fail, instead of accepting `not_configured`, once the secrets are set.
-> 4. **Keep the hook on in a rollback** when the version coming back writes allowances, which every tag from the first release on does. Switch it off only when Auth has a real provider of its own. Prove both paths with tests of the scripts. State in the runbook what happens in the first release, which has no earlier version to return to.
+> 2. Supabase: import instead of create, and document the order (project by hand, keys, import, plan, apply). Production Auth: Google and e-mail on, phone off, Send Email hook on. Add the Google client id, the Turnstile variables and the log salt.
+> 3. `release.yml`: configure `notify` like staging does (function secrets, Vault, shape checks, both or neither) and pass the VAPID public key to the build. Fail, instead of accepting `not_configured`, once the secrets are set.
+> 4. A release and a rollback work without phone sign-in and without the Send SMS hook. **The Send Email hook stays on in a failed release and in a rollback**: without it Supabase would send by itself, past our limits. The production check refuses a release when phone sign-in is on, Google or e-mail is off, or the e-mail hook is off. Phone codes stay possible behind one setting; the runbook says how to bring them back.
 > 5. A read-only script that lists missing, forbidden and staging-equal settings by name, run as the first step of a release. To compare secrets with staging use fingerprints made inside each run, never values in a log.
 > 6. Free or Pro is a setting. On the free plan a release stops unless a backup from the last 24 hours exists (R4). The very first release has nothing to back up and says so.
 > 7. Stop a release early, with a clear message, when the Supabase project is paused.
@@ -162,31 +201,44 @@ After R1's correction, nothing before Abdullah applies it:
 
 *Acceptance:*
 - `terraform validate` and `plan` with dummy values pass for both roots; the production plan shows exactly §5B.5.
-- Tests: a rollback keeps the hook on; a missing `NOTIFY_SECRET` is named before anything changes; a staging value in production is refused.
+- Tests: a release passes with phone sign-in off and is refused with it on; the e-mail hook survives a failed release and a rollback; a missing `NOTIFY_SECRET` is named before anything changes; a staging value in production is refused.
 - Staging deploys stay green, with the server-key check and direct-call refusal as today.
 
-**R2 Invite-only that works, and the first admin** · agent `web-engineer` (opus: auth) · owns `apps/web/app/(auth)/`, `apps/web/lib/auth-*`, `apps/web/app/admin/`, `apps/web/lib/admin/`, `packages/i18n/messages/`, `supabase/migrations/`, `supabase/tests/`, `docs/runbooks/first-admin.md` · reads §3.4, §3.5, §10.3
-> 1. While `public_signup` is off, `/auth/otp` allows a new account for a number on the invite list. Ask the database through a service-role-only function, after Turnstile and the limits. The Before User Created hook stays the real gate. If the check fails, treat the number as not invited.
-> 2. An admin-only screen to add, list and remove invites, audited, with numbers partly hidden in lists. Admins only, not moderators or ambassadors.
-> 3. The first admin: a runbook Abdullah follows in the Supabase SQL editor. It adds Abdullah's own number to the invites; after signing up in the app, one statement makes that account an admin. The statement refuses to run when an admin already exists, and leaves an audit row.
-> 4. Say on the sign-in page that Mahol is invite-only for now. Change "SMS" to WhatsApp wherever a code is mentioned, and say when no code arrives that the number needs WhatsApp. Both languages, Urdu marked for review.
-> 5. Set `CONTACT_ADDRESS` once the mailbox receives mail.
+**R2 Accounts without a phone: gate, bans, invites, first admin** · agent `db-engineer` (opus: auth, migrations, concurrency) · owns `supabase/migrations/`, `supabase/tests/`, `packages/db/`, `packages/core/src/admin/`, `apps/web/app/admin/`, `apps/web/lib/admin/`, `docs/runbooks/first-admin.md` · reads §3.4, §3.5, §10.3
+> Two PRs: A = database, B = admin screens and runbook.
+> 1. **The gate.** The Before User Created hook accepts Google and e-mail accounts, and phone accounts as today (staging, local). It refuses passwords, throw-away e-mail services (a table, filled by migration from a public list with a suitable licence) and anything else. While `public_signup` is off, the address must be on the invite list. Its answers to direct calls never reveal a ban.
+> 2. **New-account limits** per hour, in total and per connection (hashed, kept one day), counted in the hook under a lock. Settings in admin. For e-mail accounts the connection is our own server's, so the web route counts those (R8).
+> 3. **Bans.** The ban list also holds keyed hashes of the normalised address and of Google's account number. Normalised: small letters, and for Gmail no dots, no "+" part, `googlemail.com` = `gmail.com`. **All known identities are written before an account is deleted,** also when the person deletes it, with the same periods as for phones today. Adding an identity or changing the address checks the list too. "Lift block", reinstating and evidence copies work without a phone. No plain address in the list.
+> 4. **Everything else that assumes a phone:** admin search, bulk upload (host by e-mail), data export, moderation notices. A test looks for database functions that fail when the phone is empty.
+> 5. **Invites by e-mail:** an admin-only, audited screen to add, list and remove addresses, partly hidden in lists. Phone invites keep working where phone sign-in is on.
+> 6. **Host check.** A setting "hosts need a checked ID", enforced in SQL when a plan is published. On in production (decision 6), off on staging unless a test switches it on. ID photos are deleted as today.
+> 7. **First admin.** A runbook for the Supabase SQL editor: add Abdullah's address to the invites, sign in, then one statement makes that account an admin. It refuses to run when an admin exists, and leaves an audit row.
 
 *Acceptance:*
-- e2e with the flag off: an invited number signs up; an uninvited one gets "invite-only" and no code; a banned but invited one is refused.
-- pgTAP allow and deny tests for the new functions. Only admins read or change invites.
+- pgTAP: invited and uninvited, Google and e-mail; password sign-ups, unconfirmed addresses and throw-away services are refused; existing phone tests pass unchanged.
+- A banned person who deletes the account is refused with the same Google account, the same address, a dotted or "+" version of it, and e-mail instead of Google.
+- 50 sign-ups at the same moment never pass the limit.
 - The first-admin steps work on a fresh local database without the seed.
 
-### Wave 2: after R1 and R2 are merged
+### Wave 2: after R1 and R2 are merged, one after the other
 
-**R3 WhatsApp adapter** · agent `platform-engineer` (opus) · owns `supabase/functions/send-sms/`, `apps/web/tests/send-sms/`, the "Message provider" part of `docs/runbooks/deploy.md` · reads that part and "What WhatsApp needs" above
-> Meta's Cloud API: one template message per code, with the code in the text and in the copy button. Template name per language from settings. Pass on `signal`, don't retry, map the answer to `rejected` or `unavailable`. Never log the number, the code, the token or the reply. Log a dead token, a missing payment method and a reached limit as their own errors, because then nobody can sign in. Meta says "accepted" before it knows whether the number has WhatsApp, so an accepted code can still never arrive; write down how often that shows and whether a delivery webhook is worth building. Built and tested with a fake `fetch` before the account exists. The live test on staging, to the team's own phones, needs accounts 1 to 3 and Abdullah's go-ahead. The interface stays open for SendPK as a second adapter.
+**R8 Sign-in page: Google and e-mail code** · agent `web-engineer` (opus: auth) · owns `apps/web/app/(auth)/`, `apps/web/app/onboarding/`, `apps/web/lib/auth-*`, `apps/web/lib/security/`, `supabase/functions/send-email/`, `packages/i18n/messages/`, `tests` for sign-in, one migration · reads §2.5, §3.5, §10.3
+> 1. **Google button** first, with a one-time value against replay. Google's host goes into the security policy, with the reason in the PR. Built-in browsers are noticed.
+> 2. **E-mail code** second, built like the phone route: Turnstile, limits per address and connection, then a one-time permission to send in the database, then Supabase Auth.
+> 3. **Direct calls can't get around it.** A Send Email hook (`send-email`) sends only when it finds and uses up that permission, exactly like `send-sms` in Phase 2.5. A direct call to Supabase sends nothing and uses none of the daily cap. The same for address changes, password resets and every other kind of e-mail Auth can send. Auth's attempt limit for codes is checked and written down.
+> 4. **Daily cap** in the database: 90, with 30 of them kept for existing accounts. Resend's own "limit reached" answer gives the same clear page. The sender is one small adapter, so Brevo is a setting. Tests use a fake; no real mail from CI.
+> 5. The code e-mail in English and Urdu, plain, with our name, no link, "ignore this if it wasn't you". The code never reaches a log.
+> 6. "Mahol is invite-only for now", "I live in Pakistan" with the city, and the note for visitors from abroad, in both languages. 18+, gender and the consent to the terms are asked as today. Google's photo isn't used. The phone form appears only where phone sign-in is on.
+> 7. Smoke tests: staging keeps its phone test accounts and gets e-mail test accounts. Production smoke checks that a direct e-mail call sends nothing, and needs no test account. Set `CONTACT_ADDRESS` once the mailbox works.
 
 *Acceptance:*
-- Tests: both languages, the documented error groups, an unknown reply, a timeout, nothing secret in the logs.
-- Live on staging with one team phone: the code arrives and signs in; a direct call still sends nothing; the time to answer is measured against the 2.5 seconds we allow.
+- e2e in both languages: an invited person joins by e-mail code; an uninvited one gets a friendly page and no account is left; at the cap the page says so and existing accounts can still sign in.
+- Direct calls to every Auth address that can send mail: nothing sent, nothing used up.
+- The Google path is tested with a proof signed by a test key, or the reason why that is impossible is in the PR. One real Google sign-in on staging by hand, on Android and iPhone.
+- No security-policy violations, no serious axe issues, and the page works right-to-left.
 
-**R7 All of Pakistan** · agent `web-engineer` (opus: it changes access rules and migrations) · owns `supabase/migrations/`, `supabase/tests/`, `apps/web/app/onboarding/`, `apps/web/app/(shell)/discover/`, `apps/web/app/(shell)/create/`, `apps/web/app/(shell)/profile/`, `apps/web/app/page.tsx`, `apps/web/app/admin/settings/`, `apps/web/app/admin/ambassador/`, `packages/core/src/admin/`, `packages/i18n/messages/` · reads §2.5, §2.6, §3.4, §3.5, §10.3
+
+**R7 All of Pakistan** (after R8: both change onboarding, texts and migrations) · agent `web-engineer` (opus: it changes access rules and migrations) · owns `supabase/migrations/`, `supabase/tests/`, `apps/web/app/onboarding/`, `apps/web/app/(shell)/discover/`, `apps/web/app/(shell)/create/`, `apps/web/app/(shell)/profile/`, `apps/web/app/page.tsx`, `apps/web/app/admin/settings/`, `apps/web/app/admin/ambassador/`, `packages/core/src/admin/`, `packages/i18n/messages/` · reads §2.5, §2.6, §3.4, §3.5, §10.3
 > 1. **City list.** Seed the main town of every district plus the larger towns, about 150 to 200, from the official census list: English and Urdu name, province or region, and other spellings for search ("Pindi", "D.I. Khan"). By migration, so production gets it too. The Urdu names are drafts for the beta review. All open.
 > 2. **Searchable picker**, one component for sign-up, profile, create and Discover: type in English or Urdu, focus cities first, grouped by province, usable by keyboard and screen reader, right-to-left.
 > 3. **"My city isn't listed."** The person types its name, picks the nearest listed city and carries on; sign-up never waits. The request goes to a table that only admins read, with one request per person and a length limit. Admins see the names with counts and can add a city.
@@ -200,11 +252,11 @@ After R1's correction, nothing before Abdullah applies it:
 - pgTAP: a women-only plan in another city stays hidden from men in the new list; only admins read city requests; a closed city refuses new plans and keeps its old ones.
 - The landing page makes the same number of database calls with 4 cities and with 200, and stays inside its speed budget. axe finds no serious issues in the picker.
 
-### Wave 3: after R3 and R7 are merged
+### Wave 3: after R8 and R7 are merged
 
 **R4 Alerts and backups** · agent `platform-engineer` (sonnet) · owns `.github/workflows/backup.yml`, `infra/modules/monitoring/`, `docs/runbooks/restore.md`, `docs/runbooks/oncall.md`, one migration for the health job (after R7's) · reads §9.1, §9.3, §10.4
 > 1. Free-plan settings: a check every 3 minutes, e-mail, no calls. Phone calls are one variable. Plan limits confirmed in the account.
-> 2. One heartbeat for what a web check can't see: a database job every 10 minutes looks at late cron jobs, code sends that fail, our hourly limit nearly used up, and failed pushes. It reports in only when all are fine; silence raises the alert. The message says which check failed, with no personal data.
+> 2. One heartbeat for what a web check can't see: a database job every 10 minutes looks at late cron jobs, failed pushes, e-mail codes that fail, the daily e-mail cap at 70%, new accounts near the hourly limit, and any SMS sent although none should be. It reports in only when all are fine; silence raises the alert. The message says which check failed, with no personal data.
 > 3. **Free limits must be seen, not discovered.** The job also checks the database size and alerts at 70% of 500 MB. A paused database can't report in, so the heartbeat goes silent and raises the alert. The landing-page monitor asks the database every few minutes, which should also keep it awake: Supabase says a few requests a day are usually enough, without a promise. It warns by e-mail about a week before pausing; a paused project can be restored for up to a year. Limits we can't read from code (traffic, monthly users, Vercel usage) go on a weekly checklist.
 > 4. **Our own nightly backup**, because the free plan has none: a scheduled workflow dumps the database, encrypts it, and stores it in a private Cloudflare R2 bucket for 7 days. **Never a GitHub artifact and never in the log: this repository is public.** GitHub holds only the encrypting key. Abdullah keeps the decrypting key in two safe places; without it the backups are worthless. The connection goes through Supabase's session pooler, since direct connections are IPv6 only. A backup that is missing, too small or older than 26 hours raises an alert. After an upgrade, Supabase's daily backups take over.
 > 5. Files (plan photos, ID photos) are not in Supabase's backups. ID photos are deliberately not backed up. Plan photos: say what is lost.
@@ -215,51 +267,54 @@ After R1's correction, nothing before Abdullah applies it:
 - A restore was done and timed, and the runbook corrected from it.
 - The privacy text's author is told that deleted data stays in backups for up to 7 days.
 
-Before Wave 4 the `reviewer` checks R1 to R4 and R7 (auth, migrations, workflows, infra): no open High or Critical.
+Before Wave 4 the `reviewer` checks R1, R2, R4, R7 and R8 (auth, migrations, workflows, infra): no open High or Critical.
 
 ### Wave 4: live, with Abdullah
 
 **R5 First release (invite-only)** · Orchestrator prepares and reads, Abdullah runs
-1. Accounts 1 to 10 exist; the settings script reports nothing missing. Abdullah reads the Terraform plan and applies it.
-2. **Release v0.1.0** with `SEND_SMS_HOOK=on` and sign-ups disabled. It runs all migrations, builds, tests, promotes, turns the hook on, and watches for 15 minutes.
-3. Abdullah turns on the Before User Created hook, and only then allows sign-ups (`infra/MANUAL.md`). Checked by a refused uninvited number.
-4. First admin, by R2's runbook. This is the first real code in production.
-5. `SMS_HOOK_PROBE_PHONE` is set to that phone. **Release v0.1.1** proves the hook and raises Auth's own limit.
-6. **Rollback rehearsal:** roll back to v0.1.0 and sign in again with a real phone. Then return to v0.1.1. If anything fails, fix it before inviting anyone.
+1. Accounts 1 to 3 and 5 to 10 exist; the settings script reports nothing missing. Abdullah reads the Terraform plan and applies it.
+2. **Release v0.1.0** with sign-ups disabled. It runs all migrations, builds, tests, promotes and watches for 15 minutes.
+3. Abdullah turns on the Before User Created hook, and only then allows sign-ups (`infra/MANUAL.md`). Checked with an uninvited Google account and an uninvited address; both are refused.
+4. First admin, by R2's runbook. This is the first real sign-in in production.
+5. **Rollback rehearsal:** release v0.1.1, roll back to v0.1.0, sign in again, return to v0.1.1. If anything fails, fix it before inviting anyone.
 
 **R6 Real-phone test and invites** · Orchestrator writes the sheet, Abdullah runs it
 
-| Check | On a number from each of Jazz, Zong, Telenor, Ufone |
+| Check | On Android and on iPhone |
 |---|---|
-| New account and later sign-in | the code arrives and works, 5 tries spread over a day |
-| Time | seconds from tap to arrival; target: 9 of 10 within 30 seconds |
-| Text | English and Urdu readable, sender recognisable |
-| Limits | a second request too soon is refused politely |
+| New account and later sign-in | works in Chrome, in Safari and in the installed app |
+| Links | opened from WhatsApp, Instagram and Facebook: offers the e-mail code and explains how to open the browser |
+| Two Google accounts on one phone | the person can choose |
+| Code by e-mail | arrives in the inbox and not in spam, on Gmail, Outlook and Yahoo; time measured |
+| Uninvited account | friendly refusal, nothing left behind |
 
-At least once in total: a number without WhatsApp (the page must explain why nothing comes), WhatsApp on a second device, a city outside the focus list, one Android and one iPhone, a push notification, account deletion. The sheet records network, time and result, never a phone number. Then invites go out in small groups: the team, then about 10 people, then 50, each step only on Abdullah's word.
+At least once in total: a city outside the focus list, one Android and one iPhone, a push notification, account deletion. The sheet records device and result, never an e-mail address. Then invites go out in small groups: the team, then about 10 people, then 50, each step only on Abdullah's word.
 
 ### Order and overlap
 
-- R1 and R2 share no files. R3 and R7 follow: R3 needs R1's workflow changes, and R7 needs R2's migration and texts merged. R4 comes last because it needs both workflows, the monitoring root and R7's migration.
-- **Before any account:** all of R1, R2 and R7, R3's code and fake tests, R4's code, the test sheet.
-- **Needs accounts:** R3's live test (1 to 3), R4's alerts and backup (8, 9), R5 (1 to 10), R6 (4 and 11 too, for outsiders). The restore drill runs on a local stack, so it needs no Supabase slot.
+- R1 and R2 share no files. R8 needs both. R7 needs R8's onboarding, texts and migration. R4 needs both workflows, the monitoring root and R7's migration.
+- **Size:** six work packages (R1, R2, R8, R7, R4, then R5 and R6 with Abdullah), about eight PRs. The sign-in change adds R8 and makes R2 larger; the WhatsApp adapter is gone.
+- **Before any account:** all code of R1, R2, R8, R7 and R4, and the test sheet.
+- **Needs accounts:** R8's real Google and e-mail check (1 to 3), R4's alerts and backup (8, 9), R5 (1 to 3, 5 to 10), R6 (4 too, for outsiders). The restore drill runs on a local stack, so it needs no Supabase slot.
 - Every production step stops for Abdullah. Agents run only the tests they touch; full e2e runs in CI. Pause at about 80% of the 5-hour limit on Abdullah's word.
 
 ### Phase 2.6 Definition of Done
 
 - [ ] Terraform describes the two Vercel projects as they are; production was applied by Abdullah and a second plan shows no changes.
-- [ ] The first release is live, invite-only. An invited number signs up, an uninvited one can't, a direct code request sends nothing.
-- [ ] A real WhatsApp code arrived on numbers from Jazz, Zong, Telenor and Ufone, with measured times.
+- [ ] The first release is live, invite-only. Invited people sign up with Google and by e-mail code, uninvited ones can't, and direct calls to Supabase send nothing.
+- [ ] Google and e-mail codes were tried by hand on Android and iPhone, also from links inside other apps.
+- [ ] A banned person can't return with the same Google account or address, also after deleting the account.
+- [ ] At the daily e-mail cap people read a clear message, and Google still works.
 - [ ] Someone in any Pakistani city can join, host there, and finds something to see when the city is empty.
 - [ ] A rollback was done in production, and people could still sign in.
 - [ ] A push notification arrived from production.
 - [ ] Every alert in R4 reached Abdullah once. An encrypted backup is made every night and a restore from one was done and timed.
-- [ ] Public sign-up is off and can't be opened while the legal text is a draft.
+- [ ] Public sign-up is off and can't be opened while the legal text is a draft. Opening it needs a look at the beta's reports, not a paid message provider.
 - [ ] No secret in the repository, logs or chat; the reviewer reports no open High or Critical items.
 - [ ] Docs, `phase-2.6-report.md`, tag `phase-2.6-complete`. **Gate (§0.5).**
 
 ### Not confirmed yet
 
-Meta's exact rate for Pakistan, its list of accepted Pakistani papers, how long verification takes, and whether a sender may be called Mahol when the verified business is Amitrix Labs. How Better Stack sees a free app run by a business. Whether the monitor alone keeps a free Supabase project awake. Domain prices. Prices are from the vendors' pages on 2026-12-26 unless marked; check them again before paying.
+That Google sign-in has no fee at any size (no page mentions one). Whether Resend allows business use on its free plan (its price and limit pages name no restriction). Brevo's numbers come from search results of its own pages, which couldn't be opened directly. Whether Supabase's own bot check covers Google sign-in: the plan doesn't rely on it. A free mailbox service for `amitrixlabs.com`. How Better Stack sees a free app run by a business. Whether the monitor alone keeps a free Supabase project awake. Prices are from the vendors' pages on 2026-12-26 unless marked; check them again before paying.
 
-**Sources:** [360dialog on code templates](https://docs.360dialog.com/docs/resources/authentication-messages), [on verification](https://docs.360dialog.com/docs/resources/meta-business-verification), [Vonage on code templates](https://api.support.vonage.com/hc/en-us/articles/30129084631068-Guidelines-and-Eligibility-Criteria-for-Creating-a-WhatsApp-Authentication-Template) · [Supabase pausing](https://supabase.com/docs/guides/platform/free-project-pausing) · [Cloudflare R2 prices](https://developers.cloudflare.com/r2/pricing/) · [SendPK API](https://sendpk.com/api.php), [prices](https://sendpk.com/price.php), [services](https://sendpk.com/services.php), [terms](https://sendpk.com/terms-conditions.php), [SMS policy](https://sendpk.com/sms-policy.php), [privacy](https://sendpk.com/privacy-policy.php) · [Meta pricing](https://developers.facebook.com/docs/whatsapp/pricing), [message limits](https://developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits), [code templates](https://developers.facebook.com/docs/whatsapp/business-management-api/authentication-templates) · [Supabase pricing](https://supabase.com/pricing.md), [billing](https://supabase.com/docs/guides/platform/billing-on-supabase), [backups](https://supabase.com/docs/guides/platform/backups), [restore to a new project](https://supabase.com/docs/guides/platform/clone-project) · [Vercel terms](https://vercel.com/legal/terms), [prices](https://vercel.com/pricing) · [Better Stack prices](https://betterstack.com/pricing) · [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+**Sources:** [Supabase: Google sign-in](https://supabase.com/docs/guides/auth/social-login/auth-google), [sign-up hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) · [Google: review and brand check](https://support.google.com/cloud/answer/13461325) · [Google: sign-in rules](https://developers.google.com/identity/protocols/oauth2/policies), [brand](https://support.google.com/cloud/answer/15549049) · [Supabase: own sender](https://supabase.com/docs/guides/auth/auth-smtp), [limits](https://supabase.com/docs/guides/auth/rate-limits), [Send Email hook](https://supabase.com/docs/guides/auth/auth-hooks/send-email-hook), [same address, same account](https://supabase.com/docs/guides/auth/auth-identity-linking) · [Resend limits](https://resend.com/docs/knowledge-base/account-quotas-and-limits), [prices](https://resend.com/pricing) · [Brevo free plan](https://help.brevo.com/hc/en-us/articles/208580669) · Only for a later paid route: [360dialog on code templates](https://docs.360dialog.com/docs/resources/authentication-messages), [on verification](https://docs.360dialog.com/docs/resources/meta-business-verification), [Vonage on code templates](https://api.support.vonage.com/hc/en-us/articles/30129084631068-Guidelines-and-Eligibility-Criteria-for-Creating-a-WhatsApp-Authentication-Template) · [Supabase pausing](https://supabase.com/docs/guides/platform/free-project-pausing) · [Cloudflare R2 prices](https://developers.cloudflare.com/r2/pricing/) · [SendPK API](https://sendpk.com/api.php), [prices](https://sendpk.com/price.php), [services](https://sendpk.com/services.php), [terms](https://sendpk.com/terms-conditions.php), [SMS policy](https://sendpk.com/sms-policy.php), [privacy](https://sendpk.com/privacy-policy.php) · [Meta pricing](https://developers.facebook.com/docs/whatsapp/pricing), [message limits](https://developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits), [code templates](https://developers.facebook.com/docs/whatsapp/business-management-api/authentication-templates) · [Supabase pricing](https://supabase.com/pricing.md), [billing](https://supabase.com/docs/guides/platform/billing-on-supabase), [backups](https://supabase.com/docs/guides/platform/backups), [restore to a new project](https://supabase.com/docs/guides/platform/clone-project) · [Vercel terms](https://vercel.com/legal/terms), [prices](https://vercel.com/pricing) · [Better Stack prices](https://betterstack.com/pricing) · [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
