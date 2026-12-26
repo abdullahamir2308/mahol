@@ -3,7 +3,7 @@
 # delete them again even when the database is gone. Hourly (deletion-ledger.yml). Ids only.
 #
 # Environment: as backup.sh; LEDGER_HEARTBEAT_URL instead of the backup's. Every run removes entries older
-# than 30 days, and prints the same line whether or not somebody deleted an account.
+# than 38 days (longer than any backup lives, 35 at most), and prints the same line whether or not somebody deleted an account.
 TITLE="Deletion ledger"
 . "$(dirname "$0")/common.sh"
 
@@ -37,7 +37,7 @@ if [ -s ids.txt ]; then
   } >mark.sql
   psql -X -q -v ON_ERROR_STOP=1 -f mark.sql || fail "stored, but the rows could not be marked (the next run stores them again)"
 fi
-rclone delete --min-age 30d --include "/ledger/**" "$BACKUP_DEST" || fail "old entries could not be deleted"
+rclone delete --min-age 38d --include "/ledger/**" "$BACKUP_DEST" || fail "old entries could not be deleted"
 done_=yes
 echo "Deletion ledger done."
 

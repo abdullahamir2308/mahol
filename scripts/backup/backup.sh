@@ -10,12 +10,13 @@ TITLE="Backup"
 . "$(dirname "$0")/common.sh"
 
 stored=""
+alert=""
 WORK=""
 finish() {
   status=$?
   [ -z "$WORK" ] || rm -rf "$WORK"
   if [ "$status" -ne 0 ] && [ -z "$stored" ] && [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
-    beat "${BACKUP_HEARTBEAT_URL%/}/fail" || true
+    beat "${BACKUP_HEARTBEAT_URL%/}/fail" "$alert" || true
   fi
 }
 trap finish EXIT
@@ -76,8 +77,22 @@ for table in auth.users auth.identities public.profiles public.app_settings priv
 done
 
 # An emptied database is not worth a backup, and must not push the good ones out. The number of accounts is
-# compared with the last backup's: none although there were some, or fewer than half of 10 or more.
-accounts=$(awk '/^COPY auth\.users / { inside = 1; next } inside && $0 == "\\." { inside = 0 } inside { n++ } END { print n + 0 }' data.sql)
+# compared with the last backup's: none although there were some, or fewer than half of 10 or more. Only
+# confirmed accounts count (e-mail or phone): a burst of unconfirmed sign-ups that is cleaned up later is no loss.
+# The columns are found by name in the dump's own header; a column is \N when empty.
+accounts=$(awk -F '\t' '
+  /^COPY auth\.users \(/ {
+    names = $0; sub(/^[^(]*\(/, "", names); sub(/\).*/, "", names)
+    total = split(names, column, ", ")
+    for (i = 1; i <= total; i++) {
+      if (column[i] == "email_confirmed_at") email = i
+      if (column[i] == "phone_confirmed_at") phone = i
+    }
+    inside = 1; next
+  }
+  inside && $0 == "\\." { inside = 0 }
+  inside && ($email != "\\N" || $phone != "\\N") { n++ }
+  END { if (!email || !phone) exit 1; print n + 0 }' data.sql) || fail "the dump's accounts could not be read"
 state=$(rclone lsf --files-only -R --include "/state/accounts" "$BACKUP_DEST") \
   || fail "the backup storage can't be read. Nothing was stored."
 previous=0
@@ -87,7 +102,9 @@ if [ -n "$state" ]; then
 fi
 if { [ "$accounts" -eq 0 ] && [ "$previous" -gt 0 ]; } ||
   { [ "$previous" -ge 10 ] && [ $((accounts * 2)) -lt "$previous" ]; }; then
-  fail "most or all accounts are gone since the last backup. Nothing stored, nothing deleted (docs/runbooks/restore.md)."
+  # The log is public, so it says little; the reason goes to the alert.
+  alert="Backup refused: most or all confirmed accounts are gone since the last backup. Nothing was stored or deleted (docs/runbooks/restore.md)."
+  fail "the backup stopped at a safety check. Nothing was stored or deleted; the alert says why."
 fi
 
 # Separate steps, each checked: in a pipe only the last command's failure would be seen.

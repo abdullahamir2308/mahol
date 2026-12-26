@@ -7,12 +7,12 @@ docs/ops.md §10.4. Use it for data corruption or loss. For a bad deploy use `ro
 | What | Where | How often | Kept |
 |---|---|---|---|
 | Our own backup (free plan) | private Cloudflare R2 bucket, `db/`, encrypted | nightly 21:23 UTC (`backup.yml`) | about 7 days; the newest 3 files are never deleted by the script |
-| Ids of deleted accounts | same bucket, `ledger/`, encrypted | hourly (`deletion-ledger.yml`) | 30 days |
+| Ids of deleted accounts | same bucket, `ledger/`, encrypted | hourly (`deletion-ledger.yml`) | 38 days |
 | Supabase daily backups | the dashboard | Pro plan only | 7 days |
 
 Up to **24 hours of changes can be lost** on the free plan, more if GitHub runs the schedule late or backups have failed (the heartbeat alerts at 26 hours, `oncall.md`).
 
-`state/accounts` in the same bucket holds the number of accounts of the last backup. A backup **fails, stores nothing and deletes nothing** when there are no accounts although there were some, or fewer than half of the 10 or more of last time. If so many people really deleted their accounts, delete `state/accounts` in the bucket and run it again.
+`state/accounts` in the same bucket holds the number of accounts of the last backup. A backup **fails, stores nothing and deletes nothing** when there are no confirmed accounts (e-mail or phone) although there were some, or fewer than half of the 10 or more of last time. The public log only says that it stopped at a safety check; the reason is in the Better Stack incident. If so many people really deleted their accounts, delete `state/accounts` in the bucket and run it again.
 
 **In a backup:** all rows of the `auth`, `public`, `private` and `storage` schemas (accounts, identities, bans, plans, chat, reports, consent, file *records*), the list of migrations, the cron jobs, and the Vault key `phone_hash_key`. **Not in it:** the schema itself (it is in `supabase/migrations`), sessions and one-time tokens (people sign in again), Auth's own audit log, the list of deleted account ids (the ledger has it), the health job's memory of the cron jobs, and:
 
@@ -27,8 +27,8 @@ Up to **24 hours of changes can be lost** on the free plan, more if GitHub runs 
 | Where | Normally | At the latest |
 |---|---|---|
 | Backups (all of a person's data as it was) | 7 days | **35 days**, only when backups have been failing: the script keeps the newest 3 files, and the R2 lifecycle rule removes any file after 35 days |
-| Ids of deleted accounts in the ledger | 30 days | 31 days (lifecycle rule) |
-| Ids in the database (`private.deleted_accounts`) | 30 days | longer only while the ledger can't copy them out, which raises an alert |
+| Ids of deleted accounts in the ledger | 38 days, longer than any backup lives | 38 days (lifecycle rule; up to a day more for R2 to apply it) |
+| Ids in the database (`private.deleted_accounts`) | 38 days | longer only while the ledger can't copy them out, which raises an alert |
 
 The privacy text must say this.
 
@@ -37,7 +37,7 @@ The privacy text must say this.
 Type every value at the tool's own prompt or website, never into chat or a file in the repository.
 
 1. **Key pair**, on your own computer: `winget install FiloSottile.age` (version 1.3 or newer), then `age-keygen -o mahol-backup.key`. It prints the public key (`age1...`). Keep the file `mahol-backup.key` in **two safe places** (a password manager and a USB stick kept elsewhere), then delete the working copy. GitHub only ever gets the public key.
-2. **Cloudflare R2:** create a **private** bucket (for example `mahol-backups`; no public access, no custom domain). Settings, Object lifecycle rules: delete objects with prefix `db/` after **35** days and `ledger/` after 31. No rule for `state/`. Manage API tokens: a token with *Object Read & Write* for **this bucket only**. Note its Access Key ID, Secret Access Key and the endpoint `https://<account id>.r2.cloudflarestorage.com`.
+2. **Cloudflare R2:** create a **private** bucket (for example `mahol-backups`; no public access, no custom domain). Settings, Object lifecycle rules: delete objects with prefix `db/` after **35** days and `ledger/` after **38**. No rule for `state/`. Manage API tokens: a token with *Object Read & Write* for **this bucket only**. Note its Access Key ID, Secret Access Key and the endpoint `https://<account id>.r2.cloudflarestorage.com`.
 3. **Protect `main`** (GitHub, Settings, Branches or Rules): require a pull request, require the check `CI passed`, no force pushes, no deletion (`deploy.md`, "GitHub protection"). The next step lets only `main` use the database password, so what gets into `main` decides who can.
 4. **GitHub environment `backup`:** `terraform apply` of production creates it, limited to the branch `main`, without required reviewers (a nightly job would wait for a click), and puts `SUPABASE_DB_PASSWORD` into it. By hand instead: Settings, Environments, New, `backup`; Deployment branches: *Selected branches*, `main` only; then add that secret too. Both workflows and the release check refuse to go on without this rule.
 5. **Repository variables** (Settings, Secrets and variables, Actions, Variables; *repository*, not environment):
@@ -72,14 +72,23 @@ Time it takes: measured below. You need Docker Desktop (running), your age key a
 2. **Download** from the R2 bucket (dashboard) into an empty folder **outside** the repository: the newest good file of `db/`, and **every** file of `ledger/` into a folder `ledger/` inside it (an empty folder if there is none).
 3. **A new project**, region Mumbai. The free plan allows two active ones: pause `mahol-staging` for the time, not the old production project if it can still be read.
 4. **Which migrations?** Run the script of step 6; it shows the backup's newest migration and waits.
-5. **The same migrations:** in a second Git Bash window check out the release tag that was live when the backup was made (its newest file in `supabase/migrations` is the one shown), then `supabase link --project-ref <new ref>` and `supabase db push`. Abdullah only; never the seed.
+5. **The same migrations:** find the release tag that was live when the backup was made (its newest file in `supabase/migrations` is the one shown). In a second Git Bash window, put that tag in a folder of its own, so that the folder the script runs from stays as it is:
+
+   ```bash
+   git worktree add ../mahol-restore <tag>
+   cd ../mahol-restore
+   supabase link --project-ref <new ref>
+   supabase db push
+   ```
+
+   Abdullah only; never the seed. Afterwards, back in the first folder: `git worktree remove --force ../mahol-restore`.
 6. **Load it and delete again what was deleted:**
 
    ```bash
    bash scripts/backup/restore-windows.sh
    ```
 
-   It asks for the folder, the key file and, after you typed `yes` for step 5, the new project's session pooler host, port, user and password (hidden). It refuses a target with other migrations or with accounts. One transaction loads every table, checks each row count, restores the cron jobs (a paused one stays paused) and the Vault key, and marks notifications that were still waiting as `skipped`, so nothing old is sent again. Then it deletes again every account in the ledger. A deletion in the last hour before the loss may be missing from the ledger: check requests sent to the contact address. If only that last part failed: `bash scripts/backup/restore-windows.sh --replay-only`.
+   It asks for the folder, the key file and, after you typed `yes` for step 5, the new project's session pooler host, port, user and password (hidden). It refuses a target with other migrations or with accounts. One transaction loads every table, checks each row count, restores the cron jobs (a paused one stays paused) and the Vault key, and marks notifications that were still waiting as `skipped`, so nothing old is sent again. Then it deletes again every account in the ledger, without sending members the cancellation notices a second time. A deletion in the last hour before the loss may be missing from the ledger: check requests sent to the contact address. If only that last part failed: `bash scripts/backup/restore-windows.sh --replay-only`.
 7. **Repoint.** Terraform: import the new project (`infra/README.md`), set `supabase_project_ref` and the new keys and password, apply (Auth settings, hooks, Vercel and GitHub values, the `backup` password). Repository variables `BACKUP_PROJECT_REF` and `BACKUP_PG_HOST`. Vault: `health_heartbeat_url` (`oncall.md`). Do **not** release yet.
 8. **Files are not in a backup.** In the SQL editor of the new project, **before** copying any file and before the release, remove the records of files that don't exist there:
 
@@ -91,6 +100,9 @@ Time it takes: measured below. You need Docker Desktop (running), your age key a
    delete from storage.objects;
    -- Host checks: the ID photos are gone. Waiting ones have to be sent in again.
    delete from public.host_verifications where status = 'pending' and files_purged_at is null;
+   -- The rows above were removed with triggers off, so what pointed at them did not go by itself.
+   delete from private.verification_view_grants g
+    where not exists (select 1 from public.host_verifications v where v.id = g.verification_id);
    update public.host_verifications
       set cnic_front_path = null, cnic_back_path = null, selfie_path = null, files_purged_at = now()
     where files_purged_at is null;

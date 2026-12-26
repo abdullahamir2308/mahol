@@ -31,6 +31,9 @@ begin;
 select set_config('request.jwt.claims', json_build_object('sub', id, 'role', 'authenticated')::text, true),
        public.delete_my_account() from auth.users where id = '$id';
 with gone as (delete from auth.users where id = '$id' returning 1) select count(*) from gone;
+-- Members were told when the account was first deleted: what this transaction queued is not sent again.
+update public.notifications set delivery_status = 'skipped', last_error = 'skipped: told before the restore'
+ where delivery_status = 'pending' and created_at = now();
 commit;
 SQL
   done <"$WORK/ids"

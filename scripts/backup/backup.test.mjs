@@ -78,10 +78,17 @@ pg_dump() {
   local table rows i
   for table in auth.users auth.identities public.profiles public.app_settings private.phone_blocks; do
     [ "$table" = "$STUB_MISSING_TABLE" ] && continue
-    rows=1
-    [ "$table" = auth.users ] && rows=$STUB_USERS
-    echo "COPY $table (id) FROM stdin;" >>data.sql
-    for ((i = 0; i < rows; i++)); do echo "$i" >>data.sql; done
+    if [ "$table" = auth.users ]; then
+      echo "COPY auth.users (id, email_confirmed_at, encrypted_password, phone_confirmed_at) FROM stdin;" >>data.sql
+      # Confirmed by e-mail and by phone in turn, then the unconfirmed ones.
+      for ((i = 0; i < STUB_USERS; i++)); do
+        if ((i % 2)); then printf '%s\t\\N\t\t2027-01-01\n' "$i"; else printf '%s\t2027-01-01\t\t\\N\n' "$i"; fi >>data.sql
+      done
+      for ((i = 0; i < STUB_UNCONFIRMED; i++)); do printf 'u%s\t\\N\t\t\\N\n' "$i" >>data.sql; done
+    else
+      echo "COPY $table (id) FROM stdin;" >>data.sql
+      echo 1 >>data.sql
+    fi
     printf '%s\n' '\.' >>data.sql
   done
 }
@@ -110,7 +117,11 @@ rclone() {
     delete) [ -z "$STUB_PRUNE_FAILS" ] ;;
   esac
 }
-wget() { eval 'note wget ''$'"{$#}"; }
+wget() {
+  local data=""
+  while [ $# -gt 1 ]; do [ "$1" = --post-data ] && data=" post=$2"; shift; done
+  note "wget $1$data"
+}
 sleep() { :; }
 `;
 
@@ -120,6 +131,7 @@ const DEFAULTS = {
   STUB_DUMP_FAILS: "",
   STUB_MISSING_TABLE: "",
   STUB_USERS: "20",
+  STUB_UNCONFIRMED: "0",
   STUB_TAR_FAILS: "",
   STUB_UPLOAD_FAILS: "",
   STUB_STORED_SIZE: "",
@@ -213,6 +225,25 @@ describe("backup.sh", () => {
     assert.equal(backup({ STUB_USERS: "1" }, { previous: 9 }).code, 0);
   });
 
+  it("counts confirmed accounts only, so cleaning up unconfirmed sign-ups stops nothing", () => {
+    const burst = backup({ STUB_UNCONFIRMED: "500" });
+    assert.equal(burst.code, 0, burst.out);
+    assert.equal(burst.record, "20\n");
+    const cleaned = backup({ STUB_UNCONFIRMED: "0" }, { previous: 20 });
+    assert.equal(cleaned.code, 0, cleaned.out);
+    const gone = backup({ STUB_USERS: "0", STUB_UNCONFIRMED: "500" }, { previous: 20 });
+    assert.equal(gone.code, 1, "unconfirmed rows do not hide an emptied database");
+  });
+
+  it("says little in the public log about lost accounts, and the reason in the alert", () => {
+    const { out, calls } = backup({ STUB_USERS: "0" }, { previous: 3 });
+    assert.doesNotMatch(out, /account|gone/i);
+    assert.match(
+      calls,
+      /wget https:\/\/beat\.example\.test\/h\/fail post=Backup refused: most or all confirmed accounts are gone/,
+    );
+  });
+
   const failures = {
     "a setting is missing": [{ PGPASSWORD: "" }, /missing settings: PGPASSWORD/],
     "the key is not a public key": [
@@ -225,8 +256,8 @@ describe("backup.sh", () => {
     "the Vault key is missing": [{ STUB_KEY: "" }, /no phone_hash_key/],
     "tar fails halfway": [{ STUB_TAR_FAILS: "1" }, /archive could not be written/],
     "the storage can't be listed": [{ STUB_LIST_FAILS: "1" }, /storage can't be read/],
-    "every account is gone": [{ STUB_USERS: "0" }, /accounts are gone/, { previous: 3 }],
-    "most accounts are gone": [{ STUB_USERS: "9" }, /accounts are gone/, { previous: 20 }],
+    "every account is gone": [{ STUB_USERS: "0" }, /safety check/, { previous: 3 }],
+    "most accounts are gone": [{ STUB_USERS: "9" }, /safety check/, { previous: 20 }],
     "the upload fails": [{ STUB_UPLOAD_FAILS: "1" }, /upload failed/],
     "the stored file is short": [{ STUB_STORED_SIZE: "3" }, /not as long/],
   };
@@ -237,7 +268,7 @@ describe("backup.sh", () => {
       assert.match(out, message);
       assert.doesNotMatch(calls, /rclone delete/);
       assert.doesNotMatch(calls, /wget https:\/\/beat\.example\.test\/h\n/);
-      assert.match(calls, /wget https:\/\/beat\.example\.test\/h\/fail\n/);
+      assert.match(calls, /wget https:\/\/beat\.example\.test\/h\/fail( post=.*)?\n/);
       assert.equal(record, options ? `${options.previous}\n` : "", "the record is left as it was");
     });
   }
@@ -251,7 +282,7 @@ describe("ledger.sh", () => {
     const one = tool("ledger.sh", { STUB_DELETED: ID });
     for (const run of [none, one]) {
       assert.equal(run.code, 0, run.out);
-      assert.match(run.calls, /rclone delete --min-age 30d --include \/ledger\/\*\* r2:bucket\n/);
+      assert.match(run.calls, /rclone delete --min-age 38d --include \/ledger\/\*\* r2:bucket\n/);
       assert.match(run.calls, /wget https:\/\/beat\.example\.test\/l\n/);
     }
     assert.equal(none.out, "Deletion ledger done.\n");

@@ -37,7 +37,7 @@ create table private.deleted_accounts (
 alter table private.deleted_accounts enable row level security;
 revoke all on private.deleted_accounts from public, anon, authenticated;
 comment on table private.deleted_accounts is
-  'Ids (nothing else) of deleted accounts, 30 days. Copied out by scripts/backup/ledger.sh so a restore can delete them again.';
+  'Ids (nothing else) of deleted accounts, 38 days (longer than any backup lives). Copied out by scripts/backup/ledger.sh so a restore can delete them again.';
 
 create function private.note_deleted_account()
 returns trigger
@@ -221,7 +221,7 @@ begin
   -- Housekeeping, with or without a URL: cron's history would grow for ever.
   delete from cron.job_run_details d where d.end_time < p_now - interval '7 days';
   delete from private.deleted_accounts a
-   where a.deleted_at < p_now - interval '30 days' and (a.exported_at is not null
+   where a.deleted_at < p_now - interval '38 days' and (a.exported_at is not null
      or not coalesce((select s.health_ledger_expected from public.app_settings s where s.id), true));
 
   if v_url is null then

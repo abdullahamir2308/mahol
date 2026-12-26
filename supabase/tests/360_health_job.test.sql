@@ -1,6 +1,6 @@
 -- Phase 2.6 R4 (20261229100000): the health job and the list of deleted accounts.
 begin;
-select plan(34);
+select plan(36);
 
 select tests.create_user('hj_user', 'female');
 select tests.create_user('hj_gone', 'male');
@@ -113,6 +113,13 @@ select ok(not 'deletion_ledger' = any (private.health_problems()), 'not copied o
 select ok('deletion_ledger' = any (private.health_problems(now() + interval '4 hours')), 'then an alert');
 update private.deleted_accounts set exported_at = now();
 select ok(not 'deletion_ledger' = any (private.health_problems(now() + interval '4 hours')), 'copied out: quiet');
+
+update private.deleted_accounts set deleted_at = now() - interval '37 days';
+do $$ begin perform private.report_health(); end $$; -- its answer "ok" would read as a test result
+select is((select count(*)::int from private.deleted_accounts), 1, 'an id is kept longer than a backup can live (35 days)');
+update private.deleted_accounts set deleted_at = now() - interval '39 days';
+do $$ begin perform private.report_health(); end $$; -- its answer "ok" would read as a test result
+select is((select count(*)::int from private.deleted_accounts), 0, 'and removed after 38');
 
 select * from finish();
 rollback;

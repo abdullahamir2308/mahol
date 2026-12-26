@@ -41,10 +41,11 @@ store() {
   [ "$want" = "$got" ] || fail "the stored file is not as long as the one sent"
 }
 
-# beat URL: tells a Better Stack heartbeat (URL/fail reports a failure). Never prints the URL.
+# beat URL [TEXT]: tells a Better Stack heartbeat (URL/fail reports a failure; TEXT is shown in the incident).
+# Never prints the URL or the text.
 beat() {
   for attempt in 1 2 3; do
-    wget -q -T 10 -O /dev/null "$1" 2>/dev/null && return 0
+    wget -q -T 10 -O /dev/null ${2:+--post-data "$2"} "$1" 2>/dev/null && return 0
     sleep "$attempt"
   done
   return 1

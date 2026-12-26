@@ -45,7 +45,7 @@ tools() { docker run --rm --tmpfs /work -v "$folder:/b:ro" -v "$key:/key:ro" "$@
 replay_only=""
 [ "${1:-}" != "--replay-only" ] || replay_only=yes
 tools "$image" /opt/backup/restore.sh --migrations "/b/$file" /key || die "see above"
-say "The NEW project must have exactly the migrations up to that one (restore.md, step 6)."
+say "The NEW project must have exactly the migrations up to that one (restore.md, step 5)."
 ask ready "Type yes when it has"
 [ "$ready" = yes ] || die "nothing was changed"
 
