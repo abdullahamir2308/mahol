@@ -1,5 +1,5 @@
 /**
- * Maps Supabase Auth errors from the phone OTP flow to human-readable catalog keys
+ * Maps Supabase Auth errors to human-readable catalog keys
  * (`auth.errors.<code>` in packages/i18n). Pure and client-safe; unit-tested.
  */
 
@@ -12,6 +12,23 @@ export const AUTH_ERROR_CODES = [
   "signup_closed",
   /** The number was banned (or belongs to an account banned or suspended and then deleted). */
   "phone_blocked",
+  // Codes by e-mail and Google (Phase 2.6, R8).
+  "invalid_email",
+  "invalid_email_code",
+  "email_failed",
+  "email_day_limit",
+  "email_month_limit",
+  /** Too many new accounts this hour, in total or from this connection. */
+  "signup_limit",
+  /** A throw-away e-mail service. */
+  "email_not_accepted",
+  /** The address was banned. Only our own server says so, after Turnstile. */
+  "email_blocked",
+  "google_failed",
+  /** Google's script didn't load. Set by the page itself. */
+  "google_unavailable",
+  /** A Google account whose address Google hasn't verified. */
+  "invalid_account",
   "unknown",
 ] as const;
 
@@ -28,8 +45,24 @@ interface ErrorLike {
 }
 
 export interface AuthErrorContext {
+  /** request: asking for a code. verify: the code, or Google's proof. */
   step: "request" | "verify";
+  /** Default: phone. */
+  method?: "phone" | "email" | "google";
 }
+
+/**
+ * Messages of our own Auth hooks (private.hook_before_user_created, send-email); Auth passes them on as the
+ * error message. Looked at before the HTTP status: some come with 429.
+ */
+const HOOK_MESSAGES = new Map<string, AuthErrorCode>([
+  ["signup_closed", "signup_closed"],
+  ["signup_limit", "signup_limit"],
+  ["email_not_accepted", "email_not_accepted"],
+  ["invalid_account", "invalid_account"],
+  ["email_refused: daily_limit", "email_day_limit"],
+  ["email_refused: monthly_limit", "email_month_limit"],
+]);
 
 export function authErrorCode(error: unknown, context: AuthErrorContext): AuthErrorCode {
   if (!error || typeof error !== "object") return "unknown";
@@ -38,6 +71,20 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
   const status = typeof e.status === "number" ? e.status : undefined;
   const code = typeof e.code === "string" ? e.code : "";
   const message = typeof e.message === "string" ? e.message.toLowerCase() : "";
+
+  const fromHook = HOOK_MESSAGES.get(message);
+  if (fromHook) return fromHook;
+  const method = context.method ?? "phone";
+  // Any other refusal of the Send Email hook, or a hook that didn't answer: no code went out.
+  if (method === "email" && (message.startsWith("email_refused:") || code.startsWith("hook_"))) {
+    return "email_failed";
+  }
+
+  // Auth answered, with an error of its own. supabase-js names that like a lost connection, which it isn't.
+  if (status !== undefined && status >= 500) {
+    if (method === "google") return "google_failed";
+    if (method === "email" && context.step === "request") return "email_failed";
+  }
 
   // fetch() failed (offline, DNS, timeout): supabase-js wraps it in AuthRetryableFetchError.
   if (
@@ -55,15 +102,13 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
   if (
     status === 429 ||
     code === "over_sms_send_rate_limit" ||
+    code === "over_email_send_rate_limit" ||
     code === "over_request_rate_limit" ||
     message.includes("for security purposes")
   ) {
     return "rate_limited";
   }
 
-  // Messages from our Before User Created hook (private.hook_before_user_created). Auth passes the
-  // hook's message through as the error message.
-  if (message === "signup_closed") return "signup_closed";
   if (message === "invalid_phone") return "invalid_phone";
   // The hook stopped saying this in 20261226150000 (POST /auth/otp asks the database itself). Kept for a
   // database that hasn't got that migration yet.
@@ -72,6 +117,13 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
   // not read as "blocked". The hook refuses and no code is sent.
   if (message === "phone_check_unavailable") return "unknown";
 
+  if (method === "google") return "google_failed";
+
+  if (context.step === "request" && method === "email") {
+    if (code === "validation_failed" || code === "email_address_invalid") return "invalid_email";
+    if (code === "otp_disabled" || code === "signup_disabled") return "signup_closed";
+    return "email_failed";
+  }
   if (context.step === "request") {
     if (code === "validation_failed" || message.includes("invalid phone")) return "invalid_phone";
     // shouldCreateUser: false (public_signup off) and the number has no account yet.
@@ -83,7 +135,7 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
   // Verify step. Supabase Auth answers otp_expired for a wrong code AND for an old one, and the
   // code lifetime differs per environment, so one message covers both ("wrong or expired").
   if (code === "otp_expired" || status === 403 || code === "validation_failed") {
-    return "invalid_code";
+    return method === "email" ? "invalid_email_code" : "invalid_code";
   }
   return "unknown";
 }

@@ -307,6 +307,17 @@ audited, only an HMAC.
 - **Hash key:** the one below for phones is used for all of this. Without it no Google or e-mail account can be
   made, confirmed or linked (`signup_check_unavailable`, reservation `unavailable`). Existing people still sign in.
 
+### Codes by e-mail (Phase 2.6, migration 20261227100000)
+
+| RPC | Who | Result |
+|---|---|---|
+| `request_email_code(p_email, p_connection, p_locale)` → `requestEmailCode` | service role: `POST /auth/email-code`, right before `signInWithOtp({ email })`. It calls `reserve_email_signup` itself | the same answer, plus `daily_limit` and `monthly_limit`, which are checked first |
+| `consume_email_send_allowance(p_user, p_action, p_webhook_id, p_sender)` → `consumeEmailSendAllowance` | service role: the `send-email` function | whether this one code may go out; the same webhook id gets the same answer again |
+| `return_email_send(p_webhook_id, p_reason)` | service role: `send-email`, when the sender refused | gives the place back; at the sender's own limit it also pauses until the next UTC day |
+| `get_sign_in_options()` → `getSignInOptions` | anyone | `{ email_codes }` |
+
+Every count is made under the lock `email_send_cap`, so parallel calls can't pass the limit. Settings and SQL: docs/runbooks/deploy.md, "Send Email hook".
+
 ### Evidence, notices and consent (migrations 20261226110000 to 110300, 20261226150100 to 150300)
 
 | RPC | Who | Result |

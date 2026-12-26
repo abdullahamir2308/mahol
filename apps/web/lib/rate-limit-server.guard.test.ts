@@ -85,6 +85,6 @@ describe("service-role key containment", () => {
           ].some((m) => !m[1]),
       )
       .map((f) => f.path);
-    expect(users).toEqual(["app/(auth)/auth/otp/route.ts"]);
+    expect(users).toEqual(["app/(auth)/auth/email-code/route.ts", "app/(auth)/auth/otp/route.ts"]);
   });
 });

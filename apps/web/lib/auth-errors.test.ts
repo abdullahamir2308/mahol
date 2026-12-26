@@ -119,6 +119,40 @@ describe("authErrorCode", () => {
     expect(ur.auth.errors.phone_blocked).toContain("{brand}");
   });
 
+  it("maps the refusals of the sign-up gate and the Send Email hook, for e-mail and Google", () => {
+    const refused = (message: string, status = 403) => apiError(status, "unknown", message);
+    for (const method of ["email", "google"] as const) {
+      for (const step of ["request", "verify"] as const) {
+        const context = { step, method };
+        // With 429 too: that is the whole hour's limit, not this visitor's own.
+        expect(authErrorCode(refused("signup_limit", 429), context)).toBe("signup_limit");
+        expect(authErrorCode(refused("signup_closed"), context)).toBe("signup_closed");
+        expect(authErrorCode(refused("email_not_accepted"), context)).toBe("email_not_accepted");
+      }
+    }
+    const request = { step: "request", method: "email" } as const;
+    expect(authErrorCode(refused("email_refused: daily_limit"), request)).toBe("email_day_limit");
+    expect(authErrorCode(refused("email_refused: monthly_limit"), request)).toBe(
+      "email_month_limit",
+    );
+    expect(authErrorCode(refused("email_refused: no_allowance"), request)).toBe("email_failed");
+  });
+
+  it("speaks of the code by e-mail or of Google, not of a phone or a lost connection", () => {
+    const down = { name: "AuthRetryableFetchError", status: 500, message: "Database error" };
+    expect(authErrorCode(down, { step: "verify", method: "google" })).toBe("google_failed");
+    expect(authErrorCode(down, { step: "request", method: "email" })).toBe("email_failed");
+    const offline = { name: "AuthRetryableFetchError", status: 0, message: "Failed to fetch" };
+    for (const method of ["phone", "email", "google"] as const) {
+      expect(authErrorCode(offline, { step: "verify", method })).toBe("network");
+    }
+    const wrong = apiError(403, "otp_expired", "Token has expired or is invalid");
+    expect(authErrorCode(wrong, { step: "verify", method: "email" })).toBe("invalid_email_code");
+    expect(
+      authErrorCode(apiError(400, "email_address_invalid"), { step: "request", method: "email" }),
+    ).toBe("invalid_email");
+  });
+
   it("falls back to unknown", () => {
     expect(authErrorCode(null, { step: "verify" })).toBe("unknown");
     expect(authErrorCode("boom", { step: "request" })).toBe("unknown");

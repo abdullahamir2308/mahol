@@ -64,6 +64,7 @@ export interface EmailSignupReservation {
  * SERVICE ROLE, server only: call after Turnstile and the request limits, right before `signInWithOtp`.
  * Without it the sign-up hook refuses a new e-mail account. A new address takes one place in the hourly
  * limits and may be used for two minutes; asking again within the hour is free. `ip` is the visitor's.
+ * For a code by e-mail use `requestEmailCode` (email-codes.ts): it checks the day's limit and calls this.
  */
 export async function reserveEmailSignup(
   serviceClient: MaholClient,

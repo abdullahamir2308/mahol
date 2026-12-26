@@ -72,6 +72,9 @@ export type Database = {
                 Row: {
                     "allow_placeholder_legal": boolean;
                     "ban_linked_accounts": boolean;
+                    "email_sends_kept_for_members": number;
+                    "email_sends_per_day": number;
+                    "email_sends_per_month": number;
                     "email_signups_per_hour": number;
                     "hosts_need_checked_id": boolean;
                     "id": boolean;
@@ -88,6 +91,9 @@ export type Database = {
                 Insert: {
                     "allow_placeholder_legal"?: boolean;
                     "ban_linked_accounts"?: boolean;
+                    "email_sends_kept_for_members"?: number;
+                    "email_sends_per_day"?: number;
+                    "email_sends_per_month"?: number;
                     "email_signups_per_hour"?: number;
                     "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
@@ -103,6 +109,9 @@ export type Database = {
                 Update: {
                     "allow_placeholder_legal"?: boolean;
                     "ban_linked_accounts"?: boolean;
+                    "email_sends_kept_for_members"?: number;
+                    "email_sends_per_day"?: number;
+                    "email_sends_per_month"?: number;
                     "email_signups_per_hour"?: number;
                     "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
@@ -2089,6 +2098,15 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "consume_email_send_allowance": {
+                Args: {
+                    "p_action": string;
+                    "p_sender": string;
+                    "p_user": Json;
+                    "p_webhook_id": string;
+                };
+                Returns: Json;
+            };
             "consume_otp_send_allowance": {
                 Args: {
                     "p_user": Json;
@@ -2323,6 +2341,10 @@ export type Database = {
                     "reliability_score": number;
                 }[];
             };
+            "get_sign_in_options": {
+                Args: Record<PropertyKey, never>;
+                Returns: Json;
+            };
             "hide_message": {
                 Args: {
                     "p_hidden"?: boolean;
@@ -2547,6 +2569,14 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "request_email_code": {
+                Args: {
+                    "p_connection": string;
+                    "p_email": string;
+                    "p_locale"?: string;
+                };
+                Returns: Json;
+            };
             "reserve_email_signup": {
                 Args: {
                     "p_connection": string;
@@ -2573,6 +2603,13 @@ export type Database = {
                     "starts_at": string;
                     "venue": string;
                 }[];
+            };
+            "return_email_send": {
+                Args: {
+                    "p_reason": string;
+                    "p_webhook_id": string;
+                };
+                Returns: undefined;
             };
             "revoke_family_link": {
                 Args: {

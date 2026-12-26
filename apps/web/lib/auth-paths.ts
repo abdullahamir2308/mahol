@@ -30,6 +30,8 @@ export const CONTINUE_PATH = "/auth/continue";
 export const SIGN_OUT_PATH = "/auth/sign-out";
 /** POST: Turnstile + rate limits, then Supabase Auth texts a code (W2.5, lib/auth-otp.ts). */
 export const OTP_REQUEST_PATH = "/auth/otp";
+/** POST: the same for a code by e-mail (Phase 2.6, lib/auth-email-code.ts). */
+export const EMAIL_CODE_PATH = "/auth/email-code";
 
 /**
  * Visitors have no stable id before signing in, so the `public_signup` gate is evaluated for one

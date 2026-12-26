@@ -159,7 +159,7 @@ Enabling a country is a data change by an admin: `update public.allowed_phone_co
 
 ## Send Email hook
 
-Supabase's own address for codes can be called by anyone with the public key. So Auth doesn't send e-mail itself: it asks the Edge Function `send-email`, which sends only what our own page asked for (built in Phase 2.6, R8). **Without the hook Supabase sends by itself, past our limits**, so the hook and sign-in by e-mail are always on or off together, and nothing in a release or rollback switches it off.
+Supabase's own address for codes can be called by anyone with the public key. So Auth doesn't send e-mail itself: it asks the Edge Function `send-email`, which sends only what our own page asked for. **Without the hook Supabase sends by itself, past our limits**, so the hook and sign-in by e-mail are always on or off together, and nothing in a release or rollback switches it off.
 
 | Setting | Staging | Production |
 |---|---|---|
@@ -171,7 +171,42 @@ Supabase's own address for codes can be called by anyone with the public key. So
 
 The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`.
 
-**What `send-email` must answer** (the contract for R8; the same as `send-sms`). `scripts/supabase/check-functions-ready.mjs send-email` checks the first two, and that Auth's hook is on and points at it:
+**How a code gets out.** `POST /auth/email-code` checks Turnstile and the request limits, then calls `request_email_code`: in one transaction it checks the day's limit, reserves the new account (`reserve_email_signup`) and writes a permission that lasts one minute and works once. Then it asks Auth, Auth asks the function, and the function uses the permission up. Only the 6-digit code for sign-in is ever sent. Address changes, resets, invites and links are refused.
+
+**The sign-in page finds out by itself** what is on: the phone form when Auth has phone sign-in; Google when the build has a client id and Auth has Google on; the e-mail form when Auth has e-mail on and `get_sign_in_options()` says yes, which it does once the function has run with a real sender (the deploy's signed check is enough) and the day's limit isn't 0.
+
+**Senders** (`supabase/functions/send-email/provider.ts`): `resend`; `brevo`, which needs the secret `BREVO_API_KEY` (the workflows don't pass it yet); `disabled`; `test`, the local mailbox, refused outside a local stack. Keep click and open tracking off at the sender: the message has no link and shouldn't get one.
+
+**Limits** are in `app_settings`; days and months are UTC, as at Resend. There is no admin page for them yet:
+
+```sql
+select email_sends_per_day, email_sends_kept_for_members, email_sends_per_month from public.app_settings;
+select * from private.email_send_days order by day desc limit 7;   -- used
+select * from private.email_sender;                                -- sender, and a pause if there is one
+update public.app_settings set email_sends_per_day = 250;          -- after a change of plan or sender
+update private.email_sender set paused_until = null, pause_reason = null;  -- end a pause early
+```
+
+90 codes a day, the last 30 only for people who have an account; 2,900 a month. When the sender says its own limit is reached, codes stop until the next UTC day, and the page says so. Google isn't affected.
+
+**What a direct call to Auth gets** (measured locally, Auth v2.199.0). Nothing is sent and nothing is used up in any case. The answers can show whether an address has an account, never that it is banned; no setting of Auth changes that:
+
+| Call | Address with an account | Unknown address |
+|---|---|---|
+| `/otp` | 403 `email_refused: no_allowance` | the same (about 40 ms slower) |
+| `/otp` with `create_user: false` | 403 | 422 `otp_disabled` |
+| `/recover` | 403 | 200 `{}` |
+| `/signup` | 200, an invented user | 403 |
+| `/resend` | 200 | 200 |
+| `/user` (new address), `/reauthenticate`, signed in | 403 | |
+
+**Guessing a code.** Auth doesn't count wrong tries per code, only calls per IP address (`rate_limit_verify`, which we set to 300 per 5 minutes because phone networks share addresses). So a code has to be short-lived: locally 10 minutes (`otp_expiry`). Set `mailer_otp_exp` to 600 in hosted projects as well; Supabase's default is an hour.
+
+**The smoke test** (`e2e/specs/smoke.spec.ts`) asks Auth directly for a code to an address that can't exist, on staging and production, without an account. On staging a test account also asks for a new address, which reaches the hook: that is the proof that Auth and the function share the secret. Staging has no e-mail test accounts, because nobody could read their codes: the workflows forbid the `test` sender there. The phone test numbers stay.
+
+**Google.** One OAuth client of type "Web application" for the environment; "Authorised JavaScript origins" is the site's address, and no redirect address is needed. The browser gives Google the hash of a one-time value and Supabase the value itself, so a stolen proof can't be used again. The later Android app needs its own client (type Android, with the signing key's SHA-1) in the same Google project; it passes the web client's id to Google's native window and sends the proof to Supabase with the same one-time value. If its proofs carry another client id, add that one to Google's client ids in Supabase, after the web one.
+
+**What `send-email` must answer** (the same as `send-sms`). `scripts/supabase/check-functions-ready.mjs send-email` checks the first two, and that Auth's hook is on and points at it:
 
 | Call | Answer |
 |---|---|
@@ -179,7 +214,7 @@ The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `
 | rightly signed (Standard Webhooks, `SEND_EMAIL_HOOK_SECRET`), but nobody asked for that code | HTTP 200, `{"error":{"http_code":403,"message":"email_refused: no_allowance"}}`; nothing is sent and nothing counts towards the daily cap |
 | no secret set | HTTP 500 `{"error":"not_configured"}` |
 
-The signed call has Supabase's own shape (`user.email`, `email_data`) and each time a new address at `mahol.invalid`, which can't exist. It proves that the function has the secret from GitHub. **It doesn't prove Auth's copy:** what the API shows of that one can't be compared, so a release only warns. The proof is a direct call to Auth that comes back with the function's refusal, part of R8's smoke test.
+The signed call has Supabase's own shape (`user.email`, `email_data`) and each time a new address at `mahol.invalid`, which can't exist. It proves that the function has the secret from GitHub. **It doesn't prove Auth's copy:** what the API shows of that one can't be compared, so a release only warns. The proof is a direct call to Auth that comes back with the function's refusal: the smoke test does that on staging (below).
 
 The check runs before the web is built and, without the signed call, at the end of a rollback. A failed release checks only that Auth's hook is on, because the function may not be deployed yet.
 

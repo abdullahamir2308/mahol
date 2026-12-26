@@ -15,6 +15,7 @@
  * never 429 or 503: with a retry-after header those ask Auth to retry, and a retry can't change the outcome.
  * Logs carry the outcome and the country only: never the phone, the code or the signature.
  */
+import { DeadlineError, isObject, json, withTimeout } from "../_shared/hook-http.ts";
 import { createLogger, describeError, type Logger } from "../_shared/log.ts";
 import { parseWebhookSecret, verifyWebhook } from "../_shared/standard-webhooks.ts";
 import type { Locale, SendResult, SmsProvider } from "./provider.ts";
@@ -59,37 +60,10 @@ const STATUS_BY_REASON = new Map([
   ["send_cap_reached", 429],
 ]);
 
-function json(status: number, body: Record<string, unknown>, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
-  });
-}
-
 function refuse(reason: string) {
   return json(200, {
     error: { http_code: STATUS_BY_REASON.get(reason) ?? 500, message: `sms_refused: ${reason}` },
   });
-}
-
-class DeadlineError extends Error {}
-
-/** Runs `work` with a deadline, even if it ignores the signal. */
-async function withTimeout<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      // Reject first: an adapter that stops on the signal must not hide that this was a timeout.
-      reject(new DeadlineError("timed out"));
-      controller.abort();
-    }, ms);
-  });
-  try {
-    return await Promise.race([work(controller.signal), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 interface HookEvent {
@@ -99,10 +73,6 @@ interface HookEvent {
   destination: string;
   code: string;
   locale: Locale;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseEvent(body: string): HookEvent | null {

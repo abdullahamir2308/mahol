@@ -44,7 +44,7 @@ Strangers in a city will **join each other's plans and come back for a second on
 
 | Feature | MVP phase | Later (planned, not built now) |
 |---|---|---|
-| Phone OTP sign-up, 18+ confirm, name, gender, city, interests | P1 | Google/Apple sign-in |
+| Sign-up with Google, a code by email, or phone OTP where it is on; 18+ confirm, name, gender, city, interests | P1, P2.6 | Apple sign-in |
 | Create a Plan (category, title, time, venue/area, spots, cost split, audience, join mode, skill level, multi-day flag) | P1 | Templates, recurring plan editor |
 | Discover: "This weekend", by category, by city/area, by date | P1 | Personalised ranking, "near me" by GPS |
 | Plan page (public preview, WhatsApp/Instagram share with OG image) | P1 | Rich itinerary builder for trips |

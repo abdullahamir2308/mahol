@@ -9,6 +9,7 @@ import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { reserveEmailSignup, SIGNUP_HOOK_MESSAGES } from "../../src/accounts";
+import { requestEmailCode } from "../../src/email-codes";
 import type { Database } from "../../src/database.types";
 
 const { apiUrl, anonKey, dbUrl, serviceRoleKey } = inject("supabase");
@@ -183,8 +184,10 @@ describe("through Supabase Auth", () => {
   it("a stranger's sign-up during someone's permit gets no session, and the owner takes over", async () => {
     const email = `owner@${DOMAIN}`;
     const password = "correct horse battery";
-    expect((await reserveEmailSignup(service, email, "203.0.113.9")).allowed).toBe(true);
-    // The stranger calls Auth directly, inside the two minutes.
+    expect(
+      (await requestEmailCode(service, { email, ip: "203.0.113.9", locale: "en" })).allowed,
+    ).toBe(true);
+    // The stranger calls Auth directly, while the code is announced.
     const stranger = await anon().auth.signUp({ email, password });
     expect(stranger.error).toBeNull();
     expect(stranger.data.session).toBeNull();
@@ -203,7 +206,9 @@ describe("through Supabase Auth", () => {
 
     // The owner asks for a code (Auth sends one per address each second) and proves the address.
     await new Promise((resolve) => setTimeout(resolve, 1200));
-    expect((await reserveEmailSignup(service, email, "203.0.113.9")).reason).toBe("ok");
+    expect(
+      (await requestEmailCode(service, { email, ip: "203.0.113.9", locale: "en" })).reason,
+    ).toBe("ok");
     const owner = anon();
     expect((await owner.auth.signInWithOtp({ email })).error).toBeNull();
     const { token } = await state();
@@ -220,7 +225,7 @@ describe("through Supabase Auth", () => {
     expect(
       (await owner.auth.updateUser({ password: "another long password" })).error,
     ).not.toBeNull();
-    expect(await reserveEmailSignup(service, email, "203.0.113.9")).toEqual({
+    expect(await requestEmailCode(service, { email, ip: "203.0.113.9", locale: "en" })).toEqual({
       allowed: true,
       new_account: false,
       reason: "existing_account",
@@ -229,7 +234,7 @@ describe("through Supabase Auth", () => {
 
   it("an unconfirmed account doesn't keep the owner's Google account out", async () => {
     const email = `squatted@${DOMAIN}`;
-    await reserveEmailSignup(service, email, "203.0.113.9");
+    await requestEmailCode(service, { email, ip: "203.0.113.9", locale: "en" });
     const stranger = await anon().auth.signUp({ email, password: "correct horse battery" });
     expect(stranger.data.session).toBeNull();
     const [user] = await sql<{ id: string }[]>`select id from auth.users where email = ${email}`;

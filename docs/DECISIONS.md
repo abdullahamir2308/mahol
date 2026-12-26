@@ -265,3 +265,11 @@ Consequences: `docs/phases/phase-2.6.md` is changed; nothing is built. Free e-ma
 
 ## 2026-12-26 — Phase 2.6 building starts
 Context: the plan was updated to free sign-in. Decision (Abdullah, 2026-12-26 15:20 UTC): "start". It covers building and staging. It doesn't cover opening accounts, the production Supabase project, production infrastructure, migrations or releases, anything paid, or the Vercel login in front of staging. The open points in §5B.2 go ahead on their recommended defaults, unconfirmed: hosts need an ID checked by hand during the beta (a setting that can be turned off), and the city list includes Azad Kashmir and Gilgit-Baltistan. Owner: Abdullah. Revisit: at the gate.
+
+## 2026-12-26 — Sign-in by Google and e-mail code: choices made while building
+- **The page shows only what works.** It reads from Auth and the database which ways are on, so staging keeps its phone form until e-mail and Google are set up there.
+- **Codes by e-mail:** 90 a day, 30 of them kept for people with an account, 2,900 a month, counted by UTC day like Resend. All three are settings in the database.
+- **"I live in Pakistan"** is required at onboarding and not stored. It is a statement, not a check.
+- **No e-mail test accounts on staging:** nobody could read their codes. The smoke test proves the hook with a phone test account instead.
+- **Google's script** comes from four listed addresses in the CSP and loads on the sign-in page only.
+Owner: Claude. Revisit: R7 (all of Pakistan) for the statement; before public sign-up for the limits.

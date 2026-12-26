@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import {
+  openPhoneForm,
   completeOnboardingViaUi,
   deleteUserByPhone,
   enterCodeViaUi,
@@ -837,7 +838,7 @@ test("Phase 1 browser walkthrough", async ({ browser, baseURL }) => {
       async () => {
         await urVisitor.page.goto("/sign-in");
         await expect(urVisitor.page.locator("html")).toHaveAttribute("dir", "rtl");
-        await expect(urVisitor.page.locator('input[name="phone"]')).toBeVisible();
+        await openPhoneForm(urVisitor.page);
       },
       "urdu-signin",
     );

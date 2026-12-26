@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
+  openPhoneForm,
   claimFreshSignupPhone,
   completeOnboardingViaUi,
   deleteUserByPhone,
@@ -97,6 +98,7 @@ async function askForCode(page: Page, national: string, expected: "code" | "bloc
   const alert = page.locator('#main form [role="alert"]');
   const code = page.locator('input[name="code"]');
   const phone = page.locator('input[name="phone"]');
+  await openPhoneForm(page);
   await hydrated(phone);
   for (let attempt = 0; attempt < 5; attempt++) {
     await phone.fill(national);

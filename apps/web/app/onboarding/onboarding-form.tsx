@@ -21,7 +21,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { completeOnboarding } from "./actions";
-import { TermsCheckbox } from "./terms-checkbox";
+import { RequiredCheckbox, TermsCheckbox } from "./terms-checkbox";
 import { toOnboardingErrors, type OnboardingErrorCode, type OnboardingErrors } from "./errors";
 
 export interface InterestGroup {
@@ -100,6 +100,7 @@ export function OnboardingForm({
   const brand = useTranslations("brand")("name");
   const [values, setValues] = useState<OnboardingValues>(initial);
   const router = useRouter();
+  const [livesInPakistan, setLivesInPakistan] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [errors, setErrors] = useState<OnboardingErrors>({});
   const [pending, startTransition] = useTransition();
@@ -116,7 +117,7 @@ export function OnboardingForm({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || under18) return;
-    const submitted = { ...values, termsAccepted, legalVersion };
+    const submitted = { ...values, livesInPakistan, termsAccepted, legalVersion };
     const parsed = onboardingSubmitSchema.safeParse(submitted);
     if (!parsed.success) {
       const found = toOnboardingErrors(firstErrorByField<OnboardingSubmitField>(parsed.error));
@@ -238,6 +239,20 @@ export function OnboardingForm({
             error={message(errors.cityId)}
             required
           />
+          <RequiredCheckbox
+            id="onb-livesInPakistan"
+            name="livesInPakistan"
+            testId="pakistan-checkbox"
+            checked={livesInPakistan}
+            onCheckedChange={(checked) => {
+              setLivesInPakistan(checked);
+              setErrors((e) => ({ ...e, livesInPakistan: undefined, form: undefined }));
+            }}
+            error={message(errors.livesInPakistan)}
+          >
+            {t("livesInPakistan")}
+            <span className="block text-sm text-muted">{t("livesInPakistanHint", { brand })}</span>
+          </RequiredCheckbox>
           <ChoiceField
             legend={t("interests")}
             hint={

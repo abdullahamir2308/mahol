@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { signInAs, signInUrl } from "../fixtures/auth";
+import { openPhoneForm, signInAs, signInUrl } from "../fixtures/auth";
 
 // Runs only in the "mobile-chrome-signup-closed" project: a server with public_signup OFF.
 type Catalog = { brand: { name: string }; auth: { errors: { signup_closed: string } } };
@@ -18,6 +18,7 @@ test.describe("sign-up closed (invite-only)", () => {
     await page.goto(signInUrl());
     // Random number outside the seeded and reserved test ranges: no account, and no account is created.
     const national = `398${String(Math.floor(Math.random() * 10_000_000)).padStart(7, "0")}`;
+    await openPhoneForm(page);
     await page.locator('input[name="phone"]').fill(national);
     await page.locator('#main form button[type="submit"]').click();
     await expect(page.locator('#main form [role="alert"]')).toContainText(

@@ -108,6 +108,8 @@ describe("catalogs", () => {
       "http",
       "WhatsApp",
       "Google",
+      "Chrome",
+      "Safari",
       "Maps",
       "PKR",
       "CSV",

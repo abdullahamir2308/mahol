@@ -44,6 +44,7 @@ const valid = {
   cityId: CITY,
   interestIds: I,
   locale: "ur",
+  livesInPakistan: true,
   termsAccepted: true,
   legalVersion: "draft-1",
 };
