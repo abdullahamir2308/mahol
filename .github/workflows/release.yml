@@ -210,6 +210,13 @@ jobs:
           SMS_HOOK_PROBE_PHONE: ${{ secrets.SMS_HOOK_PROBE_PHONE }}
         run: node scripts/supabase/release-send-sms-hook.mjs --dry-run
 
+      # The invite-only switch, the lock on draft legal pages and the ban list live in Auth's Before User
+      # Created hook. Read-only, and before anything changes.
+      - name: Check that nobody can sign up past our rules
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/supabase/check-production-auth.mjs
+
       - name: Create the tag
         run: |
           if ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
