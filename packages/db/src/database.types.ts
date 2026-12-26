@@ -1966,6 +1966,7 @@ export type Database = {
                 Returns: {
                     "created_at": string;
                     "email_hint": string;
+                    "expires_at": string;
                     "id": string;
                     "invited_by": string;
                     "joined": boolean;

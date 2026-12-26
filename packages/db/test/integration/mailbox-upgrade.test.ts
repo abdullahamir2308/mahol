@@ -25,6 +25,7 @@ it("keeps blocks working, joins invites of one mailbox and repairs a limit that 
   const run = sql.begin(async (tx) => {
     await tx.unsafe(`
       drop trigger auth_users_mailbox_limit on auth.users;
+      drop function public.admin_list_email_invites(text, integer, timestamptz, uuid);
       drop function private.auth_users_mailbox_limit(), private.mailbox_full(bytea, bytea), private.clean_email(text);
       drop function private.mailbox_domains(text), private.email_forms(text), private.email_hashes(text),
         private.email_blocked(text), private.signups_per_mailbox_per_day();

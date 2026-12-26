@@ -102,6 +102,8 @@ export interface EmailInvite {
   created_at: string;
   /** An account with this address exists. */
   joined: boolean;
+  /** When it is deleted if nobody joins with it (90 days). Null once somebody has. */
+  expires_at: string | null;
 }
 
 /** Admins only, newest first. `email` finds one exact address; `before` is the last row of the page before. */
