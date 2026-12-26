@@ -242,3 +242,26 @@ Owner: Orchestrator. Revisit: with the evidence rules above.
 ## 2026-12-26 — The direct OTP bypass is closed and the CSP is enforced
 Closes two earlier entries. (1) DECISIONS 2026-12-21 on calling `/auth/v1/otp` directly: closed in code and live on staging, where every deploy checks it (Phase 2.5, G3). Still on the launch list: the provider account, its Pakistan-only setting, and `SEND_SMS_HOOK=on` in production. (2) The CSP that the 2026-12-22 entry calls report-only is enforced since #82; `CSP_MODE=report-only` is the way back (docs/runbooks/rollback.md).
 Owner: Orchestrator.
+
+## 2026-12-26 — Phase 2.5 approved; production setup comes next
+Context: the Phase 2.5 gate asked for approval and for the next step. Decision (Abdullah, 2026-12-26, "Approve, then production setup"): Phase 2.5 is approved. Next is Phase 2.6, production setup, before Phase 3. The approval covers writing the plan and the list of accounts only: nothing is paid for or released without Abdullah's approval. Consequences: `docs/phases/phase-2.6.md` is a draft until its decisions (§5B.2) are answered. The seven choices listed in the Phase 2.5 report were not discussed one by one, so they stay Claude's and can still be changed. Owner: Abdullah. Revisit: when Phase 2.6 is approved.
+
+## 2026-12-26 — All of Pakistan can join; WhatsApp codes; production starts on free plans
+Context: answers to the draft of Phase 2.6. Decisions (Abdullah, 2026-12-26):
+- **Reach:** everyone in Pakistan can join. Peshawar is the focus for ground work only (ambassadors, partners), not a limit in the app. Other countries come later.
+- **Sign-in codes go by WhatsApp.** SendPK is an optional backup.
+- **Supabase free plan for production**, in the slot freed by pausing `linkedos`. Upgrade when usage grows.
+- **Vercel Hobby for production.** Abdullah was told that Vercel's terms allow it only for personal or non-commercial use, and accepts that. Upgrade when users grow.
+- **Contact address:** an `amitrixlabs.com` address until a Mahol domain exists; Claude recommends `hello@amitrixlabs.com`.
+Consequences: no Supabase backups and possible pausing, so Phase 2.6 plans our own encrypted nightly backup and an alert. WhatsApp codes need a business verified by Meta. Building Phase 2.6 is not approved by this entry. Owner: Abdullah. Revisit: at the upgrade points in docs/phases/phase-2.6.md §5B.2, or before the app earns money (Vercel).
+
+## 2026-12-26 — Free sign-in: Google and a code by e-mail, before and after launch
+Context: WhatsApp codes cost money per message and seem to need a business verified by Meta, so sign-in, and with it the launch, depended on a provider. Decision (Abdullah, 2026-12-26 15:12 UTC): "go with free options which is valid after launch also." This replaces "Sign-in codes go by WhatsApp" in the entry above. **How Claude reads it, open to correction:**
+- Google first, a one-time code by e-mail second. No passwords. Phone codes stay in the code but are off in production.
+- WhatsApp and SMS are an optional later step and no condition for public sign-up.
+- Invites go to e-mail addresses. Bans cover the normalised address and the Google account, both hashed.
+- Bans get weaker than with phone numbers. Free measures make up for a part of it; the plan lists what stays weaker.
+Consequences: `docs/phases/phase-2.6.md` is changed; nothing is built. Free e-mail has a daily cap (Resend: 100). Owner: Abdullah. Revisit: before public sign-up.
+
+## 2026-12-26 — Phase 2.6 building starts
+Context: the plan was updated to free sign-in. Decision (Abdullah, 2026-12-26 15:20 UTC): "start". It covers building and staging. It doesn't cover opening accounts, the production Supabase project, production infrastructure, migrations or releases, anything paid, or the Vercel login in front of staging. The open points in §5B.2 go ahead on their recommended defaults, unconfirmed: hosts need an ID checked by hand during the beta (a setting that can be turned off), and the city list includes Azad Kashmir and Gilgit-Baltistan. Owner: Abdullah. Revisit: at the gate.
