@@ -81,17 +81,31 @@ begin
 end;
 $$;
 
--- Invites that were saved as "khan<ali@x.pk" can't be used by anybody. Repair them, or remove the ones whose
--- address was invited in the right form as well.
-with broken as (
-  select i.id, btrim(split_part(rtrim(i.email, '>'), '<', 2)) as email
-    from private.signup_email_invites i where i.email like '%<%'
-), fixed as (
-  select distinct on (private.email_normalised(b.email)) b.id, b.email, private.email_normalised(b.email) as key
-    from broken b
-   where private.email_normalised(b.email) is not null
-     and not exists (select 1 from private.signup_email_invites o where o.email_key = private.email_normalised(b.email))
-   order by private.email_normalised(b.email), b.id
-)
-update private.signup_email_invites i set email = f.email, email_key = f.key from fixed f where i.id = f.id;
-delete from private.signup_email_invites where email like '%<%';
+-- Invites that were saved as "khan<ali@x.pk" can't be used by anybody. The part after the bracket is cleaned like
+-- any pasted address. Not repaired but removed: when there is an address in front of the bracket too
+-- ("ali@x.pk<b@y.pk": nobody knows who was meant), when it still isn't an address, and when the right one was
+-- invited as well. The notice says how many, never which.
+do $$
+declare
+  v_invite record;
+  v_email text;
+  v_key text;
+  v_lost integer := 0;
+begin
+  for v_invite in select i.id, i.email from private.signup_email_invites i where i.email like '%<%' order by i.created_at, i.id loop
+    v_email := case when split_part(v_invite.email, '<', 1) not like '%@%'
+                    then private.clean_email(rtrim(substr(v_invite.email, strpos(v_invite.email, '<') + 1), '> ')) end;
+    v_key := private.email_normalised(v_email);
+    if v_key is null or private.email_is_disposable(v_email) then
+      v_lost := v_lost + 1;
+    elsif not exists (select 1 from private.signup_email_invites o where o.email_key = v_key) then
+      update private.signup_email_invites i set email = v_email, email_key = v_key where i.id = v_invite.id;
+      continue;
+    end if;
+    delete from private.signup_email_invites i where i.id = v_invite.id;
+  end loop;
+  if v_lost > 0 then
+    raise notice 'invites that could not be repaired and were removed: %', v_lost;
+  end if;
+end;
+$$;

@@ -89,7 +89,7 @@ describe("groupCities", () => {
 });
 
 describe("city requests", () => {
-  it.each(["Kot Diji", "کوٹ ڈیجی", "Chak 47 GB", "Chak No. 123/EB", "Thari Mirwah (Khairpur)"])(
+  it.each(["Kot Diji", "کوٹ ڈیجی", "Chak 47 GB", "Chak No. 123 EB", "Thari Mirwah (Khairpur)"])(
     "accepts %s",
     (name) => expect(isCityRequestName(name)).toBe(true),
   );
@@ -103,6 +103,10 @@ describe("city requests", () => {
     "۰۳۰۰ ۱۲۳۴",
     "x".repeat(61),
     "a\u0000b",
+    "Chak No. 123/EB",
+    "Kot\u200BDiji",
+    "\u202EKot Diji",
+    "Kot\u2066Diji",
   ])("refuses %j", (name) => expect(isCityRequestName(name)).toBe(false));
   it("cleans up the name and wants a listed city", () => {
     const nearestCityId = "11111111-1111-4111-8111-111111111111";

@@ -106,6 +106,9 @@ a reinstated host's plans come back.
   the soonest family plans of all open cities. Safe for signed-out visitors.
 - `list_plans_elsewhere(p_city_id, p_limit)` → `listPlansElsewhere(client, cityId, limit?)`: signed-in only, with
   the caller's own rights (audience, blocks, `hide_from_men`). Same region first, then focus cities, then the rest.
+  Measured with 100,000 plans (50,000 upcoming): 1 to 24 ms. An index on `plans (city_id, starts_at)` changes
+  nothing, the planner keeps `plans_upcoming_idx`. If it gets slow: one lookup per city (`lateral`) with a partial
+  index `(city_id, starts_at, id)`, 1 to 2 ms with plans in few cities, but slower (13 ms) when all cities have plans.
 - `request_city`, `admin_list_city_requests`, `admin_dismiss_city_requests`, `admin_add_city` →
   `packages/db/src/cities.ts`: "My city isn't listed". One request per person; only admins read them.
 - `list_public_plan_previews(p_city_id, p_limit = 3)` → `listPublicPlanPreviews(client, cityId, limit?)`

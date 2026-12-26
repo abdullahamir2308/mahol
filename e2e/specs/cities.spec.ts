@@ -134,6 +134,8 @@ for (const locale of ["en", "ur"] as const) {
         String.fromCharCode(97 + Math.floor(Math.random() * 26)),
       ).join("");
       const missing = `Kot ${tail}`;
+      // No two cities share a name, so the Urdu one is new each time as well.
+      const missingUr = `کوٹ ${[...tail].map((c) => "ابپتجدرزسشصطعفقکگلمنوہیٹڈڑ"[c.charCodeAt(0) - 97]).join("")}`;
       const admin = adminClient();
       let user: FreshUser | undefined;
       try {
@@ -197,12 +199,20 @@ for (const locale of ["en", "ur"] as const) {
           });
           await hydrated(add);
           await add.click();
-          await expect(console_.locator('input[name="nameEn"]')).toHaveValue(missing);
-          await console_.locator('input[name="nameUr"]').fill("کوٹ ٹیسٹ");
+          const nameEn = console_.locator('input[name="nameEn"]');
+          await expect(nameEn).toHaveValue(missing);
+          await console_.locator('input[name="nameUr"]').fill(missingUr);
           await console_.locator('select[name="region"]').selectOption("punjab");
-          await console_
-            .getByRole("button", { name: t("admin.settings.addCity.submit"), exact: true })
-            .click();
+          const submit = console_.getByRole("button", {
+            name: t("admin.settings.addCity.submit"),
+            exact: true,
+          });
+          // "Pindi" is a spelling of Rawalpindi, not a second city.
+          await nameEn.fill("Pindi");
+          await submit.click();
+          await expect(console_.getByText(t("admin.errors.city_exists"))).toBeVisible();
+          await nameEn.fill(missing);
+          await submit.click();
           await expect(row).toHaveCount(0);
           const { data: added } = await admin
             .from("cities")

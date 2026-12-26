@@ -1191,7 +1191,7 @@
       "email_limit_not_lower": "The e-mail limit must be lower than the total, so that places are left for Google.",
       "host_check_required": "This host's ID hasn't been checked yet, so their plans can't be published.",
       "linked_account_gone": "One of the other accounts you ticked was deleted meanwhile, so nobody was banned. Reload the page and try again.",
-      "city_exists": "This city is on the list already.",
+      "city_exists": "A city on the list already has this name or one of these spellings. Search the list above for it.",
       "word_exists": "This word is on the list already.",
       "invalid_word": "Write a word or a short phrase, 2 to 64 characters."
     },

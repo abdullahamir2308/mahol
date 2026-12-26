@@ -48,5 +48,20 @@ select is((select count(private.clean_email(x))::int from unnest(array['khan<ali
 select is(private.add_email_invite('Ali Khan<ali.fu@x.pk>') || ' ' || private.add_email_invite('khan<ali.fu@x.pk'), 'added invalid', 'invites: the same');
 select is((select email from private.signup_email_invites where email like '%ali.fu%'), 'ali.fu@x.pk', 'invites: saved as the address');
 
+-- ======================================== city names (20261228120000) ===========================
+select tests.create_user('fu_admin');
+update public.profiles set role = 'admin' where id = tests.user_id('fu_admin');
+select tests.authenticate_as('fu_admin');
+select throws_ok(format('select public.admin_add_city(%L, %L, %L, %L::text[])', en, ur, 'punjab', al), '23505', 'city_exists', 'add a city: ' || why)
+  from (values ('Pindi', 'نیا نام', '{}', 'a spelling of a listed city'),
+               ('d. i. KHAN', 'نیا نام', '{}', 'however it is typed'),
+               ('Newplace', 'پنڈی', '{}', 'the Urdu name'),
+               ('Newplace', 'نیا نام', '{Newtown,LAHORE}', 'one of the new spellings')) as t (en, ur, al, why);
+select throws_ok($$ select public.admin_add_city(U&'New\200Bplace', 'نیا نام', 'punjab') $$, '22023', 'invalid_input', 'add a city: no invisible characters');
+select lives_ok($$ select public.admin_add_city('Newplace', 'نیا نام', 'punjab', '{"New Place","..."}') $$, 'add a city: a new one, also with two spellings that are alike');
+select throws_ok(format('select public.request_city(%L, (select id from public.cities where slug = %L))', n, 'lahore'), '22023', 'invalid_input', 'requests: refused: ' || why)
+  from (values (U&'Kot\200BDiji', 'zero-width'), (U&'\202EKot Diji', 'direction'), (U&'Kot\2066Diji', 'isolate'), ('Kot/Diji', 'slash')) as t (n, why);
+select tests.clear_authentication();
+
 select * from finish();
 rollback;

@@ -155,7 +155,11 @@ export async function cleanup(options: {
   }
   if (crewIds.length) await admin.from("crews").delete().in("id", crewIds);
   if (options.planIds?.length) await admin.from("plans").delete().in("id", options.planIds);
-  for (const person of options.people ?? []) {
+  // Emptied, not just read: a worker can run a second part of the same file (fullyParallel), with these lists still
+  // in memory, and its afterAll must not remove the same accounts again.
+  options.planIds?.splice(0);
+  options.crewIds?.splice(0);
+  for (const person of options.people?.splice(0) ?? []) {
     if (!person) continue;
     await admin
       .from("follows")
