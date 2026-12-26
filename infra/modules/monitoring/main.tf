@@ -6,8 +6,12 @@
 #              Created only when `plan_page_path` is set, because it needs a plan that always exists.
 #   sign_in    GET the sign-in page (S2).
 #
-# And one heartbeat for what a web check can't see: a database job reports in while all is well, and
-# silence raises the alert. It stays paused until that job exists.
+# And three heartbeats for what a web check can't see; silence raises the alert:
+#   jobs    the database's health job reports in every 10 minutes while all is well (docs/runbooks/oncall.md).
+#   backup  backup.yml reports in after a stored backup. Better Stack counts the 26 hours itself, so the alert
+#           doesn't depend on GitHub's schedule, which can be late or be switched off.
+#   ledger  deletion-ledger.yml reports every hourly run; a failure reports at once.
+# All stay paused until the thing that reports in exists.
 #
 # §9.3 "Site down" is: health or plan page fails 2x from 2 regions, P1 (phone call). Two regions
 # check each URL and `confirmation_period` keeps an incident from opening until the failure
@@ -78,7 +82,7 @@ resource "betteruptime_monitor" "this" {
   regions             = var.regions
 
   email = true
-  push  = true
+  push  = var.alert_by_push
   call  = each.value.call
   sms   = var.alert_by_sms
 }
@@ -92,7 +96,35 @@ resource "betteruptime_heartbeat" "jobs" {
   paused = var.heartbeat_paused
 
   email = true
-  push  = true
+  push  = var.alert_by_push
+  call  = var.alert_by_call
+  sms   = var.alert_by_sms
+}
+
+resource "betteruptime_heartbeat" "backup" {
+  count = var.backup_heartbeat ? 1 : 0
+
+  name   = "Mahol ${var.environment} nightly backup"
+  period = 86400
+  grace  = 7200 # alert when the last stored backup is 26 hours old
+  paused = var.backup_heartbeat_paused
+
+  email = true
+  push  = var.alert_by_push
+  call  = var.alert_by_call
+  sms   = var.alert_by_sms
+}
+
+resource "betteruptime_heartbeat" "ledger" {
+  count = var.backup_heartbeat ? 1 : 0
+
+  name   = "Mahol ${var.environment} deletion ledger"
+  period = 3600
+  grace  = 10800 # GitHub's hourly schedule is often late
+  paused = var.backup_heartbeat_paused
+
+  email = true
+  push  = var.alert_by_push
   call  = var.alert_by_call
   sms   = var.alert_by_sms
 }

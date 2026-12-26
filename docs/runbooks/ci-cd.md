@@ -9,6 +9,8 @@ Implements docs/ops.md §7. How the workflows fit together, how to test a workfl
 | `.github/workflows/ci.yml` | every PR, push to `main` | static, gitleaks, unit, db, build, e2e smoke, aggregate `CI passed` |
 | `.github/workflows/deploy-staging.yml` | `ci.yml` succeeds on `main`; manual | migrations, Edge Functions, notification secrets and Vault, `send-email` secrets (opt-in), staging Auth config (test OTPs, hooks), first-run demo seed, Vercel staging deploy, smoke, revert and issue on failure |
 | `.github/workflows/release.yml` | manual only (`workflow_dispatch`) | production release and rollback behind the software gate |
+| `.github/workflows/backup.yml` | nightly 21:23 UTC; manual | encrypted database backup to R2; a green run means a file was stored, and `release.yml` relies on it (`restore.md`) |
+| `.github/workflows/deletion-ledger.yml` | hourly; manual | ids of deleted accounts, encrypted, to the same bucket (`restore.md`) |
 | `.github/workflows/infra.yml` | PRs and pushes touching `infra/`; manual | `terraform fmt -check`, `validate`, plan (dummy variables); real plan when HCP is configured |
 | `.github/dependabot.yml` | weekly | npm, GitHub Actions, Terraform updates, grouped |
 

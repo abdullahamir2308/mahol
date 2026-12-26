@@ -35,6 +35,12 @@ variable "reviewer_user_ids" {
   default     = []
 }
 
+variable "deployment_branches" {
+  description = "Branches that may use this environment and its secrets. Empty: every branch."
+  type        = list(string)
+  default     = []
+}
+
 variable "manage_branch_protection" {
   description = "Manage branch protection on the default branch. Free for a public repository. Set in ONE root only (staging)."
   type        = bool

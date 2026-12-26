@@ -20,6 +20,8 @@ async function check({
   backups = [],
   physical,
   tags = [],
+  backupRef = REF,
+  branchPolicy = { custom_branch_policies: true },
 } = {}) {
   const lines = [];
   const calls = [];
@@ -29,6 +31,12 @@ async function check({
     calls.push(`${init.method ?? "GET"} ${pathname}`);
     if (pathname.includes("/matching-refs/")) {
       return Response.json(tags.map((tag) => ({ ref: `refs/tags/${tag}` })));
+    }
+    if (pathname.endsWith("/deployment-branch-policies")) {
+      return Response.json({ branch_policies: [{ name: "main", type: "branch" }] });
+    }
+    if (pathname.endsWith("/environments/backup")) {
+      return Response.json({ deployment_branch_policy: branchPolicy });
     }
     if (url.startsWith("https://api.github.com/")) {
       const workflow_runs = ownRun ? [{ run_started_at: ownRun }] : [];
@@ -45,6 +53,7 @@ async function check({
       SUPABASE_ACCESS_TOKEN: TOKEN,
       SUPABASE_PROJECT_REF: REF,
       SUPABASE_PLAN: plan,
+      BACKUP_PROJECT_REF: backupRef,
       TAG: "v0.1.0",
       GH_TOKEN,
       GITHUB_REPOSITORY: "owner/repo",
@@ -132,5 +141,15 @@ describe("check-production-project.mjs", () => {
     assert.equal((await check({ state: { accounts: 40, seeded: true }, ownRun: hoursAgo(1) })).code, 1);
     assert.equal((await check({ name: "mahol-staging" })).code, 2);
     assert.equal((await check({ state: {} })).code, 2);
+  });
+
+  it("on free, refuses a backup of another project and an environment that every branch may use", async () => {
+    const other = await check({ ownRun: hoursAgo(1), backupRef: "zzzzzzzzzzzzzzzzzzzz" });
+    assert.equal(other.code, 1);
+    assert.match(other.out, /BACKUP_PROJECT_REF is not the production project/);
+    const open = await check({ ownRun: hoursAgo(1), branchPolicy: null });
+    assert.equal(open.code, 1);
+    assert.match(open.out, /not limited to main/);
+    assert.equal((await check({ plan: "pro", backupRef: "", branchPolicy: null })).code, 0);
   });
 });

@@ -48,3 +48,14 @@ updates:
     commit-message:
       prefix: infra
     labels: [dependencies]
+
+  # The backup tools' base image (pinned by digest). age and rclone are pinned by checksum in the same
+  # Dockerfile; update those by hand.
+  - package-ecosystem: docker
+    directory: /scripts/backup
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: infra
+    labels: [dependencies]

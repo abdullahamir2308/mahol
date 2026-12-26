@@ -54,8 +54,8 @@ Nothing here is run by a session or a workflow. Abdullah does it, in this order.
 ## Better Stack
 
 - Create the token under Settings, API tokens; it is a Terraform variable.
-- Alerts go by e-mail and push, checks run every 3 minutes: the free plan's limits. Phone calls are one variable (`alert_by_phone`) and need a paid plan and a verified number.
-- The heartbeat `Mahol production background jobs` is created paused. Set `heartbeat_paused = false` once the database job that reports in is running (Phase 2.6, R4).
+- Alerts go by e-mail only, checks run every 3 minutes: the free plan's limits. Phone calls are one variable (`alert_by_phone`) and need a paid plan and a verified number.
+- The heartbeats `Mahol production background jobs`, `... nightly backup` and `... deletion ledger` are created paused. Connect them and set `heartbeat_paused` and `backup_heartbeat_paused` to false: `docs/runbooks/oncall.md`, "Connect the heartbeats".
 - Status page: create one by hand and attach both monitors (not managed yet).
 
 ## DNS and domain (not built: no domain yet)

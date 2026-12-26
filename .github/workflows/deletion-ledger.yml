@@ -1,0 +1,51 @@
+name: Deletion ledger
+
+# Accounts deleted after a backup come back with a restore. Every hour the ids of newly deleted accounts are
+# encrypted and copied to the backup bucket (scripts/backup/ledger.sh), so that they survive the loss of the
+# database. A file of its own on purpose: a green run of backup.yml means "a backup was stored".
+# A failed run reports to its heartbeat at once, and silence for 4 hours raises the alert there too; the health
+# job also raises `deletion_ledger` when a deleted account waits more than 3 hours.
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # reads the environment's branch rule
+
+concurrency:
+  group: deletion-ledger
+  cancel-in-progress: false
+
+jobs:
+  ledger:
+    name: ledger (skipped means not set up)
+    if: github.event_name == 'workflow_dispatch' || vars.BACKUP_AGE_RECIPIENT != '' || vars.BACKUP_R2_BUCKET != '' || vars.BACKUP_PG_HOST != '' || vars.BACKUP_PROJECT_REF != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: backup
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Before any secret is used: the environment must be limited to `main` (Terraform sets that).
+      - name: Check that only main can use this environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/backup/environment.mjs
+      - name: Build the backup tools
+        run: docker build -q -t mahol-backup scripts/backup
+      - name: Copy newly deleted ids, encrypted
+        env:
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_R2_BUCKET: ${{ vars.BACKUP_R2_BUCKET }}
+          BACKUP_PG_HOST: ${{ vars.BACKUP_PG_HOST }}
+          BACKUP_PROJECT_REF: ${{ vars.BACKUP_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          BACKUP_R2_ENDPOINT: ${{ secrets.BACKUP_R2_ENDPOINT }}
+          BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          LEDGER_HEARTBEAT_URL: ${{ secrets.LEDGER_HEARTBEAT_URL }}
+        run: bash scripts/backup/run-hosted.sh ledger.sh

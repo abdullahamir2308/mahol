@@ -72,10 +72,12 @@ module "monitoring" {
   environment             = "production"
   base_url                = var.base_url
   check_frequency_seconds = 180                # the free plan's shortest
-  alert_by_call           = var.alert_by_phone # e-mail and push until there is a paid plan
+  alert_by_call           = var.alert_by_phone # e-mail only until there is a paid plan
 
-  heartbeat        = true
-  heartbeat_paused = var.heartbeat_paused
+  heartbeat               = true
+  heartbeat_paused        = var.heartbeat_paused
+  backup_heartbeat        = true
+  backup_heartbeat_paused = var.backup_heartbeat_paused
 
   plan_page_path = var.canary_plan_id == null ? null : "/p/${var.canary_plan_id}"
   sign_in_path   = var.sign_in_path
@@ -126,5 +128,21 @@ module "github" {
   manage_environment_protection = var.manage_github_environment_protection
   reviewer_user_ids             = var.github_reviewer_user_ids
   # Branch protection is owned by the staging root (one repository, one rule set).
+  manage_branch_protection = false
+}
+
+# The environment of backup.yml and deletion-ledger.yml. Its own, because required reviewers on `production`
+# would hold the nightly run. Only `main` may use it: it holds the database password. The workflows and the
+# release check refuse without that rule. The R2 keys and heartbeat URLs are set by hand (restore.md).
+module "github_backup" {
+  source = "../../modules/github"
+
+  repository          = var.github_repository
+  environment         = "backup"
+  deployment_branches = ["main"]
+
+  environment_secrets = {
+    SUPABASE_DB_PASSWORD = var.supabase_database_password
+  }
   manage_branch_protection = false
 }

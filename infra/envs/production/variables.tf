@@ -289,6 +289,12 @@ variable "heartbeat_paused" {
   default     = true
 }
 
+variable "backup_heartbeat_paused" {
+  description = "Keep the backup heartbeat silent until a first backup is stored (docs/runbooks/restore.md, \"Set up\")."
+  type        = bool
+  default     = true
+}
+
 variable "sign_in_path" {
   description = "Path of the sign-in page for the Better Stack monitor. Keep in step with the route built in W1.4."
   type        = string

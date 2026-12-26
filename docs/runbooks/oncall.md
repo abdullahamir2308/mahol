@@ -2,11 +2,13 @@
 
 Implements docs/ops.md §9 (signals and alerts) and §10.5 (feature flags). Phase 1, workstream W1.7. What to do during an incident: `incident.md`. Deploy, rollback, restore: `deploy.md`, `rollback.md`, `restore.md`.
 
+Alerts of the health job and the backups: "Health job" below.
+
 Sentry, PostHog and Better Stack accounts do not exist yet. Everything below is built so that **a missing key switches the service off** (no errors, no network calls): no Sentry DSN means no Sentry, no PostHog key means no analytics and every flag returns its safe default. Connecting an account is configuration only, in the order given in "Connect the services".
 
 ## On-call basics
 
-- **Who:** Abdullah, the only person on call at the MVP. The escalation policy lives in Better Stack. Every monitor sends email and push; the production health and plan page monitors also **call**. The call needs a verified phone number on the account (`infra/MANUAL.md`).
+- **Who:** Abdullah, the only person on call at the MVP. Better Stack alerts **by e-mail only** (free plan), checking every 3 minutes. Before public sign-up buy phone calls and set `alert_by_phone = true` (one variable; health, landing page, plan page and the heartbeats then call; needs a verified number).
 - **Severity:** P1 users cannot use the product or data is at risk, act now. P2 degraded, act within hours. P3 daily digest, act within days. Same scale as `incident.md`.
 - **First five minutes of any alert:**
   1. Acknowledge it in Better Stack so the escalation stops.
@@ -15,6 +17,68 @@ Sentry, PostHog and Better Stack accounts do not exist yet. Everything below is 
   4. Mitigate first (flag off in PostHog, or roll back web: `rollback.md`), diagnose second.
   5. Write the 10-line note within 48 hours (`incident.md`).
 - **Before a release:** be reachable for 30 minutes after it (§10.6).
+
+## Health job
+
+The database checks itself every 10 minutes (pg_cron `mahol-health`, migration `20261229100000`). All fine: it calls the heartbeat URL in Vault. Something failing: it calls `<url>/fail` with the names of the failed checks, so Better Stack opens an incident at once and shows them. A database that is paused or down sends nothing, and the silence raises the alert after 30 minutes. **Without the Vault entry `health_heartbeat_url` it does nothing, quietly** (local, CI, a new project).
+
+To see what is failing now: `select public.health_check();` (SQL editor, or with the service key). Names only, no personal data. One incident stays open while anything fails, so a second problem sends no second e-mail: look at `health_check()` before resolving.
+
+| Check | Fails when | Do this |
+|---|---|---|
+| no report at all | 30 minutes of silence | is the project paused (dashboard, Restore) or down? `select * from cron.job_run_details order by start_time desc limit 20;` |
+| `cron_late:<job>` | no successful run for two intervals plus 5 minutes, or the job is gone or inactive (`mahol-plan-reminders`: 15 minutes) | `incident.md#cron-missed-p2` |
+| `push_failures` | 3 or more and over 5% of the last hour's pushes failed | `notifications.md` |
+| `email_failures` | the sender refused at least 2 codes (20% or more) in the last hour, or 3 announced codes were never asked for | `send-email` logs; the sender's dashboard |
+| `email_daily_cap` | two thirds of the day's codes used (60 of 90) | is it growth or abuse? `deploy.md`, "Limits"; Google sign-in is not affected |
+| `email_monthly_cap` | 70% of the month's codes used | plan the sender's paid plan or the other sender |
+| `email_sender_paused` | the sender said "limit reached" | `deploy.md`, "Limits" (ending a pause) |
+| `signup_limit_near` | 80% of new accounts per hour (all, or e-mail) | abuse or a good day? `app_settings.signups_*` |
+| `sms_sent` | any text message in the last hour (our hook, or Auth's own provider) | none should be sent: check that phone sign-in is off and the Send SMS settings (`deploy.md`, "Phone codes in production") |
+| `database_size` | over 70% of `health_db_limit_mb` (500) | upgrade Supabase (phase decision: 350 MB or public sign-up) and then set the limit to 8192 |
+| `deletion_ledger` | a deleted account not copied out after 3 hours | run `deletion-ledger.yml`; is GitHub running the schedule? |
+| `deletion ledger` heartbeat | a run failed, or none for 4 hours | the last run of `deletion-ledger.yml`; `restore.md`, "Set up" |
+| `backup` heartbeat | no stored backup for 26 hours, or a run failed | the last run of `backup.yml`; `restore.md`, "Set up" |
+
+Settings (`public.app_settings`, SQL editor): `health_sms_alert` and `health_ledger_expected` are true; **on staging set both false**. Set `health_sms_alert = false` in production only when phone codes are brought back. The job also deletes cron history older than 7 days.
+
+### Connect the heartbeats (Abdullah, after Better Stack exists)
+
+1. `terraform apply` for production creates three heartbeats, paused. Copy each URL from Better Stack, Heartbeats.
+2. SQL editor of the project, typing the URL there and nowhere else: `select vault.create_secret('<jobs heartbeat URL>', 'health_heartbeat_url');` (after a release has run the migration).
+3. `gh secret set BACKUP_HEARTBEAT_URL --env backup` and `gh secret set LEDGER_HEARTBEAT_URL --env backup` (the two other heartbeats; `restore.md`).
+4. `heartbeat_paused = false` and, after a first stored backup, `backup_heartbeat_paused = false`; apply. Check the plan's limits shown in the account (number of monitors and heartbeats, check interval).
+
+### Make each alert fire once (staging)
+
+The staging root is only planned, so create one heartbeat by hand (period 10 minutes, grace 20, e-mail) and store its URL in staging's Vault. Set both settings above to false. After each line run `select private.report_health();`, wait for the e-mail, undo, run it again and resolve the incident before the next one.
+
+| Alert | Make it fire | Undo |
+|---|---|---|
+| cron_late | `insert into private.health_jobs values ('mahol-fire-test', now());` | `delete from private.health_jobs where jobname = 'mahol-fire-test';` |
+| push_failures | `insert into public.notifications (user_id, type, payload, delivery_status, deliver_after) select (select id from public.profiles limit 1), 'new_follower', jsonb_build_object('fire', g), 'dead', now() + interval '1 day' from generate_series(1, 20) g;` | `delete from public.notifications where payload ? 'fire';` |
+| email_failures | `insert into private.email_hook_decisions (webhook_id, allowed, reason, returned, created_at) values ('fire1', true, 'ok', true, now()), ('fire2', true, 'ok', true, now());` | `delete from private.email_hook_decisions where webhook_id like 'fire%';` |
+| email_daily_cap | note `select * from private.email_send_days where day = (now() at time zone 'utc')::date;` then `insert into private.email_send_days (day, members) values ((now() at time zone 'utc')::date, 60) on conflict (day) do update set members = private.email_send_days.members + 60;` | subtract 60 from `members` of that day |
+| email_sender_paused | `update private.email_sender set paused_until = now() + interval '20 minutes', pause_reason = 'daily_limit';` | set both back to null |
+| signup_limit_near | `insert into private.signup_attempts (identity_hash, kind, connection_hash, created_at) select extensions.digest('fire' \|\| g, 'sha256'), 'google', extensions.digest('fire', 'sha256'), now() from generate_series(1, 80) g;` | `delete from private.signup_attempts where connection_hash = extensions.digest('fire', 'sha256');` |
+| sms_sent | `update public.app_settings set health_sms_alert = true;` and `insert into private.sms_hook_decisions (webhook_id, allowed, reason, created_at) values ('fire', true, 'ok', now());` | delete that row, set false |
+| database_size | `update public.app_settings set health_db_limit_mb = 1;` | set 500 |
+| deletion_ledger | `update public.app_settings set health_ledger_expected = true;` and `insert into private.deleted_accounts values (gen_random_uuid(), now() - interval '4 hours', null);` | delete that row, set false |
+| silence | `select cron.alter_job(jobid, active := false) from cron.job where jobname = 'mahol-health';`, wait 30 minutes | the same with `true` |
+| backup | `curl -fsS "<backup heartbeat URL>/fail"` | run a backup, or `curl -fsS "<url>"` |
+| deletion ledger | `curl -fsS "<ledger heartbeat URL>/fail"` | run `deletion-ledger.yml` |
+| website monitors | Better Stack, the monitor, "Send test alert" | nothing |
+
+The `/fail` call and the incident details are as Better Stack documents them; unverified until the account exists.
+
+## Weekly checklist: limits we can't read from code
+
+Every Monday, 10 minutes. Act at 70% of any limit.
+
+- [ ] Supabase, Usage: monthly active users (50,000), egress (5 GB), storage (1 GB), database (500 MB); Reports: CPU, connections, slow queries
+- [ ] Vercel, Usage (Hobby): data transfer (100 GB), function calls and compute. At a limit the site can be paused
+- [ ] Resend: this month's codes (3,000). R2: stored size (10 GB). Sentry and PostHog quotas
+- [ ] Better Stack: all heartbeats green and not paused; `gh run list --workflow backup.yml --limit 7` all green
 
 ## Where each signal lives
 
@@ -46,7 +110,9 @@ Rows are the P1 alerts of docs/ops.md §9.3, plus the one P2 monitor Phase 1 add
 | Deploy watch failure | `release.yml` post-deploy check fails; it rolls web back and opens an issue labelled `P1` | GitHub issue | P1 | `incident.md#deploy-watch-failure-p1` |
 | OTP failure | PostHog insight (success under 70% over 30 minutes), set up by hand, see "OTP alert" | PostHog email | P1 | `incident.md#otp-failure-p1` |
 | Sign-in page down | Better Stack `sign-in page` monitor | email, push (no call) | P2 | check Supabase Auth status and the latest deploy; `incident.md#otp-failure-p1` if SMS |
-| DB pressure, notification failures, cron missed | not wired in Phase 1 (P2 features) | weekly manual look at Supabase Reports | P2 | `incident.md#db-pressure-p2` |
+| Background job alerts (cron, push, e-mail codes, limits, SMS, database size, deletions) | heartbeat `background jobs` | e-mail | P2 (`sms_sent`, `database_size`: act the same day) | "Health job" below |
+| Backup missing for 26 hours, or failed | heartbeat `nightly backup` | e-mail | P1 before a release, else P2 | "Health job", `backup` |
+| DB pressure (CPU, connections) | not automated | weekly checklist | P2 | `incident.md#db-pressure-p2` |
 
 Why sign-in does not call: §9.3 makes only the health and plan page checks P1. To change it, set `sign_in_alert_by_call = true` in `infra/modules/monitoring`.
 
@@ -117,7 +183,7 @@ Do these once the accounts exist. Use each service's own login prompt; never pas
 
 1. **Sentry.** Create the organisation and one Next.js project. Copy the DSN (Project Settings, Client Keys). Create an organisation auth token for CI. Set `SENTRY_AUTH_TOKEN` (secret), `SENTRY_ORG`, `SENTRY_PROJECT` in both GitHub Environments. Set `sentry_dsn`, `sentry_organization`, `sentry_project`, `sentry_ci_auth_token` in both HCP workspaces, apply staging then production, then **redeploy** (the DSN is inlined at build). Then the alert rules, below.
 2. **PostHog.** Create two projects, `mahol-staging` and `mahol-production`, in the same region. Copy each project key. Set `posthog_key` (and `posthog_host` if not US) per workspace, apply, redeploy. Create the flag `public_signup` in both projects, **off in production** (invite-only, Phase 1 gate). Session replay stays off in code; leave it off in the project settings too.
-3. **Better Stack.** Create the account and an API token (`betterstack_api_token`). Create the on-call policy and verify Abdullah's phone. Create the canary plan (next section), set `canary_plan_id`, apply staging, check the three monitors turn green, then production.
+3. **Better Stack.** Create the account and an API token (`betterstack_api_token`); connect the heartbeats ("Health job"). Create the canary plan (next section), set `canary_plan_id`, apply staging, check the three monitors turn green, then production.
 
 ### Canary plan
 

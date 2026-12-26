@@ -8,6 +8,22 @@ resource "github_repository_environment" "this" {
       users = var.reviewer_user_ids
     }
   }
+
+  dynamic "deployment_branch_policy" {
+    for_each = length(var.deployment_branches) > 0 ? [1] : []
+    content {
+      protected_branches     = false
+      custom_branch_policies = true
+    }
+  }
+}
+
+resource "github_repository_environment_deployment_policy" "this" {
+  for_each = toset(var.deployment_branches)
+
+  repository     = var.repository
+  environment    = github_repository_environment.this.environment
+  branch_pattern = each.value
 }
 
 resource "github_actions_environment_variable" "this" {
