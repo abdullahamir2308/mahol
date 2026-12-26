@@ -168,7 +168,8 @@ Supabase's own address for codes can be called by anyone with the public key. So
 | `EMAIL_PROVIDER` (GitHub variable) | `disabled` when not set: nothing can be delivered | a real adapter, `resend` |
 | `EMAIL_FROM` (variable), `RESEND_API_KEY` (secret) | needed with `resend` | required |
 | `BREVO_API_KEY` (secret, by hand: `gh secret set BREVO_API_KEY --env <environment>`) | needed with `EMAIL_PROVIDER=brevo`, the fallback sender; not passed otherwise | the same; a key of its own, not staging's |
-| Codes in Auth (`mailer_otp_exp`, `mailer_otp_length`) | 600 seconds and 6 digits, set with `on` | set by Terraform; a release refuses more than 600 seconds or another length |
+| Codes in Auth (`mailer_otp_exp`, `mailer_otp_length`) | 600 seconds and 8 digits, set with `on`. Phone codes have their own settings and keep 6 | set by Terraform; a release refuses more than 600 seconds or another length |
+| Return address (`emailRedirectTo`) | the site's own address with any path and query: Auth always accepts the scheme, host and port of `site_url`, so the allow-list needs no entry | the same; the allow-list stays empty |
 | `GOOGLE_CLIENT_ID` (GitHub variable) | optional: switches Google sign-in on and goes into the build as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | not used; Terraform sets it in Auth and Vercel |
 
 The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`, and with `EMAIL_PROVIDER=brevo` also `BREVO_API_KEY`.

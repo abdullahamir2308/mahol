@@ -42,8 +42,8 @@ locals {
     var.send_email_hook_secret == null ? {} : {
       external_email_enabled  = true
       mailer_autoconfirm      = false
-      mailer_otp_length       = 6
-      mailer_otp_exp          = 600 # seconds; Auth counts no wrong tries per code, so a short life limits guessing
+      mailer_otp_length       = 8   # e-mail only; phone codes keep 6 (sms_otp_length)
+      mailer_otp_exp          = 600 # seconds; Auth counts no wrong tries per code, so length and a short life limit guessing
       hook_send_email_enabled = true
       hook_send_email_uri     = "https://${supabase_project.this.id}.supabase.co/functions/v1/send-email"
       hook_send_email_secrets = var.send_email_hook_secret

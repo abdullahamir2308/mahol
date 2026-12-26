@@ -91,12 +91,13 @@ describe("staging: hosted-auth-config.mjs and sign-in by e-mail", () => {
     assert.equal((await staging({}, before)).state.mailer_autoconfirm, true);
   });
 
-  it("on makes codes 6 digits that live 10 minutes; without the switch staging keeps what it has", async () => {
-    const before = { mailer_otp_exp: 3600, mailer_otp_length: 8 };
-    const { state } = await staging({ SEND_EMAIL_HOOK: "on", SEND_EMAIL_HOOK_SECRET: SECRET }, before);
-    assert.deepEqual([state.mailer_otp_exp, state.mailer_otp_length], [600, 6]);
+  it("on makes e-mail codes 8 digits that live 10 minutes, and leaves phone codes alone; without the switch staging keeps what it has", async () => {
+    const before = { mailer_otp_exp: 3600, mailer_otp_length: 6 };
+    const { state, patches } = await staging({ SEND_EMAIL_HOOK: "on", SEND_EMAIL_HOOK_SECRET: SECRET }, before);
+    assert.ok(patches.every((patch) => !("sms_otp_length" in patch) && !("sms_otp_exp" in patch)));
+    assert.deepEqual([state.mailer_otp_exp, state.mailer_otp_length], [600, 8]);
     const { state: kept } = await staging({}, before);
-    assert.deepEqual([kept.mailer_otp_exp, kept.mailer_otp_length], [3600, 8]);
+    assert.deepEqual([kept.mailer_otp_exp, kept.mailer_otp_length], [3600, 6]);
   });
 
   it("off switches the hook and e-mail sign-in off together, never the hook alone", async () => {
