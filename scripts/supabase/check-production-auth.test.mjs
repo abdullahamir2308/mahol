@@ -67,7 +67,9 @@ describe("check-production-auth.mjs", () => {
 
   it("checks the server key only when there is one; a refused key fails, no answer is not a pass", async () => {
     const auth = { ...HOOK, sms_autoconfirm: false };
-    assert.ok(!(await check({ auth })).calls.some((call) => call.includes("/rest/")));
+    const without = await check({ auth });
+    assert.ok(!without.calls.some((call) => call.includes("/rest/")));
+    assert.match(without.out, /::notice title=Server key not checked/);
     const env = { SUPABASE_SECRET_KEY: KEY };
     for (const [keyStatus, code] of [[200, 0], [404, 0], [401, 1], [403, 1], [503, 2]]) {
       assert.equal((await check({ auth, env, keyStatus })).code, code, String(keyStatus));

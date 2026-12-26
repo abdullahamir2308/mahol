@@ -84,6 +84,11 @@ export async function run({
       } else if (response.status !== 200 && response.status !== 404) {
         return stop("the database didn't answer the check of SUPABASE_SECRET_KEY; run the release again");
       }
+    } else {
+      log(
+        "::notice title=Server key not checked::SUPABASE_SECRET_KEY is not a GitHub secret here, so a wrong " +
+          "key in the Vercel project would not be noticed.",
+      );
     }
   } catch (err) {
     return stop(err.message);
