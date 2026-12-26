@@ -77,6 +77,8 @@ const {
   setBanLinkedAction,
   liftPhoneBlockAction,
 } = await import("./settings/actions");
+const { addFilterWordAction, setFilterWordActiveAction, removeFilterWordAction } =
+  await import("./words/actions");
 const { findHostsAction, createPlanForHostAction, validateBulkPlansAction, createBulkPlansAction } =
   await import("./ambassador/actions");
 
@@ -1421,5 +1423,51 @@ describe("cities (admins only)", () => {
     expect(await dismissCityRequestsAction({ requestKey: "kotditta" })).toEqual(refusal);
     expect(mocks.adminAddCity).not.toHaveBeenCalled();
     expect(mocks.adminDismissCityRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe("chat filter words (moderators and admins)", () => {
+  it("adds a word in its stored form, with who added it", async () => {
+    let call: FakeCall | undefined;
+    signInAs("moderator", (c) => {
+      call = c;
+      return {};
+    });
+    expect(await addFilterWordAction({ word: " Send  PICS " })).toEqual({ ok: true });
+    expect(call?.name).toBe("moderation_terms");
+    expect(call?.chain.find(([m]) => m === "insert")?.[1]).toEqual([
+      { term: "send pics", created_by: UUID },
+    ]);
+    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/words");
+  });
+
+  it("explains a word that is there already, and one that can't be used", async () => {
+    signInAs("moderator", () => ({ error: { message: "duplicate key", code: "23505" } }));
+    expect(await addFilterWordAction({ word: "escort" })).toEqual({
+      ok: false,
+      code: "word_exists",
+    });
+    expect(await addFilterWordAction({ word: "!" })).toEqual({ ok: false, code: "invalid_word" });
+  });
+
+  it("switches off and removes, and says when the word is gone", async () => {
+    let call: FakeCall | undefined;
+    signInAs("moderator", (c) => {
+      call = c;
+      return { data: [{ id: UUID }] };
+    });
+    expect(await setFilterWordActiveAction({ id: UUID, isActive: false })).toEqual({ ok: true });
+    expect(call?.chain.find(([m]) => m === "update")?.[1]).toEqual([{ is_active: false }]);
+    expect(await removeFilterWordAction({ id: UUID })).toEqual({ ok: true });
+    signInAs("moderator", () => ({ data: [] }));
+    expect(await removeFilterWordAction({ id: UUID })).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("refuses everybody else before anything is written", async () => {
+    mocks.actor = { ok: false, code: "forbidden" };
+    const refusal = { ok: false, code: "forbidden" };
+    expect(await addFilterWordAction({ word: "escort" })).toEqual(refusal);
+    expect(await setFilterWordActiveAction({ id: UUID, isActive: true })).toEqual(refusal);
+    expect(await removeFilterWordAction({ id: UUID })).toEqual(refusal);
   });
 });

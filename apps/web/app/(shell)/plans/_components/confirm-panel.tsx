@@ -5,7 +5,7 @@ import { Button, Dialog, useToast } from "@mahol/ui";
 import { CalendarCheck, CircleCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { confirmPlanAction } from "../[id]/after/actions";
 import { leavePlanAction } from "../actions";
 

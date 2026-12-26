@@ -38,6 +38,8 @@ export interface PersistResult {
   created: boolean;
   /** True when this save is the one that took the plan from draft to live. */
   publishedNow: boolean;
+  /** Saved as a draft instead of published: the host's ID has to be checked first. */
+  hostCheckRequired: boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ export async function persistPlan(
 
   let status: PlanStatus = existing?.status ?? "draft";
   let publishedNow = false;
+  let hostCheckRequired = false;
   if (intent === "publish" && status === "draft") {
     const { data: live, error } = await client
       .from("plans")
@@ -104,11 +107,17 @@ export async function persistPlan(
       .eq("id", planId)
       .select("status")
       .maybeSingle();
-    if (error) throw toMaholDbError(error);
-    if (!live) throw new MaholDbError("plan_not_found", "plan_not_found", null, null);
-    status = live.status;
-    publishedNow = true;
+    const failure = error ? toMaholDbError(error) : null;
+    if (failure?.code === "host_check_required") {
+      // Everything they wrote is stored by now. Say so with the plan's id, or the next try writes a second draft.
+      hostCheckRequired = true;
+    } else {
+      if (failure) throw failure;
+      if (!live) throw new MaholDbError("plan_not_found", "plan_not_found", null, null);
+      status = live.status;
+      publishedNow = true;
+    }
   }
 
-  return { planId, status, created: existing === null, publishedNow };
+  return { planId, status, created: existing === null, publishedNow, hostCheckRequired };
 }

@@ -8,6 +8,7 @@ import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { PlanForm } from "./_components/plan-form";
 import { applyCrewPrefill, loadCrewForCreate } from "./_lib/crew";
 import { emptyPlanValues } from "./_lib/form";
+import { loadHostCheck } from "./_lib/host-check";
 import { loadCategoryOptions, loadStartCity } from "./_lib/load";
 import { loadCity } from "@/app/(shell)/discover/_lib/data";
 
@@ -21,14 +22,17 @@ export default async function CreatePage({
 }: {
   searchParams: Promise<{ crew?: string | string[]; city?: string | string[] }>;
 }) {
-  const { profile } = await requireOnboardedUser("/create");
+  const { user, profile } = await requireOnboardedUser("/create");
   const supabase = await createSupabaseServerClient();
   const locale = await getLocale();
-  const [messages, categories, { crew: crewParam, city: cityParam }] = await Promise.all([
-    getMessages(),
-    loadCategoryOptions(supabase, locale),
-    searchParams,
-  ]);
+  const [messages, categories, hostCheck, { crew: crewParam, city: cityParam }] = await Promise.all(
+    [
+      getMessages(),
+      loadCategoryOptions(supabase, locale),
+      loadHostCheck(supabase, user.id),
+      searchParams,
+    ],
+  );
   // "Create next plan for this crew": the same form, started like the crew's last plan.
   const crew = await loadCrewForCreate(
     supabase,
@@ -78,6 +82,7 @@ export default async function CreatePage({
             existing={null}
             // The host's own city first, so most plans need no change here.
             initial={initial}
+            hostCheck={hostCheck}
             // Onboarding guarantees a gender; the proxy and requireOnboardedUser keep anyone else out.
             hostGender={profile.gender ?? "male"}
             cityName={city?.name ?? ""}

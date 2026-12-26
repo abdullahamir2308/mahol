@@ -4,9 +4,6 @@
  * the list (nobody waits; an admin sees the name and adds the city), and a closed city.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   completeOnboardingViaUi,
   createFreshUser,
@@ -17,29 +14,12 @@ import {
 } from "../fixtures/auth";
 import { expectNoSeriousA11yViolations } from "../fixtures/axe";
 import { adminClient, REMOTE_SKIP_REASON, REMOTE_TARGET } from "../fixtures/supabase";
+import { texts, type Locale } from "../fixtures/texts";
 import { hydrated } from "./_w15/hydration";
 import { chooseAudience, deletePlansTitled, karachiWall, unique } from "./create.support";
 import { person, removePersons, type Person } from "./p2.support";
 
 test.skip(REMOTE_TARGET, REMOTE_SKIP_REASON);
-
-type Locale = "en" | "ur";
-type Text = (path: string, values?: Record<string, string>) => string;
-
-/** The real catalog texts, so the same steps run in both languages. */
-function texts(locale: Locale): Text {
-  const file = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    `../../packages/i18n/messages/${locale}.json`,
-  );
-  const messages = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-  return (path, values = {}) => {
-    const text = path
-      .split(".")
-      .reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], messages) as string;
-    return Object.entries(values).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), text);
-  };
-}
 
 async function useLocale(page: Page, locale: Locale) {
   const url = test.info().project.use.baseURL!;
@@ -154,6 +134,8 @@ for (const locale of ["en", "ur"] as const) {
         String.fromCharCode(97 + Math.floor(Math.random() * 26)),
       ).join("");
       const missing = `Kot ${tail}`;
+      // No two cities share a name, so the Urdu one is new each time as well.
+      const missingUr = `کوٹ ${[...tail].map((c) => "ابپتجدرزسشصطعفقکگلمنوہیٹڈڑ"[c.charCodeAt(0) - 97]).join("")}`;
       const admin = adminClient();
       let user: FreshUser | undefined;
       try {
@@ -217,12 +199,20 @@ for (const locale of ["en", "ur"] as const) {
           });
           await hydrated(add);
           await add.click();
-          await expect(console_.locator('input[name="nameEn"]')).toHaveValue(missing);
-          await console_.locator('input[name="nameUr"]').fill("کوٹ ٹیسٹ");
+          const nameEn = console_.locator('input[name="nameEn"]');
+          await expect(nameEn).toHaveValue(missing);
+          await console_.locator('input[name="nameUr"]').fill(missingUr);
           await console_.locator('select[name="region"]').selectOption("punjab");
-          await console_
-            .getByRole("button", { name: t("admin.settings.addCity.submit"), exact: true })
-            .click();
+          const submit = console_.getByRole("button", {
+            name: t("admin.settings.addCity.submit"),
+            exact: true,
+          });
+          // "Pindi" is a spelling of Rawalpindi, not a second city.
+          await nameEn.fill("Pindi");
+          await submit.click();
+          await expect(console_.getByText(t("admin.errors.city_exists"))).toBeVisible();
+          await nameEn.fill(missing);
+          await submit.click();
           await expect(row).toHaveCount(0);
           const { data: added } = await admin
             .from("cities")

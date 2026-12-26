@@ -28,6 +28,8 @@ export type SavePlanResult =
       planStatus: PlanLifecycleStatus;
       /** True when this save made the plan live: show the share sheet. */
       publishedNow: boolean;
+      /** Asked to publish, but saved as a draft: the host's ID has to be checked first. */
+      hostCheckRequired: boolean;
       share: SharePayload | null;
     }
   | { status: "invalid"; errors: PlanErrors }
@@ -143,6 +145,7 @@ export const savePlanAction = withActionContext(
         planId: saved.planId,
         planStatus: saved.status,
         publishedNow: saved.publishedNow,
+        hostCheckRequired: saved.hostCheckRequired,
         share: saved.publishedNow
           ? await buildSharePayload(saved.planId, data.title, data.startsAt)
           : null,

@@ -107,13 +107,17 @@ export function groupCities(cities: readonly CityEntry[], locale: "en" | "ur"): 
 
 export const CITY_REQUEST_NAME_MAX = 60;
 
+/** Characters nobody sees: zero-width ones, and those that turn the text direction around. */
+export const HIDDEN_CHARACTERS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069]/;
+
 /** The same rules as the checks on `city_requests.name`: a short name, no markup, no phone number. */
 export function isCityRequestName(name: string): boolean {
   const length = [...name].length;
   return (
     length >= 2 &&
     length <= CITY_REQUEST_NAME_MAX &&
-    !/[\p{Cc}<>@#$%^&*_=+|\\:;"!?{}~`]/u.test(name) &&
+    !/[\p{Cc}<>@#$%^&*_=+|\\/:;"!?{}~`]/u.test(name) &&
+    !HIDDEN_CHARACTERS.test(name) &&
     !/(\p{Nd}\P{Nd}*){6}/u.test(name) &&
     cityKey(name) !== ""
   );

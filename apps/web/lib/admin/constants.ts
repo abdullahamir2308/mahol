@@ -21,5 +21,6 @@ export const AUDIT_GROUPS = [
   "email_invite",
   "email_block",
   "phone_block",
+  "moderation_terms",
 ] as const;
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];

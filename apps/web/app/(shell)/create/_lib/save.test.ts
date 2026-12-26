@@ -80,7 +80,13 @@ describe("persistPlan: a new plan", () => {
       intent: "draft",
     });
 
-    expect(result).toEqual({ planId: PLAN, status: "draft", created: true, publishedNow: false });
+    expect(result).toEqual({
+      planId: PLAN,
+      status: "draft",
+      created: true,
+      publishedNow: false,
+      hostCheckRequired: false,
+    });
     expect(calls.map((c) => `${c.table}:${c.op}`)).toEqual(["plans:insert", "plan_private:upsert"]);
     expect(calls[0]?.payload).toMatchObject({
       host_id: HOST,
@@ -109,6 +115,7 @@ describe("persistPlan: a new plan", () => {
       status: "published",
       created: true,
       publishedNow: true,
+      hostCheckRequired: false,
     });
     expect(calls.map((c) => `${c.table}:${c.op}`)).toEqual([
       "plans:insert",
@@ -183,6 +190,27 @@ describe("persistPlan: a new plan", () => {
   });
 });
 
+describe("persistPlan: a host whose ID isn't checked", () => {
+  it("keeps the plan as a draft and says so, instead of losing it", async () => {
+    const db = fakeSupabase((call: RecordedCall) => {
+      if (call.table === "plans" && call.op === "insert") return { data: { id: PLAN } };
+      if (call.table === "plans" && call.op === "update")
+        return { error: { message: "host_check_required", code: "42501" } };
+      return {};
+    });
+    expect(
+      await persistPlan(db.client, { hostId: HOST, existing: null, data, intent: "publish" }),
+    ).toEqual({
+      planId: PLAN,
+      status: "draft",
+      created: true,
+      publishedNow: false,
+      hostCheckRequired: true,
+    });
+    expect(db.calls.map((c) => `${c.table}.${c.op}`)).toContain("plan_private.upsert");
+  });
+});
+
 describe("persistPlan: a stored plan", () => {
   it("a draft can change its audience, and publishing it does not insert again", async () => {
     const { client, calls } = happyDb();
@@ -197,6 +225,7 @@ describe("persistPlan: a stored plan", () => {
       status: "published",
       created: false,
       publishedNow: true,
+      hostCheckRequired: false,
     });
     expect(calls.map((c) => `${c.table}:${c.op}`)).toEqual([
       "plans:update",
@@ -220,6 +249,7 @@ describe("persistPlan: a stored plan", () => {
       status: "published",
       created: false,
       publishedNow: false,
+      hostCheckRequired: false,
     });
     expect(calls[0]?.payload).not.toHaveProperty("audience");
     expect(calls.map((c) => `${c.table}:${c.op}`)).toEqual(["plans:update", "plan_private:upsert"]);

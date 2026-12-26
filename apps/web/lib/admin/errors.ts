@@ -26,6 +26,8 @@ export const ADMIN_ERROR_KEYS = [
   "host_check_required",
   "linked_account_gone",
   "city_exists",
+  "word_exists",
+  "invalid_word",
   "unknown",
 ] as const;
 export type AdminErrorKey = (typeof ADMIN_ERROR_KEYS)[number];

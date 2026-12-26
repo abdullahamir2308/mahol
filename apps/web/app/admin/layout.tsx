@@ -28,6 +28,7 @@ const HREF: Record<AdminSection, string> = {
   users: "/admin/users",
   invites: "/admin/invites",
   plans: "/admin/plans",
+  words: "/admin/words",
   settings: "/admin/settings",
   ambassador: "/admin/ambassador",
 };

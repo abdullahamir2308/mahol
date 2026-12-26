@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CITY_REGIONS, cleanCityName, isCityRequestName } from "./cities";
+import { CITY_REGIONS, HIDDEN_CHARACTERS, cleanCityName, isCityRequestName } from "./cities";
 import { uuidSchema } from "./ids";
 
 /** "My city isn't listed": what the person typed and the nearest city on the list. */
@@ -25,7 +25,8 @@ const cityName = (error: string) =>
         .string()
         .min(1, { error })
         .max(80, { error })
-        .regex(/^[^<>\p{Cc}]+$/u, { error }),
+        .regex(/^[^<>\p{Cc}]+$/u, { error })
+        .refine((name) => !HIDDEN_CHARACTERS.test(name), { error }),
     );
 
 /** An admin adds a city, from a request or on their own. The database makes the slug from the English name. */
@@ -41,6 +42,7 @@ export const addCityInputSchema = z
       .string()
       .max(400, { error: "aliases" })
       .regex(/^[^<>\p{Cc}]*$/u, { error: "aliases" })
+      .refine((text) => !HIDDEN_CHARACTERS.test(text), { error: "aliases" })
       .transform((text) => [...new Set(text.split(/[,،]/).map(cleanCityName).filter(Boolean))])
       .pipe(z.array(z.string()).max(12, { error: "aliases" })),
     /** The requests this city answers (`name_key` of admin_list_city_requests). */

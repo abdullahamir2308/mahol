@@ -45,6 +45,43 @@ describe("addresses", () => {
       expect(adminEmailSchema.safeParse(bad).error?.issues[0]?.message, bad).toBe("invalid_email");
   });
 
+  it("takes the address out of a pasted contact", () => {
+    expect(adminEmailSchema.parse("Ali Khan<Ali@x.pk>")).toBe("ali@x.pk");
+    expect(adminEmailSchema.parse('"Khan, Ali" <mailto:ali@x.pk?subject=hi>')).toBe("ali@x.pk");
+    expect(adminEmailSchema.parse("O'Neil@x.ie")).toBe("o'neil@x.ie");
+    for (const bad of [
+      "khan<ali@x.pk",
+      "ali@x.pk>",
+      "<a@x.pk><b@x.pk>",
+      '"ali"@x.pk',
+      "'ali@x.pk'",
+      "ali@x'y.pk",
+      "ali[at]@x.pk",
+      "(ali)@x.pk",
+      "`ali`@x.pk",
+      "<>",
+    ])
+      expect(adminEmailSchema.safeParse(bad).success, bad).toBe(false);
+
+    expect(splitEmails("Ali Khan<ali@x.pk>")).toEqual(["ali@x.pk"]);
+    expect(
+      splitEmails(
+        '"Khan, Ali" <ali@x.pk>, Sana B. <SANA@x.pk>; c@x.pk Omar <omar@x.pk>\nzara@x.pk,علی <e@x.pk>\nhello\nHina<hina@x.pk>',
+      ),
+    ).toEqual([
+      "ali@x.pk",
+      "sana@x.pk",
+      "c@x.pk",
+      "omar@x.pk",
+      "zara@x.pk",
+      "e@x.pk",
+      "hello",
+      "hina@x.pk",
+    ]);
+    // Half a bracket stays visible in the answer instead of being guessed.
+    expect(splitEmails("Khan<ali@x.pk")).toEqual(["khan<ali@x.pk"]);
+  });
+
   it("takes 1 to 200 invites at a time", () => {
     const of = (n: number) =>
       addEmailInvitesInputSchema.safeParse({ emails: Array(n).fill("a@b.pk") }).success;

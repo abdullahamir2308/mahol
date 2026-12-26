@@ -25,6 +25,7 @@ describe("canAccessSection", () => {
       "verifications",
       "users",
       "plans",
+      "words",
     ]);
     expect(canAccessSection("moderator", "settings")).toBe(false);
     expect(canAccessSection("moderator", "ambassador")).toBe(false);

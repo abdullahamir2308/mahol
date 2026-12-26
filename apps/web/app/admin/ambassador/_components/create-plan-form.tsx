@@ -1,7 +1,8 @@
 "use client";
 
 import { withBdiName } from "@/app/p/[id]/_lib/person-name";
-import { ChoiceCards, TextareaField } from "@/app/(shell)/create/_components/fields";
+import { ChoiceCards } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import type { CategoryOption } from "@/app/(shell)/create/_components/plan-form";
 import {
   canHostAudienceFor,

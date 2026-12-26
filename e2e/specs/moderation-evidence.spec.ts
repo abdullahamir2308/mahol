@@ -253,7 +253,8 @@ test.describe.serial("a banned number, and the admin who can lift the block", ()
       await form.getByLabel("Phone number with country code").fill(phone);
       await form.getByLabel("Reason").fill("rang 03001234567");
       await form.getByRole("button", { name: "Lift block" }).click();
-      await expect(form.getByText(/phone number or a date/i)).toBeVisible();
+      // The whole sentence: the hint under the field also speaks of "a phone number or a date".
+      await expect(form.getByText("The reason can't hold a phone number or a date")).toBeVisible();
       await form.getByLabel("Reason").fill("SIM reissued to a new owner");
       await form.getByRole("button", { name: "Lift block" }).click();
       await expect(adminPage.getByText("Block lifted. This number can join again.")).toBeVisible();
