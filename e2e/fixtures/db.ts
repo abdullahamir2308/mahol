@@ -27,6 +27,8 @@ export async function sql<T extends Row = Row>(
   const url =
     process.env.SUPABASE_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
   assertLocal(url);
+  // The client lets `?host=` in the URL override the host that was just checked.
+  if (new URL(url).search) throw new Error("SUPABASE_DB_URL must not have query parameters");
   type Connect = (url: string, options: Record<string, unknown>) => Sql;
   const loaded = createRequire(dbPackage)("postgres") as Connect | { default: Connect };
   const postgres = typeof loaded === "function" ? loaded : loaded.default;
