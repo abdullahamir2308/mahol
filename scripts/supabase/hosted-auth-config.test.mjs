@@ -1,13 +1,14 @@
 // Unit tests for hosted-auth-config.mjs. Plain node:test, fetch is mocked: no network.
 //   node --test "scripts/**/*.test.mjs"
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   BEFORE_USER_CREATED_URI,
   PLACEHOLDER_TWILIO,
+  STAFF_TEST_PHONES,
   AUTH_PER_IP_RATE_LIMITS,
   desiredPatch,
   diffLines,
@@ -262,6 +263,47 @@ describe("dry run", () => {
     assert.match(out, /sms_test_otp: \(empty\) -> "923000000001=\*{6},/);
     assert.ok(!out.includes("123456"), "test OTP codes are not printed");
     assert.equal(api.calls[0].headers.Authorization, `Bearer ${TOKEN}`);
+  });
+});
+
+describe("the staff test numbers", () => {
+  const codes = async (env) => {
+    const result = await invoke(["--env", "staging"], { env: { ...ENV, ...env } });
+    return { ...result, otp: parseTestOtp(result.api.state.sms_test_otp) };
+  };
+
+  it("are exactly the test numbers whose seeded account is staff", async () => {
+    const seed = await readFile(new URL("../../supabase/seed.sql", import.meta.url), "utf8");
+    const roles = /role = case (.*?) else 'user' end::public\.user_role/.exec(seed)[1];
+    const staff = [...roles.matchAll(/when s\.n = (\d+) then/g)].map(([, n]) => `9230000000${n.padStart(2, "0")}`);
+    assert.ok(staff.length > 0);
+    const test = await readTestOtp();
+    assert.deepEqual(STAFF_TEST_PHONES, staff.filter((phone) => phone in test));
+  });
+
+  it("get their own code from STAGING_STAFF_OTP, which is never printed; the others keep the public one", async () => {
+    const { code, out, err, otp } = await codes({ STAGING_STAFF_OTP: "804271" });
+    assert.equal(code, 0, err);
+    for (const [phone, value] of Object.entries(otp)) {
+      assert.equal(value, STAFF_TEST_PHONES.includes(phone) ? "804271" : "123456", phone);
+    }
+    assert.ok(!`${out}${err}`.includes("804271"));
+    assert.doesNotMatch(out, /::warning/);
+  });
+
+  it("keep the public code while the secret isn't set: the deploy passes, with a warning", async () => {
+    const { code, out, otp } = await codes({ STAGING_STAFF_OTP: "" });
+    assert.equal(code, 0);
+    assert.ok(Object.values(otp).every((value) => value === "123456"));
+    assert.match(out, /^::warning title=Anyone can be staging's admin::/m);
+  });
+
+  it("refuses the public code and anything but 6 digits, and changes nothing", async () => {
+    for (const bad of ["123456", "12345", "1234567", "abcdef", "804271\n"]) {
+      const { code, api } = await codes({ STAGING_STAFF_OTP: bad });
+      assert.equal(code, 2, JSON.stringify(bad));
+      assert.equal(patches(api).length, 0);
+    }
   });
 });
 

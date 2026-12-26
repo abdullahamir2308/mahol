@@ -20,6 +20,7 @@ on:
     paths:
       - ".github/workflows/load-smoke.yml"
       - "e2e/load/**"
+      - "e2e/scripts/deployed-supabase.mjs"
 
 concurrency:
   group: load-smoke
@@ -45,6 +46,17 @@ jobs:
         env:
           STAGING_URL: ${{ vars.STAGING_URL }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - name: Install Chromium
+        run: pnpm --filter @mahol/e2e exec playwright install --with-deps chromium
+      # Not from a variable: GitHub prints those in this public log. From here on the key is masked.
+      - name: Read the site's public Supabase key
+        run: node e2e/scripts/deployed-supabase.mjs
+        env:
+          BASE_URL: ${{ vars.STAGING_URL }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - name: k6 smoke profile
         shell: bash # with pipefail, so a failed threshold fails the step despite `tee`
         run: |
@@ -57,7 +69,6 @@ jobs:
         env:
           BASE_URL: ${{ vars.STAGING_URL }}
           SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VUS: ${{ inputs.vus || '20' }}
           DURATION: ${{ inputs.duration || '5m' }}

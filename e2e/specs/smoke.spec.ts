@@ -1,6 +1,7 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { signInAs } from "../fixtures/auth";
+import { publicSupabase } from "../fixtures/public-supabase";
 
 test("landing page loads on a mobile viewport", async ({ page }) => {
   const response = await page.goto("/");
@@ -37,40 +38,6 @@ const NOTHING_SENT = new Set([
 ]);
 /** An address that can't exist. */
 const nobody = () => `gate-${randomUUID()}@mahol.invalid`;
-
-/** The Supabase address and public key this very deployment uses, as anybody can read them. */
-async function publicSupabase(page: Page): Promise<{ url: string; key: string }> {
-  const response = await page.goto("/sign-in");
-  const csp = response?.headers()["content-security-policy"] ?? "";
-  const url = /connect-src 'self' (https?:\/\/\S+)/.exec(csp)?.[1];
-  let key: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        // The Supabase client is loaded a moment after the page.
-        key = await page.evaluate(async () => {
-          const scripts = performance
-            .getEntriesByType("resource")
-            .map((entry) => entry.name)
-            .filter((name) => name.startsWith(location.origin) && /\.js(\?|$)/.test(name));
-          for (const script of scripts) {
-            const text = await (await fetch(script)).text();
-            const publishable = /sb_publishable_[\w-]+/.exec(text)?.[0];
-            if (publishable) return publishable;
-            for (const [token, body] of text.matchAll(/eyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g)) {
-              const claims = atob(body!.replaceAll("-", "+").replaceAll("_", "/"));
-              if (/"role"\s*:\s*"anon"/.test(claims)) return token;
-            }
-          }
-          return undefined;
-        });
-        return Boolean(key && url);
-      },
-      { timeout: 20_000, message: "the page's Supabase address and public key" },
-    )
-    .toBe(true);
-  return { url: url!, key: key! };
-}
 
 async function expectNothingSent(answer: Awaited<ReturnType<APIRequestContext["post"]>>) {
   const body = (await answer.json().catch(() => ({}))) as { msg?: string; error_code?: string };

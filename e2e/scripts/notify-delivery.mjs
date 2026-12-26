@@ -20,7 +20,8 @@
  * Required environment (names only; all of these values are public or CLI-held, none is a secret):
  *   STAGING_SUPABASE_URL, STAGING_SUPABASE_PUBLISHABLE_KEY, STAGING_VAPID_PUBLIC_KEY (the key the staging web
  *   build was made with), STAGING_PROJECT_REF, and STAGING_CONFIRM set to the same ref (typed twice on purpose).
- * Optional: COUNT (24), DEVICES ("chrome" or "chrome,edge"), RESULT_FILE, CHROME_PATH, EDGE_PATH.
+ * Optional: STAGING_STAFF_OTP (the admin's code, when staging has its own),
+ * COUNT (24), DEVICES ("chrome" or "chrome,edge"), RESULT_FILE, CHROME_PATH, EDGE_PATH.
  * The Supabase CLI must be logged in (`supabase login`); it is only used for read-only SQL.
  */
 import { createClient } from "@supabase/supabase-js";
@@ -42,6 +43,8 @@ const REF = env.STAGING_PROJECT_REF ?? "";
 const COUNT = Number(env.COUNT ?? 24);
 const DEVICES = (env.DEVICES ?? "chrome").split(",").map((d) => d.trim());
 const OTP = "123456";
+/** Number 3 is staging's admin (docs/runbooks/deploy.md, "Staging demo data"). */
+const codeOf = (n) => (n === 3 && env.STAGING_STAFF_OTP) || OTP;
 const PHONES = {
   1: "+923000000001",
   2: "+923000000002",
@@ -105,7 +108,7 @@ async function signIn(n) {
     if (attempt === 6) throw sent.error;
     await sleep(5500);
   }
-  const verified = await client.auth.verifyOtp({ phone: PHONES[n], token: OTP, type: "sms" });
+  const verified = await client.auth.verifyOtp({ phone: PHONES[n], token: codeOf(n), type: "sms" });
   if (verified.error) throw verified.error;
   return { client, id: verified.data.user.id };
 }

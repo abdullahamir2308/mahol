@@ -70,7 +70,7 @@ Time it takes: measured below. You need Docker Desktop (running), your age key a
 
 1. **Declare the incident** (`incident.md`). Then stop the things that would damage what you still have: `gh workflow disable backup.yml` and do not run a release. If the old database can still be read, copy the last deletions first: `gh workflow run deletion-ledger.yml`, wait for green. Then `gh workflow disable deletion-ledger.yml`.
 2. **Download** from the R2 bucket (dashboard) into an empty folder **outside** the repository: the newest good file of `db/`, and **every** file of `ledger/` into a folder `ledger/` inside it (an empty folder if there is none).
-3. **A new project**, region Mumbai. The free plan allows two active ones: pause `mahol-staging` for the time, not the old production project if it can still be read.
+3. **A new project**, region Mumbai. The free plan allows two active ones: pause `mahol-staging` for the time, not the old production project if it can still be read. **Switch sign-ups off at once:** in the new project, Authentication, Sign In / Providers, "Allow new users to sign up" off, Save. Otherwise anyone with its public key could create an account, and the restore refuses a project that has accounts. The apply in step 7 sets it as production had it, together with the hook that checks new accounts.
 4. **Which migrations?** Run the script of step 6; it shows the backup's newest migration and waits.
 5. **The same migrations:** find the release tag that was live when the backup was made (its newest file in `supabase/migrations` is the one shown). In a second Git Bash window, put that tag in a folder of its own, so that the folder the script runs from stays as it is:
 
@@ -89,7 +89,22 @@ Time it takes: measured below. You need Docker Desktop (running), your age key a
    ```
 
    It asks for the folder, the key file and, after you typed `yes` for step 5, the new project's session pooler host, port, user and password (hidden). It refuses a target with other migrations or with accounts. One transaction loads every table, checks each row count, restores the cron jobs (a paused one stays paused) and the Vault key, and marks notifications that were still waiting as `skipped`, so nothing old is sent again. Then it deletes again every account in the ledger, without sending members the cancellation notices a second time. The invites and other traces of those accounts go with them (a trigger on `auth.users`). An invite that an admin removed after the backup is back: remove it again under Invites; unused ones still go after 90 days. A deletion in the last hour before the loss may be missing from the ledger: check requests sent to the contact address. If only that last part failed: `bash scripts/backup/restore-windows.sh --replay-only`.
-7. **Repoint.** Terraform: import the new project (`infra/README.md`), set `supabase_project_ref` and the new keys and password, apply (Auth settings, hooks, Vercel and GitHub values, the `backup` password). Repository variables `BACKUP_PROJECT_REF` and `BACKUP_PG_HOST`. Vault: `health_heartbeat_url` (`oncall.md`). Do **not** release yet.
+7. **Repoint.** Terraform still has the old project in its state, and an import is **ignored** for an address that is in the state: changing the ref alone would change nothing about the project. So first make it forget the old one. That deletes nothing at Supabase.
+
+   In the workspace `mahol-production` set `supabase_project_ref`, the new project's keys (`supabase_publishable_key`, `supabase_anon_key`, `supabase_secret_key`) and `supabase_database_password`. Then:
+
+   ```bash
+   cd infra/envs/production
+   terraform init
+   terraform state rm module.supabase.supabase_project.this module.supabase.supabase_settings.this
+   terraform plan
+   ```
+
+   **The plan must say `1 to import`, and the line `module.supabase.supabase_project.this` must show the new ref (`id`). Otherwise stop: don't apply.** It must not destroy or replace the Supabase or the Vercel project. The settings are listed as "will be created": that is their normal first write. Then apply (Auth settings, hooks, Vercel and GitHub values, the `backup` password). To go back before the apply: put the old ref, keys and password back into the workspace, then only `terraform plan`; it must say `1 to import` with the old ref. No second `state rm`: the project is already out of the state, so the command would only fail. HCP Terraform keeps every earlier state (workspace, States).
+
+   Tried on 2026-12-27 with Terraform's built-in `terraform_data` and the same import block: changing only the ref gave no import and kept the old id; after `state rm` the plan said `1 to import` with the new one. Not tried: the apply, and the real state.
+
+   Repository variables `BACKUP_PROJECT_REF` and `BACKUP_PG_HOST`. Vault: `health_heartbeat_url` (`oncall.md`). Do **not** release yet.
 8. **Files are not in a backup.** In the SQL editor of the new project, **before** copying any file and before the release, remove the records of files that don't exist there:
 
    <!-- sql:files-gone -->

@@ -11,11 +11,12 @@
  * Env: LH_BASE_URL (default http://localhost:3100), LH_RUNS (3), LH_MIN_PERF (85, exit 1 below it),
  *      LH_PLAN_ID (a published family plan; default: the soonest one),
  *      CHROME_PATH (default: Playwright's Chromium), NEXT_PUBLIC_SUPABASE_URL / _PUBLISHABLE_KEY
- *      (default: `supabase status`), VERCEL_AUTOMATION_BYPASS_SECRET (staging: sent as
+ *      (default: `supabase status` for localhost, else read from the site itself), VERCEL_AUTOMATION_BYPASS_SECRET (staging: sent as
  *      x-vercel-protection-bypass so Vercel Authentication lets Lighthouse through).
  *
  * Staging (lighthouse.yml, target=staging): the same test OTP numbers exist on the hosted staging project
- * (scripts/supabase/hosted-auth-config.mjs), so the Discover sign-in works there too.
+ * (scripts/supabase/hosted-auth-config.mjs), so the Discover sign-in works there too. It uses number 1, an ordinary
+ * member: only staff numbers can have another code there (STAGING_STAFF_OTP).
  */
 import { createServerClient } from "@supabase/ssr";
 import { chromium } from "@playwright/test";
@@ -24,6 +25,9 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { maskInLog } from "../fixtures/public-supabase.ts";
+import { deployedSupabase } from "./deployed-supabase.mjs";
+import { scrubReports } from "./scrub-reports.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
@@ -32,10 +36,11 @@ const base = process.env.LH_BASE_URL ?? "http://localhost:3100";
 const runs = Number(process.env.LH_RUNS ?? 3);
 const minPerf = Number(process.env.LH_MIN_PERF ?? 85);
 
-function supabaseEnv() {
+async function supabaseEnv() {
   let url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.E2E_SUPABASE_URL;
   let key =
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.E2E_SUPABASE_PUBLISHABLE_KEY;
+  if ((!url || !key) && new URL(base).hostname !== "localhost") return deployedSupabase(base);
   if (!url || !key) {
     const out = execSync("pnpm --filter @mahol/db exec supabase status -o json --workdir ../..", {
       cwd: resolve(root, ".."),
@@ -120,6 +125,8 @@ function collect(url, cookie) {
   };
   if (Object.keys(headers).length) args.push(`--settings.extraHeaders=${JSON.stringify(headers)}`);
   const run = spawnSync(process.execPath, args, { cwd: root, stdio: "inherit" });
+  // Before anything can fail: the workflow uploads the reports in any case.
+  scrubReports(outDir, [bypass, cookie, env.key]);
   if (run.status !== 0) throw new Error(`lhci collect failed for ${url} (exit ${run.status})`);
 }
 
@@ -129,7 +136,7 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-const env = supabaseEnv();
+const env = await supabaseEnv();
 const id = await planId(env);
 const targets = [
   { name: "Landing", path: "/", signedIn: false },
@@ -140,6 +147,7 @@ const targets = [
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 const cookie = await signedInCookie(env);
+maskInLog(cookie);
 for (const target of targets)
   collect(new URL(target.path, base).href, target.signedIn ? cookie : undefined);
 

@@ -16,6 +16,7 @@
 //                          sent by the send-email function
 //   SEND_EMAIL_HOOK=off    hook and e-mail sign-in off together: without the hook Supabase would send by itself
 //   GOOGLE_CLIENT_ID       Google on, for this OAuth client
+// STAGING_STAFF_OTP (6 digits, never printed): the code of the staff test numbers instead of the public one.
 //
 // Auth's hourly SMS limit follows the hook (auth-sms-cap.mjs): high only once the hook is on, the
 // function has refused a signed call and Auth itself a direct one, 30 in every other case, also after a failure half way.
@@ -65,6 +66,11 @@ export const EMAIL_RATE_LIMIT_BEHIND_HOOK = 1_000_000;
  * Same in Terraform. Phone codes have settings of their own (sms_otp_length, sms_otp_exp) and keep 6 digits.
  */
 export const EMAIL_CODE = { digits: 8, seconds: 600 };
+/**
+ * The test numbers whose seeded account is staff (supabase/seed.sql; the unit test compares). The other test codes
+ * are public, and a public code for an admin makes everybody staging's admin.
+ */
+export const STAFF_TEST_PHONES = ["923000000003"];
 /** Test OTPs expire; CI keeps pushing the date out, so they lapse if staging deploys stop. */
 export const TEST_OTP_VALID_DAYS = 90;
 export const TEST_OTP_REFRESH_DAYS = 30;
@@ -417,8 +423,9 @@ export async function run({
   const token = env.SUPABASE_ACCESS_TOKEN ?? "";
   const hookSecret = env.SEND_SMS_HOOK_SECRET ?? "";
   const emailHookSecret = env.SEND_EMAIL_HOOK_SECRET ?? "";
+  const staffOtp = env.STAGING_STAFF_OTP ?? "";
   // Belt and braces: whatever is printed, the token and the hook secrets never are.
-  const scrub = scrubber(token, hookSecret, emailHookSecret);
+  const scrub = scrubber(token, hookSecret, emailHookSecret, staffOtp);
   const log = (text) => stdout(scrub(text));
   const fail = (text) => stderr(scrub(`hosted-auth-config: ${text}`));
 
@@ -478,6 +485,7 @@ export async function run({
       if (googleClientId && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(googleClientId)) {
         throw new UsageError("GOOGLE_CLIENT_ID must end in .apps.googleusercontent.com");
       }
+      if (staffOtp && !/^\d{6}$/.test(staffOtp)) throw new UsageError("STAGING_STAFF_OTP must be 6 digits");
     }
   } catch (err) {
     fail(err.message);
@@ -509,6 +517,18 @@ export async function run({
     }
 
     const testOtp = await readTestOtp(configPath);
+    const publicCodes = Object.values(testOtp);
+    if (staffOtp && publicCodes.includes(staffOtp)) {
+      fail("STAGING_STAFF_OTP is the public test code. Choose another one.");
+      return 2;
+    }
+    for (const phone of STAFF_TEST_PHONES) if (staffOtp && phone in testOtp) testOtp[phone] = staffOtp;
+    if (!staffOtp) {
+      log(
+        "::warning title=Anyone can be staging's admin::secret STAGING_STAFF_OTP is not set, so the admin test number " +
+          'keeps the public code. How to set it: docs/runbooks/deploy.md, "Staging demo data".',
+      );
+    }
     const patchOf = (current) => desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook, sendEmailHook, googleClientId });
     const showPatch = (current, patch) => {
       log(`Auth config changes (${Object.keys(patch).length}):`);

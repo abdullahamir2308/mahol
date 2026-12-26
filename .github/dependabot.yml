@@ -56,6 +56,11 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      # The database server is Postgres 17 (supabase/config.jsonc, major_version). Change the major version
+      # together with the server: a newer pg_dump can write what the older server can't load.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: infra
     labels: [dependencies]

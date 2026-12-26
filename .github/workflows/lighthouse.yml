@@ -22,6 +22,7 @@ on:
     paths:
       - ".github/workflows/lighthouse.yml"
       - "e2e/scripts/lighthouse.mjs"
+      - "e2e/scripts/scrub-reports.mjs"
 
 concurrency:
   group: lighthouse-${{ github.ref }}
@@ -123,8 +124,7 @@ jobs:
         env:
           LH_BASE_URL: ${{ vars.STAGING_URL }}
           LH_MIN_PERF: "85"
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          # Supabase's public key is read from the site and masked. Not from a variable: GitHub prints those.
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - name: Summary
         if: always()
