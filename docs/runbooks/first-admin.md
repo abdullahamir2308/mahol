@@ -41,6 +41,8 @@ delete from private.signup_email_invites
 returning 'removed' as result;
 ```
 
+Supabase may first warn that the query deletes data and ask you to confirm. That is expected for this line: it removes only the invite for the address you typed. Confirm it, once you have checked that the line is exactly the one above.
+
 You should see `removed`. No row means that this address has no invite: compare it with what you typed before. Then invite the right one. (Once you are the admin, the page **Invites** does this.)
 
 ## 3. Join in the app

@@ -20,6 +20,7 @@ export const ADMIN_SECTIONS = [
   "users",
   "invites",
   "plans",
+  "words",
   "settings",
   "ambassador",
 ] as const;
@@ -35,6 +36,8 @@ const ACCESS: Record<AdminSection, readonly UserRoleName[]> = {
   // Who may join by e-mail while sign-up is by invite.
   invites: ["admin"],
   plans: ["moderator", "admin"],
+  // The words the chat filter flags.
+  words: ["moderator", "admin"],
   // Cities and categories (admin-only RLS), rate limits and role assignment.
   settings: ["admin"],
   // Create a plan on behalf of a host, bulk CSV, seed-weekend checklist.

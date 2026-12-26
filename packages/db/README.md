@@ -305,7 +305,7 @@ audited, only an HMAC.
   codes to `sana+1@`, `sana+2@` ... can't keep Sana out. Kept when an address is confirmed (trigger on `auth.users`,
   one at a time per mailbox); `reserve_email_signup` then answers `email_limit`. Only someone who reserved more
   than three before typing the codes meets the trigger: Auth reports a general database error (`mailbox_limit` in
-  the log). The hourly limits are counted under a lock; the same address
+  the log). A Google sign-in is never counted or refused there. The hourly limits are counted under a lock; the same address
   or Google account counts once an hour. Phone accounts are limited by `sms_sends_per_hour`.
 - **Ban list:** `private.phone_blocks` also holds hashed addresses and Google numbers (`kind`), with the same
   periods. Addresses are compared without the "+" part at the big services that ignore it, Gmail also without dots.
@@ -319,7 +319,8 @@ audited, only an HMAC.
 - **Unconfirmed accounts** can't get a gender or 18+ (`email_not_confirmed`), so nothing in the app opens. They
   are deleted after a day (`mahol-signup-cleanup`, which also clears the connection hashes).
 - **Pasted addresses** (invites, `make_first_admin`): `private.clean_email` takes off invisible characters, no-break
-  spaces and `mailto:`, and refuses any other character outside ASCII. `splitEmails` in core does the same.
+  spaces and `mailto:`, takes the part inside the brackets of "Ali Khan <ali@x.pk>", and refuses other brackets,
+  quotes and any character outside ASCII. `splitEmails` in core does the same.
 - **Interests** come from migration 20261226170200 (production never gets the seed). `unseeded.test.ts` walks
   from the first invite to the first published plan on the migrations alone.
 - **Throw-away services:** `private.disposable_email_domains`, by migration from a public list (CC0).

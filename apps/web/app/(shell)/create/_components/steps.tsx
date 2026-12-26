@@ -25,7 +25,8 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { PlanFormValues } from "../_lib/form";
 import { CityField } from "@/components/cities/city-field";
-import { ChoiceCards, FieldGroup, TextareaField, type ChoiceOption } from "./fields";
+import { ChoiceCards, FieldGroup, type ChoiceOption } from "./fields";
+import { TextareaField } from "./textarea-field";
 import type { CategoryOption } from "./plan-form";
 
 export interface StepProps {

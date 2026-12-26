@@ -1,6 +1,6 @@
 "use client";
 
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { reportError } from "@/lib/log-client";
 import { type Gender, type ProfileLocale } from "@mahol/core";
 import { CityField } from "@/components/cities/city-field";

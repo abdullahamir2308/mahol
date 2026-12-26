@@ -246,12 +246,6 @@ begin
 end;
 $$;
 
--- Keyword filter starter list (Phase 2). Matching chat messages are flagged for moderator review,
--- never blocked. Moderators manage the list in the admin console.
-insert into public.moderation_terms (term) values
-  ('hookup'), ('sugar daddy'), ('escort'), ('nudes'), ('onlyfans'), ('send pics')
-on conflict (term) do nothing;
-
 -- Notification dispatch (Phase 2, Wave 1 contract): the database POSTs new notification ids to the
 -- notify Edge Function using Vault `notify_url` and `notify_secret`. These are LOCAL values: the
 -- functions runtime as seen from the database container, and a throwaway shared secret that the

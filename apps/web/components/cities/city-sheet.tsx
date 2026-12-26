@@ -1,7 +1,7 @@
 "use client";
 
 import type { CityEntry } from "@mahol/core";
-import { LazySheet, type LazySheetProps, SkeletonGroup, SkeletonText } from "@mahol/ui";
+import { LazySheet, type LazySheetProps } from "@mahol/ui";
 import { useTranslations } from "next-intl";
 import { lazy, Suspense, useState } from "react";
 
@@ -46,13 +46,8 @@ export function CitySheet({
         className="h-[85dvh] lg:h-[min(85dvh,44rem)]"
         trigger={trigger}
       >
-        <Suspense
-          fallback={
-            <SkeletonGroup>
-              <SkeletonText lines={6} />
-            </SkeletonGroup>
-          }
-        >
+        {/* Empty for a moment: the panel brings its own skeleton, so a page doesn't pay for one it may never show. */}
+        <Suspense fallback={null}>
           <Panel
             value={value}
             onSelect={(city) => {

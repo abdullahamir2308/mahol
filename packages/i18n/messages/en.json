@@ -230,6 +230,16 @@
       "label": "Live preview",
       "og": "How the link looks on WhatsApp",
       "untitled": "Your plan title"
+    },
+    "hostCheck": {
+      "title": "Your ID needs a check first",
+      "body": "Your plans can go live once we've checked your ID. You can write the plan now; it stays a draft until then.",
+      "link": "Send in my ID",
+      "pendingTitle": "We're checking your ID",
+      "pendingBody": "Your plans can go live once that's done. You can write the plan now; it stays a draft until then.",
+      "saved": "Not published yet: your ID needs a check first. Your plan is saved as a draft.",
+      "incomplete": "To keep what you've written, fill in the marked fields first.",
+      "leave": "Go on without saving"
     }
   },
   "discover": {
@@ -1112,7 +1122,8 @@
       "plans": "Plans",
       "settings": "Settings",
       "ambassador": "Ambassador tools",
-      "invites": "Invites"
+      "invites": "Invites",
+      "words": "Chat filter"
     },
     "roles": {
       "user": "User",
@@ -1180,7 +1191,9 @@
       "email_limit_not_lower": "The e-mail limit must be lower than the total, so that places are left for Google.",
       "host_check_required": "This host's ID hasn't been checked yet, so their plans can't be published.",
       "linked_account_gone": "One of the other accounts you ticked was deleted meanwhile, so nobody was banned. Reload the page and try again.",
-      "city_exists": "This city is on the list already."
+      "city_exists": "This city is on the list already.",
+      "word_exists": "This word is on the list already.",
+      "invalid_word": "Write a word or a short phrase, 2 to 64 characters."
     },
     "planErrors": {
       "category_required": "Choose what kind of plan this is.",
@@ -1351,7 +1364,8 @@
         "profiles": "Profile edits",
         "email_invite": "E-mail invites",
         "email_block": "E-mail blocks",
-        "phone_block": "Number blocks"
+        "phone_block": "Number blocks",
+        "moderation_terms": "Chat filter"
       },
       "empty": "No entries yet.",
       "by": "By {name}",
@@ -1759,6 +1773,33 @@
         "removeJoined": "This person has joined already and keeps their account.",
         "removeSubmit": "Remove invite",
         "removed": "Invite removed."
+      }
+    },
+    "words": {
+      "title": "Chat filter",
+      "intro": "When a chat message contains one of these words, moderators get a report about it. The message itself isn't blocked, and nobody is told.",
+      "add": {
+        "title": "Add a word",
+        "label": "Word or short phrase",
+        "hint": "Whole words only: \"escort\" doesn't match \"escorted\". Capital letters make no difference.",
+        "submit": "Add",
+        "done": "Added."
+      },
+      "list": {
+        "title": "Words on the list",
+        "count": "{count, plural, =0 {No words} one {# word} other {# words}}, {on} switched on.",
+        "cut": "Only the first {max} are shown.",
+        "empty": "No words yet. Nothing is flagged by the filter.",
+        "off": "Off",
+        "switchOff": "Switch off",
+        "switchOn": "Switch on",
+        "switchOffNamed": "Switch off \"{word}\"",
+        "switchOnNamed": "Switch on \"{word}\"",
+        "switchedOff": "Switched off.",
+        "switchedOn": "Switched on.",
+        "remove": "Remove",
+        "removeNamed": "Remove \"{word}\"",
+        "removed": "Removed."
       }
     }
   },

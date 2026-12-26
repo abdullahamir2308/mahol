@@ -36,6 +36,7 @@ const SECTION_PATHS = [
   "/admin/users",
   "/admin/invites",
   "/admin/plans",
+  "/admin/words",
   "/admin/settings",
   "/admin/ambassador",
   "/admin/ambassador/bulk",
@@ -126,6 +127,7 @@ test.describe("access", () => {
         "Verifications",
         "Users",
         "Plans",
+        "Chat filter",
       ]);
       for (const path of [
         "/admin/reports",

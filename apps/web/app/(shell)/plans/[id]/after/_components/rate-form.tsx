@@ -6,7 +6,7 @@ import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { ratePlanAction } from "../actions";
 
 /** 1 to 5 stars (native radio buttons, so the arrow keys work) and an optional comment. */

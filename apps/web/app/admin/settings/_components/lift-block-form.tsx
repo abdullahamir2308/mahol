@@ -1,6 +1,6 @@
 "use client";
 
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { LIFT_BLOCK_REASON_MAX } from "@mahol/core";
 import { Button, Input, useToast } from "@mahol/ui";
 import { useTranslations } from "next-intl";

@@ -287,3 +287,11 @@ Owner: Orchestrator. Revisit: when Auth can limit tries per code, or before publ
 - **"My city isn't listed"** never holds up a sign-up: the person picks the nearest city. One request per person, admins only, gone with the account.
 - **The city list isn't in the page.** The picker loads it when it opens (`/api/cities`, cached for a minute), so a page costs the same with 4 or 200 cities.
 Owner: Claude. Revisit: when an admin sees many requests, or before other countries.
+
+## 2026-12-26 — Follow-ups from the Phase 2.6 reviews
+- **The chat filter's six starter words** come from a migration, not the seed, so production has them from the start. A migration runs once: a word that a moderator removes stays removed. Moderators keep the list under **Chat filter** in the admin console.
+- **Google accounts don't count for the limit per mailbox**, also when the person asked for a code by e-mail first. Only when Google confirmed that very address; the limit for e-mail accounts is unchanged.
+- **Pasted addresses:** of "Ali Khan <ali@x.pk>" the part in the brackets counts. Other brackets and quotes are refused. An apostrophe inside the name stays allowed, because real addresses have one.
+- **Hosts who need an ID check** are told on the create page before they write anything, and are only offered "Save draft".
+- **Chat:** Supabase Realtime says "subscribed" before it reads the database for the channel (about two seconds on a cold server). Messages from that gap were missing until the re-read every 30 seconds. The room now reads the newest page again when Realtime reports that it is ready.
+Owner: Claude. Revisit: the word list, once moderators have seen real reports.

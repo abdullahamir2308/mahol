@@ -1,6 +1,6 @@
 "use client";
 
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import {
   BULK_COLUMNS,
   bulkTemplateRows,

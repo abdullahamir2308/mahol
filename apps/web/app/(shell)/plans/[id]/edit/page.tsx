@@ -1,5 +1,6 @@
 import { PlanForm } from "@/app/(shell)/create/_components/plan-form";
 import { valuesFromStored, type StoredPlanForForm } from "@/app/(shell)/create/_lib/form";
+import { loadHostCheck } from "@/app/(shell)/create/_lib/host-check";
 import { loadCategoryOptions } from "@/app/(shell)/create/_lib/load";
 import { loadCity } from "@/app/(shell)/discover/_lib/data";
 import { requireOnboardedUser } from "@/lib/auth";
@@ -43,8 +44,11 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
   // Somebody else's plan, a missing one and one that can't be edited anymore all look the same.
   if (!plan || plan.host_id !== user.id || !isEditableStatus(plan.status)) notFound();
 
-  // Its city keeps its name here, also when it is closed.
-  const city = await loadCity(supabase, locale, { id: plan.city_id });
+  const [city, hostCheck] = await Promise.all([
+    // Its city keeps its name here, also when it is closed.
+    loadCity(supabase, locale, { id: plan.city_id }),
+    plan.status === "draft" ? loadHostCheck(supabase, user.id) : null,
+  ]);
   const stored: StoredPlanForForm = {
     ...plan,
     meeting_point_text: privateRes.data?.meeting_point_text ?? null,
@@ -67,6 +71,7 @@ export default async function EditPlanPage({ params }: { params: Promise<{ id: s
               spotsTaken: plan.spots_taken,
             }}
             initial={valuesFromStored(stored)}
+            hostCheck={hostCheck}
             hostGender={profile.gender ?? "male"}
             cityName={city?.name ?? ""}
             categories={categories}

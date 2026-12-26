@@ -10,17 +10,24 @@ export const EMAIL_MAX = 254;
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 
 /**
- * An address as people paste it, like `private.clean_email`: without invisible characters and "mailto:". Only
- * A to Z become small letters: toLowerCase() turns some look-alike letters into plain ones.
+ * An address as people paste it, like `private.clean_email`: without invisible characters and "mailto:", and of
+ * "Ali Khan <ali@x.pk>" only the part inside the brackets. Only A to Z become small letters: toLowerCase() turns some look-alike letters into plain ones.
  */
 function cleanEmail(text: string): string {
   const plain = text
     .replace(INVISIBLE, "")
     .replace(/\u00A0/g, " ")
     .trim();
-  const address = /^mailto:/i.test(plain) ? plain.slice(7).replace(/\?.*$/, "") : plain;
+  const inside = /^[^<>]*<([^<>]+)>$/.exec(plain)?.[1]?.trim() ?? plain;
+  const address = /^mailto:/i.test(inside) ? inside.slice(7).replace(/\?.*$/, "") : inside;
   return address.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 }
+
+/**
+ * What an address can't hold: brackets, quotes and backticks mean that it was cut out of something else. An
+ * apostrophe inside the name is fine (o'neil@x.ie).
+ */
+const LEFTOVER = /[<>()[\]{}"`]|(?:^|[^A-Za-z0-9])'|'(?:[^A-Za-z0-9]|$)|@.*'/;
 
 /** One address, trimmed and in small letters. The same loose shape as `private.email_normalised`. */
 export const adminEmailSchema = z
@@ -30,7 +37,8 @@ export const adminEmailSchema = z
     z
       .string()
       .max(EMAIL_MAX, { error: "invalid_email" })
-      .regex(/^[!-?A-~]+@[!-?A-~]+\.[!-\-/-?A-~]+$/, { error: "invalid_email" }),
+      .regex(/^[!-?A-~]+@[!-?A-~]+\.[!-\-/-?A-~]+$/, { error: "invalid_email" })
+      .refine((email) => !LEFTOVER.test(email), { error: "invalid_email" }),
   );
 
 export const emailInputSchema = z.object({ email: adminEmailSchema }).strict();
@@ -38,13 +46,37 @@ export const emailInputSchema = z.object({ email: adminEmailSchema }).strict();
 export const EMAIL_INVITES_MAX = 200;
 
 /**
+ * "Ali Khan<ali@x.pk>" and "\"Khan, Ali\" <ali@x.pk>" become "ali@x.pk". What stands before the bracket is dropped
+ * only when it can't be an address itself, so no pasted address is lost without a word.
+ */
+function dropNames(text: string): string {
+  return text
+    .replace(/"[^"\n]*"(?=[^\S\n]*<)/g, "")
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/(?<=>)/)
+        .map((piece) => {
+          const at = piece.lastIndexOf("<");
+          if (at < 0 || !piece.endsWith(">")) return piece;
+          const before = piece.slice(0, at).split(/([\s,;\u060C\u061B]+)/);
+          // Words after the last separator that isn't a space, or after the last address, are the name.
+          let keep = before.length;
+          while (keep > 0 && !/[@,;\u060C\u061B]/.test(before[keep - 1]!)) keep--;
+          return `${before.slice(0, keep).join("")} ${piece.slice(at + 1, -1)} `;
+        })
+        .join(""),
+    )
+    .join("\n");
+}
+
+/**
  * The addresses in a pasted text: one per line, or separated by spaces, commas or semicolons. Each once,
  * in the order they were typed. Nothing is judged here, so a typing mistake or a look-alike letter shows up
  * in the answer.
  */
 export function splitEmails(text: string): string[] {
-  const parts = text
-    .replace(INVISIBLE, "")
+  const parts = dropNames(text.replace(INVISIBLE, ""))
     .split(/[\s,;\u060C\u061B]+/)
     .map((part) => cleanEmail(part.replace(/^[<("']+|[>)"']+$/g, "")));
   return [...new Set(parts.filter((part) => part !== ""))];

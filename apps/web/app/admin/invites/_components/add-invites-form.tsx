@@ -1,6 +1,6 @@
 "use client";
 
-import { TextareaField } from "@/app/(shell)/create/_components/fields";
+import { TextareaField } from "@/app/(shell)/create/_components/textarea-field";
 import { EMAIL_INVITES_MAX, splitEmails } from "@mahol/core";
 import type { EmailInviteResult } from "@mahol/db";
 import { Button } from "@mahol/ui";
