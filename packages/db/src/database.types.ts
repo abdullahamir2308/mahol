@@ -72,11 +72,15 @@ export type Database = {
                 Row: {
                     "allow_placeholder_legal": boolean;
                     "ban_linked_accounts": boolean;
+                    "email_signups_per_hour": number;
+                    "hosts_need_checked_id": boolean;
                     "id": boolean;
                     "legal_version": string;
                     "moderation_notices": boolean;
                     "public_signup": boolean;
                     "rate_limits": NonNullable<Json>;
+                    "signups_per_connection_per_hour": number;
+                    "signups_per_hour": number;
                     "sms_sends_per_hour": number;
                     "updated_at": string;
                 };
@@ -84,22 +88,30 @@ export type Database = {
                 Insert: {
                     "allow_placeholder_legal"?: boolean;
                     "ban_linked_accounts"?: boolean;
+                    "email_signups_per_hour"?: number;
+                    "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
                     "moderation_notices"?: boolean;
                     "public_signup"?: boolean;
                     "rate_limits"?: NonNullable<Json>;
+                    "signups_per_connection_per_hour"?: number;
+                    "signups_per_hour"?: number;
                     "sms_sends_per_hour"?: number;
                     "updated_at"?: string;
                 };
                 Update: {
                     "allow_placeholder_legal"?: boolean;
                     "ban_linked_accounts"?: boolean;
+                    "email_signups_per_hour"?: number;
+                    "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
                     "moderation_notices"?: boolean;
                     "public_signup"?: boolean;
                     "rate_limits"?: NonNullable<Json>;
+                    "signups_per_connection_per_hour"?: number;
+                    "signups_per_hour"?: number;
                     "sms_sends_per_hour"?: number;
                     "updated_at"?: string;
                 };
@@ -1772,6 +1784,15 @@ export type Database = {
                 };
                 Returns: undefined;
             };
+            "admin_add_email_invites": {
+                Args: {
+                    "p_emails": (string)[];
+                };
+                Returns: {
+                    "entry": number;
+                    "result": string;
+                }[];
+            };
             "admin_evidence_status": {
                 Args: {
                     "p_report_ids": (string)[];
@@ -1781,10 +1802,38 @@ export type Database = {
                     "report_id": string;
                 }[];
             };
+            "admin_lift_email_block": {
+                Args: {
+                    "p_email": string;
+                    "p_reason"?: string;
+                };
+                Returns: Json;
+            };
             "admin_lift_phone_block": {
                 Args: {
                     "p_phone": string;
                     "p_reason"?: string;
+                };
+                Returns: Json;
+            };
+            "admin_list_email_invites": {
+                Args: {
+                    "p_before"?: string;
+                    "p_before_id"?: string;
+                    "p_email"?: string;
+                    "p_limit"?: number;
+                };
+                Returns: {
+                    "created_at": string;
+                    "email_hint": string;
+                    "id": string;
+                    "invited_by": string;
+                    "joined": boolean;
+                }[];
+            };
+            "admin_remove_email_invite": {
+                Args: {
+                    "p_invite_id": string;
                 };
                 Returns: Json;
             };
@@ -1824,6 +1873,7 @@ export type Database = {
                     "city_id": string;
                     "created_at": string;
                     "deleted_at": string;
+                    "email_hint": string;
                     "first_name": string;
                     "gender": Database["public"]['Enums']["gender"];
                     "id": string;
@@ -1885,6 +1935,7 @@ export type Database = {
             };
             "ambassador_find_hosts": {
                 Args: {
+                    "p_emails"?: (string)[];
                     "p_ids"?: (string)[];
                     "p_limit"?: number;
                     "p_phones"?: (string)[];
@@ -1892,10 +1943,12 @@ export type Database = {
                 };
                 Returns: {
                     "city_id": string;
+                    "email_hint": string;
                     "first_name": string;
                     "gender": Database["public"]['Enums']["gender"];
                     "id": string;
                     "last_initial": string;
+                    "matched_email": string;
                     "matched_phone": string;
                     "name_hidden": boolean;
                     "phone_last4": string;
@@ -2210,6 +2263,10 @@ export type Database = {
                 Args: Record<PropertyKey, never>;
                 Returns: Json;
             };
+            "get_my_hosting_status": {
+                Args: Record<PropertyKey, never>;
+                Returns: Json;
+            };
             "get_plan_rating_summary": {
                 Args: {
                     "p_plan_id": string;
@@ -2489,6 +2546,13 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "reserve_email_signup": {
+                Args: {
+                    "p_connection": string;
+                    "p_email": string;
+                };
+                Returns: Json;
             };
             "resolve_family_link": {
                 Args: {

@@ -13,7 +13,8 @@
 
 -- Sign-up is open locally and in CI (the migration default is closed; production never runs seed).
 -- The legal text is still a placeholder, which would refuse that: allowed on local, CI and staging only.
-update public.app_settings set public_signup = true, allow_placeholder_legal = true;
+-- Demo hosts have no checked ID, so publishing doesn't ask for one here (production does).
+update public.app_settings set public_signup = true, allow_placeholder_legal = true, hosts_need_checked_id = false;
 
 -- Users ---------------------------------------------------------------------------------------
 insert into auth.users (

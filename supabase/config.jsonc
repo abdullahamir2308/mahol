@@ -231,8 +231,8 @@
     // sms_sent, sign_in_sign_ups and token_verifications are raised so back-to-back local e2e runs, which sign test
     // users in through the real OTP API, do not hit 429 (QA D-12). Do not copy these values to a hosted project.
     "rate_limit": {
-      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled. (Local: raised from 2.)
+      "email_sent": 1000,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled. (Local: raised from 30.)
       "sms_sent": 1000,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -262,7 +262,9 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // Must stay on, here and in every hosted project (mailer_autoconfirm = false): without it anyone could get
+      // a session on an address that isn't theirs, by a direct sign-up while its owner asks for a code.
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
