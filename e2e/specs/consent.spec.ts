@@ -82,7 +82,7 @@ test.describe("new accounts: the box in onboarding", () => {
       }
 
       // Without the tick nothing is saved, and the reason is said at the box.
-      await page.locator('#main form button[type="submit"]').click();
+      await page.getByTestId("onboarding-submit").click();
       await expect(
         page
           .locator("#onb-terms-error, [role=alert]")
@@ -100,7 +100,7 @@ test.describe("new accounts: the box in onboarding", () => {
       await expectNoSeriousA11yViolations(page, "onboarding with the terms box");
 
       await box.check();
-      await page.locator('#main form button[type="submit"]').click();
+      await page.getByTestId("onboarding-submit").click();
       await page.waitForURL((url) => url.pathname === "/discover", { timeout: 20_000 });
       expect(await acceptancesOf(user.id)).toEqual([[await currentLegalVersion(), "en"]]);
       // No second screen after onboarding: the acceptance came with it.

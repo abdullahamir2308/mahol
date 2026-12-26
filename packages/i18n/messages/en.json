@@ -35,7 +35,7 @@
       "linkCopied": "Link copied.",
       "copyFailed": "Couldn't copy the link. Use the app's menu instead.",
       "closedTitle": "You're not on the invite list yet",
-      "closedBody": "{brand} is invite-only for now, and we found no invite for this address. If you were invited, use the address your invite was for. We haven't created an account.",
+      "closedBody": "{brand} is invite-only for now, and we found no invite for this address. If you were invited, use the address your invite was for. We haven't created an account. If you deleted your account before, ask for a new invite.",
       "closedAgain": "Try another address",
       "closedHelp": "Need help? Write to {contact}.",
       "closedHome": "Back to the start page",
@@ -459,7 +459,7 @@
     "ageYes": "Yes, I am 18 or older",
     "ageNo": "No, I am under 18",
     "under18Title": "{brand} is for people aged 18 and over",
-    "under18Body": "You cannot create a profile yet. We would love to see you when you turn 18.",
+    "under18Body": "You can't create a profile yet, and nothing you entered here was saved. Please delete your account below, so we don't keep your contact details. We would love to see you when you turn 18.",
     "city": "City",
     "cityPlaceholder": "Choose your city",
     "interests": "Interests",
@@ -490,7 +490,11 @@
       "city_closed": "This city is closed at the moment. Choose another one."
     },
     "livesInPakistan": "I live in Pakistan",
-    "livesInPakistanHint": "{brand} is only for people who live in Pakistan for now."
+    "livesInPakistanHint": "{brand} is only for people who live in Pakistan for now.",
+    "exit": {
+      "heading": "Not joining now?",
+      "body": "You can sign out and finish this later, download your data or delete your account."
+    }
   },
   "share": {
     "title": "Share this plan",
@@ -1772,7 +1776,8 @@
         "removeWaiting": "This person can't join any more, unless you invite them again.",
         "removeJoined": "This person has joined already and keeps their account.",
         "removeSubmit": "Remove invite",
-        "removed": "Invite removed."
+        "removed": "Invite removed.",
+        "expires": "Deleted on {date} if nobody joins with it"
       }
     },
     "words": {
@@ -2174,7 +2179,7 @@
       "delete": {
         "open": "Delete account",
         "title": "Delete your account?",
-        "description": "This can't be undone. You leave your upcoming plans, plans you host that haven't started are cancelled and their members are told, family links stop working, and your chat messages show as \"Message deleted\".",
+        "description": "This can't be undone. You leave your upcoming plans, plans you host that haven't started are cancelled and their members are told, family links stop working, and your chat messages show as \"Message deleted\". If joining is by invite when you want to come back, you need a new invite.",
         "word": "delete",
         "label": "Type {word} to confirm",
         "keep": "Keep my account",

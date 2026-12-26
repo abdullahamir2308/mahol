@@ -379,6 +379,8 @@ export interface MyDataExport {
   reports: Record<string, unknown>[];
   /** Versions of the legal documents this person accepted (Phase 2.5). */
   legal_acceptances?: { version: string; locale: string; accepted_at: string }[];
+  /** The invite they joined with: their own address or number (Phase 2.6). */
+  invites?: { kind: "email" | "phone"; value: string; created_at: string }[];
 }
 
 /**

@@ -10,13 +10,17 @@ import { isProfileOnboarded } from "../../lib/auth-profile";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
 import { loadCity } from "../(shell)/discover/_lib/data";
 import { AuthFrame } from "../(auth)/_components/auth-frame";
+import { AccountExit } from "../(auth)/account-status/_components/account-exit";
 import { OnboardingForm, type InterestGroup } from "./onboarding-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("onboarding"))("title") };
 }
 
-/** S3 onboarding. Signed-in users only; finished profiles skip straight to `next`. */
+/**
+ * S3 onboarding. Signed-in users only; finished profiles skip straight to `next`. Until it is finished no
+ * other signed-in page opens, so signing out, the data export and deleting the account are offered here.
+ */
 export default async function OnboardingPage({
   searchParams,
 }: {
@@ -30,7 +34,8 @@ export default async function OnboardingPage({
   if (isProfileOnboarded(profile)) redirect(next);
 
   const supabase = await createSupabaseServerClient();
-  const [locale, messages, legal, interestsRes, mineRes] = await Promise.all([
+  const [t, locale, messages, legal, interestsRes, mineRes] = await Promise.all([
+    getTranslations("onboarding.exit"),
     getLocale(),
     getMessages(),
     // The version of the terms the box below is ticked for (recorded with the profile, in one step).
@@ -97,6 +102,10 @@ export default async function OnboardingPage({
           }}
         />
       </NextIntlClientProvider>
+      {/* Outside the form: its dialog has a form of its own. */}
+      <div className="mt-8">
+        <AccountExit heading={t("heading")} body={t("body")} />
+      </div>
     </AuthFrame>
   );
 }

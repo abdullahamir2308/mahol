@@ -69,6 +69,13 @@ export function InviteRow({
               ? withBdiName((name) => t("addedBy", { date, name }), invitedBy)
               : t("added", { date })}
           </p>
+          {invite.expires_at ? (
+            <p className="text-meta text-muted" data-testid="invite-expires">
+              {t("expires", {
+                date: format.dateTime(new Date(invite.expires_at), { dateStyle: "medium" }),
+              })}
+            </p>
+          ) : null}
         </div>
         <Dialog
           open={open}

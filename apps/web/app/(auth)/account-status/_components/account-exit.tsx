@@ -9,8 +9,8 @@ import { SignOutButton } from "../../_components/sign-out-button";
 
 /**
  * What a person can always do, even when they haven't accepted the terms or their account is paused
- * or closed: sign out, download their data, delete their account. Shared by /consent and
- * /account-status. None of it needs the account gate: the export route is exempt from the proxy
+ * or closed, or they haven't finished (or can't finish) onboarding: sign out, download their data,
+ * delete their account. Shared by /consent, /account-status and /onboarding. None of it needs the account gate: the export route is exempt from the proxy
  * (lib/auth-paths.ts) and the delete action works for any status.
  */
 export async function AccountExit({ heading, body }: { heading: string; body: string }) {

@@ -59,7 +59,7 @@ select tests.create_user('wp_reporter', 'female');
 select results_eq($$ select distinct (n.nspname || '.' || p.proname) collate "C" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.prosrc ~ '\mu\.phone|old\.phone|new\.phone|\.phone\M' order by 1 $$,
   $$ select x collate "C" from unnest(array[
-    'private.account_identities', 'private.account_is_unconfirmed', 'private.ban_deleted_account', 'private.cleanup_signups', 'private.health_problems', 'private.keep_evidence',
+    'private.account_identities', 'private.account_is_unconfirmed', 'private.ban_deleted_account', 'private.cleanup_signups', 'private.forget_account_traces', 'private.health_problems', 'private.keep_evidence',
     'private.phone_signup_answer', 'private.signup_invites_check_country',
     'public.admin_search_users', 'public.ambassador_find_hosts', 'public.check_phone_signup_block', 'public.export_my_data']) x order by 1 $$,
   'the functions that read a phone are the ones tried below');
