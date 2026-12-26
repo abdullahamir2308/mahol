@@ -242,3 +242,6 @@ Owner: Orchestrator. Revisit: with the evidence rules above.
 ## 2026-12-26 — The direct OTP bypass is closed and the CSP is enforced
 Closes two earlier entries. (1) DECISIONS 2026-12-21 on calling `/auth/v1/otp` directly: closed in code and live on staging, where every deploy checks it (Phase 2.5, G3). Still on the launch list: the provider account, its Pakistan-only setting, and `SEND_SMS_HOOK=on` in production. (2) The CSP that the 2026-12-22 entry calls report-only is enforced since #82; `CSP_MODE=report-only` is the way back (docs/runbooks/rollback.md).
 Owner: Orchestrator.
+
+## 2026-12-26 — Phase 2.5 approved; production setup comes next
+Context: the Phase 2.5 gate asked for approval and for the next step. Decision (Abdullah, 2026-12-26, "Approve, then production setup"): Phase 2.5 is approved. Next is Phase 2.6, production setup, before Phase 3. The approval covers writing the plan and the list of accounts only: nothing is paid for or released without Abdullah's approval. Consequences: `docs/phases/phase-2.6.md` is a draft until its decisions (§5B.2) are answered. The seven choices listed in the Phase 2.5 report were not discussed one by one, so they stay Claude's and can still be changed. Owner: Abdullah. Revisit: when Phase 2.6 is approved.

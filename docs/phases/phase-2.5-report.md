@@ -1,6 +1,6 @@
 # Phase 2.5 report
 
-Written 2026-12-26 by the Orchestrator. Spec: `docs/phases/phase-2.5.md` §5A. Staging only; nothing in this phase touched production.
+Written 2026-12-26 by the Orchestrator. Spec: `docs/phases/phase-2.5.md` §5A. Staging only; nothing in this phase touched production. **Approved by Abdullah on 2026-12-26.** The staging key (Known issues, Needs 2) was replaced the same day and works (run 51942414568).
 
 ## Outcome
 

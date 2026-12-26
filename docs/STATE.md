@@ -1,6 +1,6 @@
 # Mahol state
-Updated: 2026-12-26 PKT by Orchestrator (Phase 2.5 gate)
-Current phase: 2.5 (release gate) complete on staging, waiting at its gate for Abdullah (docs/phases/phase-2.5-report.md). Next: launch preparation or Phase 3, only after approval
+Updated: 2026-12-26 PKT by Orchestrator (Phase 2.5 approved, Phase 2.6 drafted)
+Current phase: 2.5 (release gate) complete and approved by Abdullah on 2026-12-26 (docs/phases/phase-2.5-report.md). Next: Phase 2.6 production setup, planned in docs/phases/phase-2.6.md, NOT approved yet
 Last tag: phase-2.5-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free GitHub; DECISIONS 2026-12-20)
 ## Done (by workstream, PR links)
@@ -61,8 +61,8 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 ## Phase 2.5
 - 2026-12-26: started after Abdullah's approval with the defaults (DECISIONS 2026-12-25). G1 to G5 run as in the phase file; at most 2 code agents.
 - Merged: G1 #80 #81, G2 #82, G3 #83 #85 #89, message limit #86 #91, G4 #87, G5 #92 #93 #94. All live on staging. Closes the Phase 2 release gate list above (direct OTP bypass, ban list, reported messages, D-2, CSP).
-- Staging runs on the legacy service-role key, because the stored SUPABASE_SECRET_KEY is refused (docs/runbooks/deploy.md, Troubleshooting). Abdullah replaces it; then drop the fallback in deploy-staging.yml.
+- Abdullah replaced the staging SUPABASE_SECRET_KEY on 2026-12-26. Run 51942414568: the key is accepted and used, 26 smoke tests pass, no errors in the web logs. The fallback to the legacy key is still in deploy-staging.yml (Phase 2.6, R1 drops it).
 - Waiting on Abdullah, not blocking the build: contact address for appeals and privacy, reviewed legal text, a message provider account.
 ## Next step
-1. Wait for Abdullah to approve Phase 2.5.
-2. Then: provider adapter, reviewed legal text, production setup (Terraform, release.yml once, monitoring) when the accounts exist, and Phase 3 when Abdullah types "Start Phase 3".
+1. Wait for Abdullah to answer docs/phases/phase-2.6.md §5B.2 and approve Phase 2.6. Until then: no code, accounts, Terraform apply or release.
+2. Phase 3 only when Abdullah types "Start Phase 3".
