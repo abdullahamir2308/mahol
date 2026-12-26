@@ -262,3 +262,6 @@ Context: WhatsApp codes cost money per message and seem to need a business verif
 - Invites go to e-mail addresses. Bans cover the normalised address and the Google account, both hashed.
 - Bans get weaker than with phone numbers. Free measures make up for a part of it; the plan lists what stays weaker.
 Consequences: `docs/phases/phase-2.6.md` is changed; nothing is built. Free e-mail has a daily cap (Resend: 100). Owner: Abdullah. Revisit: before public sign-up.
+
+## 2026-12-26 — Phase 2.6 building starts
+Context: the plan was updated to free sign-in. Decision (Abdullah, 2026-12-26 15:20 UTC): "start". It covers building and staging. It doesn't cover opening accounts, the production Supabase project, production infrastructure, migrations or releases, anything paid, or the Vercel login in front of staging. The open points in §5B.2 go ahead on their recommended defaults, unconfirmed: hosts need an ID checked by hand during the beta (a setting that can be turned off), and the city list includes Azad Kashmir and Gilgit-Baltistan. Owner: Abdullah. Revisit: at the gate.

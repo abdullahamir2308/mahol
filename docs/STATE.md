@@ -1,6 +1,6 @@
 # Mahol state
-Updated: 2026-12-26 PKT by Orchestrator (Phase 2.5 approved, Phase 2.6 drafted)
-Current phase: 2.5 (release gate) complete and approved by Abdullah on 2026-12-26 (docs/phases/phase-2.5-report.md). Next: Phase 2.6 production setup, planned in docs/phases/phase-2.6.md, NOT approved yet
+Updated: 2026-12-26 PKT by Orchestrator (Phase 2.6 building)
+Current phase: 2.5 (release gate) complete and approved by Abdullah on 2026-12-26 (docs/phases/phase-2.5-report.md). Phase 2.6 production setup is being built: Abdullah said "start" on 2026-12-26 15:20 UTC (docs/phases/phase-2.6.md, progress in docs/phases/phase-2.6-plan.md). Not covered: accounts, production infrastructure, migrations and releases, anything paid
 Last tag: phase-2.5-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free GitHub; DECISIONS 2026-12-20)
 ## Done (by workstream, PR links)
@@ -64,5 +64,5 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 - Abdullah replaced the staging SUPABASE_SECRET_KEY on 2026-12-26. Run 51942414568: the key is accepted and used, 26 smoke tests pass, no errors in the web logs. The fallback to the legacy key is still in deploy-staging.yml (Phase 2.6, R1 drops it).
 - Waiting on Abdullah, not blocking the build: contact address for appeals and privacy, reviewed legal text, a message provider account.
 ## Next step
-1. Phase 2.6 has Abdullah's main answers (DECISIONS 2026-12-26: all of Pakistan, free sign-in by Google or e-mail code, free plans). Abdullah said "Wait for now" to building on 2026-12-26. Wait for approval to build, and for the open points in docs/phases/phase-2.6.md §5B.2. Until then: no code, accounts, Terraform apply or release.
+1. Phase 2.6 has Abdullah's main answers (DECISIONS 2026-12-26: all of Pakistan, free sign-in by Google or e-mail code, free plans). Building was approved on 2026-12-26 15:20 UTC: follow docs/phases/phase-2.6-plan.md. No accounts, Terraform apply or production release without Abdullah.
 2. Phase 3 only when Abdullah types "Start Phase 3".

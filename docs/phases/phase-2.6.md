@@ -1,6 +1,6 @@
 # Mahol Phase 2.6
 
-**Status: draft for Abdullah, 2026-12-26. Not approved: nothing here is built, bought or created yet.** Abdullah approved Phase 2.5 and chose production setup as the next step (docs/DECISIONS.md, 2026-12-26). Updated the same day with Abdullah's answers (§5B.2). **Building is not approved yet.**
+**Status: approved for building by Abdullah on 2026-12-26 15:20 UTC ("start").** Accounts, production infrastructure, migrations and releases, and anything paid still wait for Abdullah. Progress: `phase-2.6-plan.md`. Open points in §5B.2 go ahead on their defaults.
 
 Read with `docs/orchestration.md`, `docs/runbooks/deploy.md` and `docs/phases/phase-2.5-report.md` ("Known issues and debt"). Other docs only where a workstream names a §.
 
