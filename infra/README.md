@@ -28,7 +28,7 @@ Not built yet: `dns` (Cloudflare) because there is no domain, and Sentry project
 
 Each has its own Supabase and Vercel project. The only shared thing is the repository's branch protection, which the staging root owns.
 
-**Production** takes over the Supabase project made by hand, through an `import` block that reads `supabase_project_ref`. So the API keys exist before the first plan, and a missing ref is an error, not a second project. Everything else is new. `prevent_destroy` protects the Supabase and Vercel projects.
+**Production** takes over the Supabase project made by hand, through an `import` block that reads `supabase_project_ref`. So the API keys exist before the first plan, and a missing ref is an error, not a second project. The import works only while the project isn't in the state: another project (after a restore) needs `terraform state rm` first (`docs/runbooks/restore.md`, step 7). Everything else is new. `prevent_destroy` protects the Supabase and Vercel projects.
 
 **Staging** was made by hand and by CI, and this root only describes it. Applied without imports it would create a second one of everything. If it is ever applied, import first:
 

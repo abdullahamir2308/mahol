@@ -70,7 +70,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). For pro
 |---|---|---|---|---|
 | `SUPABASE_PROJECT_REF` | var | yes | yes | migrations, functions |
 | `SUPABASE_PLAN` | var | no | yes, `free` or `pro` | whether a release needs our own backup |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | no (in Vercel only) | reference copies for builds and tests |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | var | yes | no (in Vercel only) | reference copies; no workflow may read a key from here, because GitHub prints variables in its public logs |
 | `SUPABASE_ACCESS_TOKEN` | secret | yes | yes | `supabase link`, `db push`, `db query` (seed), Management API (staging Auth config), backups API |
 | `SUPABASE_DB_PASSWORD` | secret | yes | yes | `db push` |
 | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` | secret | yes | only `SUPABASE_SECRET_KEY` | server side only, never the client: tests, and the web app's runtime (OTP limits, sign-in allowance, account deletion). Staging checks that the database accepts `SUPABASE_SECRET_KEY` before each web deploy; `SUPABASE_SERVICE_ROLE_KEY` is no longer used by a deploy |
@@ -84,6 +84,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). For pro
 | `RATE_LIMIT_PEPPER` | secret | optional | required | key of the limiter's hashes, passed to the web app at deploy time |
 | `SEND_EMAIL_HOOK` (var), `SEND_EMAIL_HOOK_SECRET` (secret) | | optional; `on` needs the function and the secret | required, `on` | Auth's Send Email hook (`deploy.md`, "Send Email hook") |
 | `EMAIL_PROVIDER`, `EMAIL_FROM` (vars), `RESEND_API_KEY` (secret), `BREVO_API_KEY` (secret, only with `EMAIL_PROVIDER=brevo`) | | optional, `disabled` when unset | required | who sends the codes, from which address |
+| `STAGING_STAFF_OTP` | secret | recommended, 6 digits; without it staging's admin has the public test code (a warning) | never | the staff test number's code (`deploy.md`, "Staging demo data") |
 | `GOOGLE_CLIENT_ID` | var | optional | no (Terraform sets it in Auth and Vercel) | Google sign-in on staging |
 | `SEND_SMS_HOOK_SECRET` | secret | yes; without it the hook steps are skipped with a notice | only when `SEND_SMS_HOOK` is `on` | signs Auth's calls to the `send-sms` function; copied to the function and to Auth (`deploy.md`, "Send SMS hook") |
 | `SMS_HOOK_PROBE_PHONE` | secret | no | recommended when `SEND_SMS_HOOK` is `on`; without it Auth's hourly SMS limit stays 30 | the number of a production account of our own, for the direct call that proves the hook (`deploy.md`, "Hourly message limit") |
