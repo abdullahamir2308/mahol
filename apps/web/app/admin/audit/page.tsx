@@ -1,3 +1,4 @@
+import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { requireAdminSection } from "@/lib/admin/access";
 import { AUDIT_GROUPS, type AuditGroup } from "@/lib/admin/constants";
 import { shortId } from "@/lib/admin/format";
@@ -103,7 +104,7 @@ export default async function AuditPage({
                     </time>
                   </div>
                   <p className="text-meta text-muted">
-                    {t("by", { name: entry.actor?.name ?? tc("system") })}
+                    {withBdiName((name) => t("by", { name }), entry.actor?.name ?? tc("system"))}
                     {" · "}
                     {entry.targetId ? (
                       <span dir="ltr">{`${entry.targetType} ${shortId(entry.targetId)}`}</span>

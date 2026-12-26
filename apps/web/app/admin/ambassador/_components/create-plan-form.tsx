@@ -1,5 +1,6 @@
 "use client";
 
+import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { ChoiceCards, TextareaField } from "@/app/(shell)/create/_components/fields";
 import type { CategoryOption } from "@/app/(shell)/create/_components/plan-form";
 import {
@@ -211,7 +212,9 @@ export function CreatePlanForm({
         role="status"
         data-testid="create-success"
       >
-        <p className="text-heading">{t("success", { host: created.host })}</p>
+        <p className="text-heading">
+          {withBdiName((host) => t("success", { host }), created.host)}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Link
             href={`/p/${created.planId}`}
@@ -255,7 +258,7 @@ export function CreatePlanForm({
           >
             <div className="flex flex-col">
               <h2 id="host-heading" className="text-card-title">
-                {t("hostSelected", { name: host.name ?? t("hostPrivate") })}
+                {withBdiName((name) => t("hostSelected", { name }), host.name ?? t("hostPrivate"))}
               </h2>
               {host.phoneLast4 ? (
                 <p className="text-meta text-muted">{t("hostPhone", { last4: host.phoneLast4 })}</p>
@@ -312,7 +315,7 @@ export function CreatePlanForm({
                         className="flex min-h-11 w-full flex-col items-start rounded-card border border-line bg-surface p-3 text-start hover:bg-sand"
                       >
                         <span className="text-body font-medium">
-                          {option.name ?? t("hostPrivate")}
+                          <bdi>{option.name ?? t("hostPrivate")}</bdi>
                         </span>
                         {option.phoneLast4 ? (
                           <span className="text-meta text-muted">

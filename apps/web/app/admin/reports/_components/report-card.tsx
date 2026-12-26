@@ -1,6 +1,7 @@
 import { REPORT_ACTIONS, reportAgeMs, reportSlaState, type ReportAction } from "@mahol/core";
 import { Badge } from "@mahol/ui";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { contactInfo } from "@/app/(auth)/account-status/_lib/contact";
 import { personName } from "@/lib/admin/format";
 import type { Locale } from "@mahol/i18n";
@@ -78,7 +79,9 @@ export async function ReportCard({
       </div>
 
       <p className="text-meta text-muted">
-        {report.reporter ? t("reportedBy", { name: nameOf(report.reporter) }) : t("keywordFlag")}
+        {report.reporter
+          ? withBdiName((name) => t("reportedBy", { name }), nameOf(report.reporter))
+          : t("keywordFlag")}
       </p>
 
       {report.details ? (
@@ -93,7 +96,7 @@ export async function ReportCard({
           {report.targetType === "user" ? (
             target ? (
               <span>
-                {nameOf(target)}
+                <bdi>{nameOf(target)}</bdi>
                 <span className="block text-meta text-muted">
                   {t("personMeta", {
                     role: ta(`roles.${target.role}`),
@@ -110,13 +113,13 @@ export async function ReportCard({
               <span>
                 {plan.title}
                 <span className="block text-meta text-muted">
-                  {t("planBy", {
-                    host:
-                      personName({
-                        first_name: plan.host_first_name,
-                        last_initial: plan.host_last_initial,
-                      }) ?? unknown,
-                  })}
+                  {withBdiName(
+                    (host) => t("planBy", { host }),
+                    personName({
+                      first_name: plan.host_first_name,
+                      last_initial: plan.host_last_initial,
+                    }) ?? unknown,
+                  )}
                 </span>
                 <span className="block text-meta text-muted">
                   {t("planMeta", {
@@ -147,7 +150,9 @@ export async function ReportCard({
             )
           ) : null}
         </Fact>
-        <Fact label={t("offenderLabel")}>{offenderName ?? t("noOffender")}</Fact>
+        <Fact label={t("offenderLabel")}>
+          <bdi>{offenderName ?? t("noOffender")}</bdi>
+        </Fact>
       </dl>
 
       {report.status === "open" ? (
@@ -178,7 +183,10 @@ export async function ReportCard({
           <p className="text-muted">
             {report.handledAt
               ? report.handledBy
-                ? t("handled", { when: when(report.handledAt), name: nameOf(report.handledBy) })
+                ? withBdiName(
+                    (name) => t("handled", { when: when(report.handledAt!), name }),
+                    nameOf(report.handledBy),
+                  )
                 : t("handledSystem", { when: when(report.handledAt) })
               : null}
           </p>

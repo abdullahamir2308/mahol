@@ -1,3 +1,4 @@
+import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { requireAdminSection } from "@/lib/admin/access";
 import { personName } from "@/lib/admin/format";
 import { loadCities } from "@/lib/admin/queries";
@@ -95,13 +96,13 @@ export default async function PlansPage({
                   </Badge>
                 </div>
                 <p className="text-meta text-muted">
-                  {t("hostedBy", {
-                    host:
-                      personName({
-                        first_name: row.host_first_name,
-                        last_initial: row.host_last_initial,
-                      }) ?? tc("unknownPerson"),
-                  })}
+                  {withBdiName(
+                    (host) => t("hostedBy", { host }),
+                    personName({
+                      first_name: row.host_first_name,
+                      last_initial: row.host_last_initial,
+                    }) ?? tc("unknownPerson"),
+                  )}
                   {cityName.get(row.city_id) ? ` · ${cityName.get(row.city_id)}` : null}
                 </p>
                 <p className="text-meta text-muted">
