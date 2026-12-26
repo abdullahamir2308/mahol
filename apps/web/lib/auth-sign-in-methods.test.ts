@@ -38,8 +38,10 @@ describe("loadSignInMethods", () => {
     expect((await load({ ...all, google: false }, READY, ID)).googleClientId).toBeNull();
   });
 
-  it("never leaves the page empty", async () => {
-    expect(await load(null, null)).toMatchObject({ phone: true, email: false });
+  it("offers no phone form that Auth didn't confirm", async () => {
+    const none = { phone: false, email: false, googleClientId: null };
+    expect(await load(null, null)).toMatchObject(none);
+    expect(await load({ phone: false, email: false, google: false }, null, ID)).toMatchObject(none);
     expect(await load(null, READY)).toMatchObject({ phone: false, email: true });
   });
 });

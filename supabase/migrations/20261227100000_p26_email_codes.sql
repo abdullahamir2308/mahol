@@ -4,6 +4,9 @@
 -- As for text messages (20261226100000, 20261226130000): Supabase Auth's own address for codes can be called
 -- by anyone, so the Send Email hook (supabase/functions/send-email) sends only what request_email_code
 -- announced. What is different:
+--  * An announcement is tied to one request by a random value (the permit). Our server gives its hash to
+--    request_email_code and the value itself to Auth, inside the redirect address; Auth hands that to the hook.
+--    So a stranger who asks Auth for the same address at the same moment uses nothing up.
 --  * The place in the daily limit is taken when our server asks, before the sign-up limits are touched, and
 --    both happen in one transaction. So a full day uses up no sign-up place, and an address that may not join
 --    uses up no place in the day.
@@ -38,6 +41,8 @@ grant update (email_sends_per_day, email_sends_kept_for_members, email_sends_per
 -- =============================================================================================
 create table private.email_send_allowances (
   email_hash bytea primary key check (octet_length(email_hash) = 32),
+  -- SHA-256 of the random value that came with the request.
+  permit_hash bytea not null check (octet_length(permit_hash) = 32),
   new_account boolean not null,
   -- The language of the page the person asked on. Auth knows it for new accounts only.
   locale text not null check (locale in ('en', 'ur')),
@@ -152,9 +157,11 @@ revoke all on function private.email_send_problem(boolean, bytea) from public, a
 -- Service role only, after Turnstile and the request limits, right before signInWithOtp. In one transaction:
 -- room in the day and month, then reserve_email_signup, then the allowance. {allowed, new_account, reason}:
 -- the reasons of reserve_email_signup, plus daily_limit, monthly_limit and not_configured.
+-- p_permit_hash: SHA-256 (hex) of the random value our server puts into the redirect address.
+-- A banned address gets signup_closed while sign-up is by invite, as any stranger does.
 -- One at a time from the lock to the commit, so parallel calls can't pass the limit. A wait longer than a
 -- second is an error, so nothing is sent.
-create function public.request_email_code(p_email text, p_connection text, p_locale text default 'en')
+create function public.request_email_code(p_email text, p_connection text, p_permit_hash text, p_locale text default 'en')
 returns jsonb
 language plpgsql
 security definer
@@ -168,6 +175,9 @@ declare
   v_problem text;
   v_reserved jsonb;
 begin
+  if p_permit_hash is null or p_permit_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'p_permit_hash must be a SHA-256 in hex';
+  end if;
   if private.email_normalised(v_email) is null then
     return jsonb_build_object('allowed', false, 'new_account', false, 'reason', 'invalid_email');
   end if;
@@ -183,11 +193,16 @@ begin
     return jsonb_build_object('allowed', false, 'new_account', v_new, 'reason', v_problem);
   end if;
   v_reserved := public.reserve_email_signup(v_email, p_connection);
+  if v_reserved ->> 'reason' = 'blocked'
+     and not coalesce((select s.public_signup from public.app_settings s where s.id), false) then
+    return v_reserved || '{"reason": "signup_closed"}'::jsonb;
+  end if;
   if v_reserved -> 'allowed' = 'true'::jsonb then
-    insert into private.email_send_allowances as a (email_hash, new_account, locale, expires_at)
-    values (v_hash, v_new, case when p_locale = 'ur' then 'ur' else 'en' end, clock_timestamp() + interval '1 minute')
+    insert into private.email_send_allowances as a (email_hash, permit_hash, new_account, locale, expires_at)
+    values (v_hash, decode(p_permit_hash, 'hex'), v_new, case when p_locale = 'ur' then 'ur' else 'en' end,
+            clock_timestamp() + interval '1 minute')
     on conflict (email_hash) do update
-      set new_account = excluded.new_account, locale = excluded.locale, expires_at = excluded.expires_at;
+      set permit_hash = excluded.permit_hash, new_account = excluded.new_account, locale = excluded.locale, expires_at = excluded.expires_at;
   end if;
   return v_reserved;
 end;
@@ -197,9 +212,11 @@ $$;
 -- 4. The Send Email hook asks (supabase/functions/send-email)
 -- =============================================================================================
 -- Service role only. Uses up the allowance: send only when allowed and not replayed.
+-- p_permit_hash: SHA-256 (hex) of the value in the event's redirect address, or NULL. Another one, or none,
+-- uses nothing up.
 -- {allowed, reason, locale, new_account, replayed}. Every message that wasn't announced gets no_allowance,
 -- whatever kind it is and whether the address has an account or not.
-create function public.consume_email_send_allowance(p_user jsonb, p_action text, p_webhook_id text, p_sender text)
+create function public.consume_email_send_allowance(p_user jsonb, p_action text, p_webhook_id text, p_sender text, p_permit_hash text)
 returns jsonb
 language plpgsql
 security definer
@@ -210,6 +227,7 @@ declare
   v_webhook_id text := btrim(coalesce(p_webhook_id, ''));
   v_email text := btrim(coalesce(p_user ->> 'email', ''));
   v_hash bytea := private.email_send_hash(v_email);
+  v_permit bytea := case when p_permit_hash ~ '^[0-9a-f]{64}$' then decode(p_permit_hash, 'hex') end;
   v_seen private.email_hook_decisions;
   v_allowance private.email_send_allowances;
   v_allowed boolean := false;
@@ -245,10 +263,11 @@ begin
   elsif p_action in ('signup', 'magiclink')
         and btrim(coalesce(p_user ->> 'new_email', '')) = '' and btrim(coalesce(p_user ->> 'email_change', '')) = ''
         -- Looked at without the lock: calls that nobody announced never wait for it.
-        and exists (select 1 from private.email_send_allowances a where a.email_hash = v_hash and a.expires_at > clock_timestamp()) then
+        and exists (select 1 from private.email_send_allowances a 
+                     where a.email_hash = v_hash and a.permit_hash = v_permit and a.expires_at > clock_timestamp()) then
     perform pg_advisory_xact_lock(hashtextextended('email_send_cap', 0));
     delete from private.email_send_allowances a
-     where a.email_hash = v_hash and a.expires_at > clock_timestamp()
+     where a.email_hash = v_hash and a.permit_hash = v_permit and a.expires_at > clock_timestamp()
     returning * into v_allowance;
     if found then
       -- The place was taken when we asked. Again only for a limit that was lowered since (0 = stop).
@@ -261,6 +280,9 @@ begin
         values ((clock_timestamp() at time zone 'utc')::date, v_allowance.new_account::int, (not v_allowance.new_account)::int)
         on conflict (day) do update
           set new_accounts = d.new_accounts + excluded.new_accounts, members = d.members + excluded.members;
+        -- The permission to create the account ends with the code that was sent (section 5).
+        update private.signup_attempts a set permit_expires_at = null
+         where v_allowance.new_account and a.identity_hash = private.signup_hash('email', v_email);
       end if;
     end if;
   end if;
@@ -309,7 +331,29 @@ end;
 $$;
 
 -- =============================================================================================
--- 5. What the sign-in page may offer
+-- 5. The sign-up hook no longer uses up the permission to create an account
+-- =============================================================================================
+-- Auth asks it before the account exists and outside its transaction, for a stranger's call too, so a stranger
+-- could use up the owner's permission. The Send Email hook is asked inside the transaction and knows the permit:
+-- it ends the permission, and when it refuses, Auth undoes the new account. Only this statement of the function
+-- changes, whatever else an earlier migration changed in it.
+do $do$
+declare
+  v_old constant text := 'update private.signup_attempts a set permit_expires_at = null';
+  v_definition text := pg_get_functiondef('private.hook_before_user_created(jsonb)'::regprocedure);
+begin
+  if (length(v_definition) - length(replace(v_definition, v_old, ''))) / length(v_old) <> 1 then
+    raise exception 'private.hook_before_user_created is not the function this migration knows';
+  end if;
+  v_definition := replace(v_definition, v_old, 'perform 1 from private.signup_attempts a');
+  v_definition := replace(v_definition, 'The permit is used up here, by one caller only (row lock).',
+                          'The permit is used up by the Send Email hook (consume_email_send_allowance).');
+  execute v_definition;
+end
+$do$;
+
+-- =============================================================================================
+-- 6. What the sign-in page may offer
 -- =============================================================================================
 -- Everyone. {"invite_only": boolean, "email_codes": boolean}. email_codes: the hook function has run here with
 -- a real sender. Whether e-mail sign-in is on in Auth, the page asks Auth itself.
@@ -326,18 +370,18 @@ as $$
       and coalesce((select e.name <> 'disabled' from private.email_sender e where e.id), false));
 $$;
 
-revoke all on function public.request_email_code(text, text, text) from public, anon, authenticated;
-revoke all on function public.consume_email_send_allowance(jsonb, text, text, text) from public, anon, authenticated;
+revoke all on function public.request_email_code(text, text, text, text) from public, anon, authenticated;
+revoke all on function public.consume_email_send_allowance(jsonb, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.return_email_send(text, text) from public, anon, authenticated;
 revoke all on function public.get_sign_in_options() from public;
-grant execute on function public.request_email_code(text, text, text) to service_role;
-grant execute on function public.consume_email_send_allowance(jsonb, text, text, text) to service_role;
+grant execute on function public.request_email_code(text, text, text, text) to service_role;
+grant execute on function public.consume_email_send_allowance(jsonb, text, text, text, text) to service_role;
 grant execute on function public.return_email_send(text, text) to service_role;
 grant execute on function public.get_sign_in_options() to anon, authenticated, service_role;
 
-comment on function public.request_email_code(text, text, text) is
+comment on function public.request_email_code(text, text, text, text) is
   'Service role only, right before asking Auth for an e-mail code. Checks the daily and monthly limit, then reserve_email_signup, then announces one send for a minute. {allowed, new_account, reason}.';
-comment on function public.consume_email_send_allowance(jsonb, text, text, text) is
+comment on function public.consume_email_send_allowance(jsonb, text, text, text, text) is
   'Service role only, called by the Send Email hook. Uses up the allowance. {allowed, reason, locale, new_account, replayed}: send only when allowed and not replayed.';
 comment on function public.return_email_send(text, text) is
   'Service role only, called by the Send Email hook when the sender refused the message. Gives the place back; daily_limit and monthly_limit also stop codes until the next UTC day.';
@@ -345,7 +389,7 @@ comment on function public.get_sign_in_options() is
   'Public: whether sign-up is by invite only, and whether codes by e-mail can be sent here.';
 
 -- =============================================================================================
--- 6. Cleanup
+-- 7. Cleanup
 -- =============================================================================================
 create function private.cleanup_email_codes(p_now timestamptz default now())
 returns integer

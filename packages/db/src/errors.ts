@@ -34,6 +34,8 @@ export const RPC_ERROR_CODES = [
   "phone_check_unavailable",
   // Phase 2.5: the kept number was hashed with a key that no longer exists, so it can't be banned.
   "phone_hash_outdated",
+  // Phase 2.6: admin_ban_with_linked with an account that isn't on the mailbox (any more). Nobody was banned.
+  "linked_account_gone",
   // Phase 2.5: accepting a version that is no longer current; opening sign-up on placeholder text.
   "legal_version_outdated",
   "legal_placeholder",

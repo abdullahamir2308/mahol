@@ -51,16 +51,18 @@ function unwrap<T>(res: {
 /**
  * SERVICE ROLE, server only: after Turnstile and the request limits, right before `signInWithOtp`. Ask for a
  * code only when `allowed`. Includes `reserve_email_signup`, so call only this. `ip` is the visitor's.
+ * `permitHash`: SHA-256 (hex) of the random value that goes to Auth in `emailRedirectTo` as `?permit=`.
  */
 export async function requestEmailCode(
   serviceClient: MaholClient,
-  args: { email: string; ip: string | null; locale: "en" | "ur" },
+  args: { email: string; ip: string | null; locale: "en" | "ur"; permitHash: string },
 ): Promise<EmailCodePermission> {
   return unwrap<EmailCodePermission>(
     await serviceClient.rpc("request_email_code", {
       p_email: args.email,
       // NULL counts as one shared, unknown connection.
       p_connection: args.ip as string,
+      p_permit_hash: args.permitHash,
       p_locale: args.locale,
     }),
   );
@@ -69,7 +71,14 @@ export async function requestEmailCode(
 /** SERVICE ROLE, for the Send Email hook. `user` is the hook event's user object, unchanged. */
 export async function consumeEmailSendAllowance(
   serviceClient: MaholClient,
-  args: { user: unknown; action: string; webhookId: string; sender: string },
+  args: {
+    user: unknown;
+    action: string;
+    webhookId: string;
+    sender: string;
+    /** SHA-256 (hex) of the `permit` in the event's `redirect_to`; null when it has none. */
+    permitHash: string | null;
+  },
 ): Promise<EmailSendDecision> {
   return unwrap<EmailSendDecision>(
     await serviceClient.rpc("consume_email_send_allowance", {
@@ -77,6 +86,7 @@ export async function consumeEmailSendAllowance(
       p_action: args.action,
       p_webhook_id: args.webhookId,
       p_sender: args.sender,
+      p_permit_hash: args.permitHash as string,
     }),
   );
 }

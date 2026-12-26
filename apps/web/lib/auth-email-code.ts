@@ -10,12 +10,15 @@
  *   5. Supabase Auth signInWithOtp                   200 / mapped Auth error
  *
  * Step 4 is what tells our request apart from a direct call to Supabase's own /auth/v1/otp: the Send Email
- * hook (supabase/functions/send-email) delivers a code only when it finds, and uses up, that permission.
+ * hook (supabase/functions/send-email) delivers a code only when it finds, and uses up, that permission. The
+ * permission belongs to this one request: a random value, the permit, travels to the hook inside the redirect
+ * address, and the database knows its hash. Nobody ever opens that address: the e-mail has no link.
  *
  * Nothing touches the database before Turnstile has passed. Every dependency is injected, so this is
  * unit-tested without the network. No log line ever holds the address.
  */
 import { EMAIL_CODE_RATE_LIMITS, emailCodeRequestBodySchema, emailLimitSubject } from "@mahol/core";
+import { createHash, randomBytes } from "node:crypto";
 import type { EmailCodePermission, EmailCodeReason } from "@mahol/db";
 import { authErrorCode, type AuthErrorCode } from "./auth-errors";
 import type { TurnstileResult } from "./auth-turnstile";
@@ -42,6 +45,7 @@ export interface EmailCodeDeps {
         email: string;
         ip: string | null;
         locale: "en" | "ur";
+        permitHash: string;
       }) => Promise<EmailCodePermission>)
     | null;
   ip: string | null;
@@ -49,7 +53,11 @@ export interface EmailCodeDeps {
     email: string;
     shouldCreateUser: boolean;
     locale: "en" | "ur";
+    /** For Auth's `emailRedirectTo`. Holds the permit: never log it. */
+    redirectTo: string;
   }) => Promise<{ error: unknown }>;
+  /** The site's address, as Auth knows it (its site_url or redirect allow-list). */
+  siteUrl: string;
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
@@ -67,7 +75,9 @@ const REFUSALS: Record<
 > = {
   invalid_email: [400, "invalid_email"],
   email_not_accepted: [403, "email_not_accepted"],
-  blocked: [403, "email_blocked"],
+  // The words of any code that couldn't be sent, with whom to write to: never "you are banned" to somebody
+  // who hasn't proved that the address is theirs.
+  blocked: [502, "email_failed"],
   signup_closed: [403, "signup_closed"],
   signup_limit: [429, "signup_limit"],
   email_limit: [429, "signup_limit"],
@@ -143,9 +153,15 @@ export async function handleEmailCodeRequest(
     deps.log("auth.email.permission_unconfigured", {});
     return fail(503, "unavailable");
   }
+  const permit = randomBytes(32).toString("base64url");
   let permission: EmailCodePermission;
   try {
-    permission = await deps.permission({ email, ip: deps.ip, locale });
+    permission = await deps.permission({
+      email,
+      ip: deps.ip,
+      locale,
+      permitHash: createHash("sha256").update(permit).digest("hex"),
+    });
   } catch {
     // Not the error text: a database message may quote the address.
     deps.log("auth.email.permission_error", {});
@@ -165,7 +181,12 @@ export async function handleEmailCodeRequest(
 
   let sent: { error: unknown };
   try {
-    sent = await deps.sendOtp({ email, shouldCreateUser: permission.new_account, locale });
+    sent = await deps.sendOtp({
+      email,
+      shouldCreateUser: permission.new_account,
+      locale,
+      redirectTo: `${deps.siteUrl}/?permit=${permit}`,
+    });
   } catch (error) {
     sent = { error };
   }

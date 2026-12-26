@@ -82,7 +82,7 @@ Still open:
 
 *Code by e-mail (the second choice)*
 
-- For people without Google, and for built-in browsers. Six digits, typed into the page. No link, because mail apps open links in the wrong browser.
+- For people without Google, and for built-in browsers. Eight digits (docs/DECISIONS.md, 2026-12-26), typed into the page. No link, because mail apps open links in the wrong browser.
 - **Supabase's own sender is not usable:** 2 e-mails an hour on every plan. We need a sender:
 
 | | Resend free | Brevo free |

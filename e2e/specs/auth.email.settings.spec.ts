@@ -96,7 +96,7 @@ for (const locale of ["en", "ur"] as const) {
     const digits = await codeFor(email);
     expect((await mailsTo(email))[0]?.Subject).toContain(brand.name);
 
-    await code.fill(digits === "000000" ? "000001" : "000000");
+    await code.fill(digits === "00000000" ? "00000001" : "00000000");
     await expect(page.locator('#main form [role="alert"]')).toContainText(
       words(auth.errors.invalid_email_code),
     );
@@ -115,6 +115,8 @@ for (const locale of ["en", "ur"] as const) {
     await askForCode(page, email);
     const closed = page.getByTestId("signup-closed");
     await expect(closed).toContainText(words(auth.signIn.closedTitle), { timeout: 15_000 });
+    // Focus moves to the heading of the new page.
+    await expect(closed.getByRole("heading")).toBeFocused();
     await expectNoSeriousA11yViolations(page, `no invite, ${locale}`);
     expect(await sql("select id from auth.users where email = $1", [email])).toEqual([]);
     expect(await mailsTo(email)).toEqual([]);
@@ -122,6 +124,36 @@ for (const locale of ["en", "ur"] as const) {
 
     await closed.getByRole("button").click();
     await expect(page.locator('input[name="email"]')).toHaveValue(email);
+  });
+
+  test(`${locale}: a banned address reads what anybody whose code can't be sent reads`, async ({
+    page,
+  }) => {
+    const email = address(`banned.${locale}`);
+    const block = "phone_hash = private.identity_hash('email', $1)";
+    await sql(
+      "insert into private.phone_blocks (phone_hash, kind, reason) values (private.identity_hash('email', $1), 'email', 'banned')",
+      [email],
+    );
+    try {
+      // By invite only: the same page as for a stranger, which says where to ask.
+      await open(page, locale);
+      await askForCode(page, email);
+      const closed = page.getByTestId("signup-closed");
+      await expect(closed).toContainText(words(auth.signIn.closedTitle), { timeout: 15_000 });
+      await expect(closed.getByTestId("contact-placeholder")).toBeVisible();
+      await sql("update public.app_settings set public_signup = true");
+      await closed.getByRole("button").click();
+      await askForCode(page, email);
+      await expect(page.locator('#main form [role="alert"]')).toContainText(
+        words(auth.errors.email_failed).split("{contact}")[0]!.trim(),
+        { timeout: 15_000 },
+      );
+      expect(await mailsTo(email)).toEqual([]);
+    } finally {
+      await sql("update public.app_settings set public_signup = false");
+      await sql(`delete from private.phone_blocks where ${block}`, [email]);
+    }
   });
 
   test(`${locale}: when the day's codes are used up the page says so, and members still sign in`, async ({

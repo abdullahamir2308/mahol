@@ -20,14 +20,17 @@ const service = createClient<Database>(apiUrl, serviceRoleKey, noSession);
 const run = randomUUID().slice(0, 8);
 const address = (n: number) => `parallel-${run}-${n}@gmail.com`;
 
+const permitHash = "a".repeat(64);
+
 const ask = (email: string) =>
-  requestEmailCode(service, { email, ip: "198.51.100.7", locale: "en" });
-const hook = (email: string) =>
+  requestEmailCode(service, { email, ip: "198.51.100.7", locale: "en", permitHash });
+const hook = (email: string, permit: string | null = permitHash) =>
   consumeEmailSendAllowance(service, {
     user: { email },
     action: "signup",
     webhookId: `wh_${randomUUID()}`,
     sender: "test",
+    permitHash: permit,
   });
 
 async function clean() {
@@ -59,7 +62,7 @@ describe("codes by e-mail, all at once", () => {
     // Each is sent, some while others still ask: the sum never passes the limit.
     const allowed = answers.flatMap((a, n) => (a.allowed ? [address(n)] : []));
     const [sent, late] = await Promise.all([
-      Promise.all(allowed.map(hook)),
+      Promise.all(allowed.map((email) => hook(email))),
       Promise.all(Array.from({ length: 10 }, (_, n) => ask(address(100 + n)))),
     ]);
     expect(sent.every((d) => d.allowed)).toBe(true);
@@ -74,6 +77,24 @@ describe("codes by e-mail, all at once", () => {
     expect(decisions.filter((d) => d.reason === "no_allowance")).toHaveLength(19);
   });
 
+  it("strangers calling at the same moment never use the permission up", async () => {
+    for (let n = 0; n < 10; n++) {
+      expect((await ask(address(n))).allowed).toBe(true);
+      const strangers = (count: number) =>
+        Array.from({ length: count }, (_, i) =>
+          hook(address(n), i % 2 ? null : "b".repeat(64)).then((d) => d.allowed),
+        );
+      const [before, owner, after] = await Promise.all([
+        Promise.all(strangers(10)),
+        hook(address(n)),
+        Promise.all(strangers(10)),
+      ]);
+      expect([...before, ...after]).not.toContain(true);
+      expect(owner.allowed).toBe(true);
+      await clean();
+    }
+  });
+
   it("direct calls never wait for the limit's lock", async () => {
     await sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtextextended('email_send_cap', 0))`;
@@ -84,7 +105,7 @@ describe("codes by e-mail, all at once", () => {
   it("only the server may ask; the page's options are public", async () => {
     const anon = createClient<Database>(apiUrl, anonKey, noSession);
     await expect(
-      requestEmailCode(anon, { email: address(3), ip: null, locale: "en" }),
+      requestEmailCode(anon, { email: address(3), ip: null, locale: "en", permitHash }),
     ).rejects.toThrow();
     expect(await getSignInOptions(anon)).toEqual({ invite_only: false, email_codes: true });
   });

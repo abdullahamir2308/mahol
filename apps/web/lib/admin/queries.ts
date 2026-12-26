@@ -3,6 +3,7 @@ import {
   type ReportStatusFilter,
   type ReportTargetType,
   type ReportTiming,
+  type SignupLimits,
   type SlaSummary,
 } from "@mahol/core";
 import { adminEvidenceStatus, toMaholDbError, type Database, type MaholClient } from "@mahol/db";
@@ -438,6 +439,31 @@ export async function loadBanLinkedAccounts(client: MaholClient): Promise<boolea
     .maybeSingle();
   if (error) fail(error);
   return data ? data.ban_linked_accounts : null;
+}
+
+export interface AccountSettings {
+  hostsNeedCheckedId: boolean;
+  signupLimits: SignupLimits;
+}
+
+/** Phase 2.6: who may host, and how many new accounts an hour. Admins only (RLS). */
+export async function loadAccountSettings(client: MaholClient): Promise<AccountSettings> {
+  const { data, error } = await client
+    .from("app_settings")
+    .select(
+      "hosts_need_checked_id, signups_per_hour, email_signups_per_hour, signups_per_connection_per_hour",
+    )
+    .eq("id", true)
+    .single();
+  if (error) fail(error);
+  return {
+    hostsNeedCheckedId: data.hosts_need_checked_id,
+    signupLimits: {
+      total: data.signups_per_hour,
+      email: data.email_signups_per_hour,
+      connection: data.signups_per_connection_per_hour,
+    },
+  };
 }
 
 export async function loadRateLimitOverrides(client: MaholClient): Promise<unknown> {

@@ -128,7 +128,7 @@ test.describe("a kept copy of what an account left behind", () => {
     await expect(preview.getByTestId("notice-preview-item")).toHaveCount(0);
     await expect(preview).toContainText("Their account is deleted, so there is no one to tell.");
     await expect(preview).toContainText(
-      "Their phone number is blocked from joining again until an admin lifts the block.",
+      "Their phone number, e-mail address and Google account are blocked from joining again until an admin lifts the block.",
     );
     // A moderator can't read the setting, so the sentence says it applies unless an admin switched it off.
     await expect(preview.getByTestId("notice-linked")).toContainText(
@@ -220,7 +220,7 @@ test.describe.serial("a banned number, and the admin who can lift the block", ()
       const preview = await chooseAction(dialog, "ban");
       // An admin reads the real setting (on by default): a linked live account is banned too.
       await expect(preview.getByTestId("notice-linked")).toContainText(
-        "If they have already joined again with the same number, that account is banned too.",
+        "If they have already joined again with one of these, that account is banned too.",
       );
       await expect(preview.getByTestId("notice-linked")).not.toContainText("unless");
       await saveDecision(adminPage, dialog);

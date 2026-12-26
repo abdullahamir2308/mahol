@@ -262,6 +262,10 @@ export function CreatePlanForm({
               </h2>
               {host.phoneLast4 ? (
                 <p className="text-meta text-muted">{t("hostPhone", { last4: host.phoneLast4 })}</p>
+              ) : host.emailHint ? (
+                <bdi dir="ltr" className="text-meta text-muted">
+                  {host.emailHint}
+                </bdi>
               ) : null}
               {host.nameHidden ? (
                 <p className="text-meta text-muted">{t("hostPrivateNote")}</p>
@@ -286,7 +290,7 @@ export function CreatePlanForm({
                 hint={t("hostSearchHint")}
                 type="search"
                 autoComplete="off"
-                maxLength={60}
+                maxLength={254}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 className="sm:flex-1"
@@ -321,6 +325,10 @@ export function CreatePlanForm({
                           <span className="text-meta text-muted">
                             {t("hostPhone", { last4: option.phoneLast4 })}
                           </span>
+                        ) : option.emailHint ? (
+                          <bdi dir="ltr" className="text-meta text-muted">
+                            {option.emailHint}
+                          </bdi>
                         ) : null}
                       </button>
                     </li>

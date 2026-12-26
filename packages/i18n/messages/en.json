@@ -24,8 +24,8 @@
       "googleLabel": "Continue with Google",
       "or": "or",
       "emailLabel": "Email address",
-      "emailHint": "We'll email you a 6-digit code.",
-      "sentToEmail": "We sent a 6-digit code to <ltr>{email}</ltr>. It can take a minute. Check your spam folder too.",
+      "emailHint": "We'll email you an 8-digit code.",
+      "sentToEmail": "We sent an 8-digit code to <ltr>{email}</ltr>. It can take a minute. Check your spam folder too.",
       "changeEmail": "Change email address",
       "usePhone": "Use a phone number",
       "otherWays": "Other ways to sign in",
@@ -37,7 +37,11 @@
       "closedTitle": "You're not on the invite list yet",
       "closedBody": "{brand} is invite-only for now, and we found no invite for this address. If you were invited, use the address your invite was for. We haven't created an account.",
       "closedAgain": "Try another address",
-      "closedHome": "Back to the start page"
+      "closedHelp": "Need help? Write to {contact}.",
+      "closedHome": "Back to the start page",
+      "unavailableTitle": "Sign-in isn't available right now",
+      "unavailableBody": "This is on our side. Please try again in a few minutes.",
+      "unavailableRetry": "Try again"
     },
     "errors": {
       "invalid_phone": "Enter a valid mobile number.",
@@ -50,14 +54,14 @@
       "unknown": "Something went wrong. Please try again.",
       "invalid_email": "Enter a valid email address.",
       "invalid_email_code": "That code is wrong or has expired. Check the newest email, or ask for a new code.",
-      "email_failed": "We couldn't send the email. Check the address or try again later.",
+      "email_failed": "We couldn't send a code to this address. Check it, or try again later. Need help? Write to {contact}.",
+      "email_verify_failed": "We couldn't sign you in with this address. Use the address you normally use, or try again tomorrow. Need help? Write to {contact}.",
       "email_day_limit": "No more email codes today. Try again tomorrow.",
       "email_day_limit_google": "No more email codes today. Use Google, or try again tomorrow.",
       "email_month_limit": "We can't send email codes right now. Try again in a few days.",
       "email_month_limit_google": "We can't send email codes right now. Use Google, or try again in a few days.",
       "signup_limit": "Many people are joining right now. Try again in an hour.",
       "email_not_accepted": "{brand} doesn't accept temporary email addresses. Use your own.",
-      "email_blocked": "This address can't be used to join {brand}. For help, write to {contact}.",
       "google_failed": "Google sign-in didn't work. Try again, or use another way below.",
       "google_unavailable": "Google sign-in didn't load. Check your connection and reload the page.",
       "invalid_account": "This Google account can't be used. Its email address isn't confirmed."
@@ -1097,7 +1101,8 @@
       "users": "Users",
       "plans": "Plans",
       "settings": "Settings",
-      "ambassador": "Ambassador tools"
+      "ambassador": "Ambassador tools",
+      "invites": "Invites"
     },
     "roles": {
       "user": "User",
@@ -1159,7 +1164,12 @@
       "reason_has_number": "The reason can't hold a phone number or a date (8 or more digits in a row).",
       "phone_check_unavailable": "The number check isn't available right now. Try again later, or tell the team.",
       "unknown": "Something went wrong. Please try again.",
-      "network": "No connection. Check your internet and try again."
+      "network": "No connection. Check your internet and try again.",
+      "invalid_email": "Enter a full e-mail address, for example name@example.com.",
+      "reason_has_contact": "The reason can't hold an e-mail address, a phone number or a date (8 or more digits in a row).",
+      "email_limit_not_lower": "The e-mail limit must be lower than the total, so that places are left for Google.",
+      "host_check_required": "This host's ID hasn't been checked yet, so their plans can't be published.",
+      "linked_account_gone": "One of the other accounts you ticked was deleted meanwhile, so nobody was banned. Reload the page and try again."
     },
     "planErrors": {
       "category_required": "Choose what kind of plan this is.",
@@ -1326,7 +1336,10 @@
         "cities": "Cities",
         "categories": "Categories",
         "app_settings": "App switches",
-        "profiles": "Profile edits"
+        "profiles": "Profile edits",
+        "email_invite": "E-mail invites",
+        "email_block": "E-mail blocks",
+        "phone_block": "Number blocks"
       },
       "empty": "No entries yet.",
       "by": "By {name}",
@@ -1372,12 +1385,12 @@
     },
     "users": {
       "title": "Users",
-      "searchLabel": "Name, last 4 digits of the phone, or id",
+      "searchLabel": "Name, last 4 digits of the phone, e-mail address, or id",
       "roleLabel": "Role",
       "statusLabel": "Status",
       "anyRole": "Any role",
       "anyStatus": "Any status",
-      "hint": "Type at least part of a name, or the last 4 digits of a phone number.",
+      "hint": "Type at least part of a name, a full e-mail address, or the last 4 digits of a phone number.",
       "results": "{count, plural, =0 {No people found} one {# person} other {# people}}",
       "empty": "No one matches. Try fewer letters or clear the filters.",
       "phoneEnding": "Phone ending {last4}",
@@ -1396,7 +1409,8 @@
       "roleField": "New role",
       "roleSubmit": "Save role",
       "roleDone": "Role updated.",
-      "staffNeedsAdmin": "Staff accounts can only be changed by an admin."
+      "staffNeedsAdmin": "Staff accounts can only be changed by an admin.",
+      "emailEmpty": "No account has this e-mail address."
     },
     "plans": {
       "title": "Plans",
@@ -1448,9 +1462,9 @@
         "done": "Limits saved."
       },
       "linkedBan": {
-        "title": "Bans on a phone number",
-        "description": "When a person who deleted their account is banned, their number is blocked. With this on, the account that now uses that number is banned too. Moderators, admins and you are never banned this way.",
-        "label": "Also ban the account that uses the number now",
+        "title": "Bans on a number or address",
+        "description": "When a person who deleted their account is banned, their number, e-mail address and Google account are blocked. With this on, the account that now uses one of them is banned too. Moderators, admins and you are never banned this way.",
+        "label": "Also ban the account that uses one of them now",
         "on": "On",
         "off": "Off",
         "done": "Setting saved."
@@ -1458,13 +1472,49 @@
       "phoneBlock": {
         "title": "Lift a number block",
         "intro": "A banned number can't join {brand} until you lift its block, for example when a SIM was reissued to someone else. Lifting is saved in the audit log, without the number.",
-        "phoneLabel": "Phone number with country code",
-        "phoneHint": "For example +92 300 1234567",
+        "valueLabel": "Phone number with country code",
+        "valueHint": "For example +92 300 1234567",
         "reasonLabel": "Reason",
         "reasonHint": "Saved in the audit log. Don't write a phone number or a date here.",
         "submit": "Lift block",
         "lifted": "Block lifted. This number can join again.",
         "notBlocked": "That number wasn't blocked."
+      },
+      "hostCheck": {
+        "title": "Who can host",
+        "description": "With this on, a plan can only be published when its host's ID has been checked. Plans that are published already stay, and anyone can save a draft.",
+        "label": "Hosts need a checked ID",
+        "on": "On",
+        "off": "Off",
+        "done": "Setting saved."
+      },
+      "signupLimits": {
+        "title": "New accounts per hour",
+        "intro": "Limits on new accounts made with Google or e-mail, against mass sign-ups. Changes take effect straight away and are saved in the audit log. New phone accounts have a limit of their own.",
+        "names": {
+          "total": "In total",
+          "email": "By e-mail",
+          "connection": "From one internet connection"
+        },
+        "hints": {
+          "total": "Google and e-mail together. 0 stops all new accounts.",
+          "email": "Part of the total, and always lower than it. 0 stops new e-mail accounts.",
+          "connection": "Keep it generous: a mobile network can put many people on one connection."
+        },
+        "invalid": "Enter a whole number from {min, number} to {max, number}.",
+        "save": "Save account limits",
+        "done": "Account limits saved."
+      },
+      "emailBlock": {
+        "title": "Lift an e-mail block",
+        "intro": "A banned person can't join {brand} again with the same e-mail address or Google account until you lift the block. Lifting is saved in the audit log, without the address. A blocked phone number stays blocked.",
+        "valueLabel": "Blocked e-mail address",
+        "valueHint": "For example name@example.com",
+        "reasonLabel": "Reason",
+        "reasonHint": "Saved in the audit log. Don't write an address, a phone number or a date here.",
+        "submit": "Lift e-mail block",
+        "lifted": "Block lifted. This address can join again.",
+        "notBlocked": "That address wasn't blocked."
       }
     },
     "ambassador": {
@@ -1479,7 +1529,7 @@
         "title": "Create a plan for a host",
         "intro": "The plan is published under the host's name. The audience follows the host's profile, not yours. Everything you create is saved in the audit log.",
         "hostSearch": "Find a verified host",
-        "hostSearchHint": "Type the start of their first name, or their phone number.",
+        "hostSearchHint": "Type the start of their first name, their phone number or their full e-mail address.",
         "hostSearchButton": "Find host",
         "hostResults": "Verified hosts",
         "hostNone": "No verified host found.",
@@ -1530,7 +1580,7 @@
         "steps": "1. Download the template. 2. Fill in one row per plan. 3. Check the file. 4. Create the valid plans.",
         "template": "Download the template",
         "columnsTitle": "Columns",
-        "columnsHint": "Required: host (phone number), city (slug, like lahore), category (slug, like sports), title, starts_at (Pakistan time, like 2026-12-26 10:00), area, meeting_point, capacity, audience (family, women_only or men_only). Optional: ends_at, maps_url, cost_pkr (per person), cost_note, join_mode (open or approval), skill_level, description.",
+        "columnsHint": "Required: host (phone number or e-mail address), city (slug, like lahore), category (slug, like sports), title, starts_at (Pakistan time, like 2026-12-26 10:00), area, meeting_point, capacity, audience (family, women_only or men_only). Optional: ends_at, maps_url, cost_pkr (per person), cost_note, join_mode (open or approval), skill_level, description.",
         "chooseFile": "Choose a CSV file",
         "orPaste": "Or paste the rows here",
         "pasteLabel": "CSV text",
@@ -1567,13 +1617,14 @@
         },
         "errors": {
           "invalid_row": "This row couldn't be read.",
-          "host_required": "Add the host's phone number.",
-          "host_invalid": "That isn't a Pakistani mobile number.",
-          "host_not_found": "No verified, active host has that number.",
+          "host_required": "Add the host's phone number or e-mail address.",
+          "host_invalid": "That isn't a Pakistani mobile number or an e-mail address.",
+          "host_not_found": "No verified, active host has that number or address.",
           "city_unknown": "That city isn't live. Use its slug, like lahore.",
           "category_unknown": "That category isn't live. Use its slug, like sports.",
           "duplicate_in_file": "The same plan (host, title and start) appears earlier in this file."
-        }
+        },
+        "hiddenHostEmail": "Private profile, {email}"
       },
       "weekend": {
         "title": "Seed weekend",
@@ -1607,10 +1658,57 @@
       "afterSignIn": "Shown when they next sign in.",
       "language": "People read this in the language they use in the app.",
       "accountGone": "Their account is deleted, so there is no one to tell.",
-      "numberBlocked": "Their phone number is blocked from joining again until an admin lifts the block.",
-      "linkedOn": "If they have already joined again with the same number, that account is banned too.",
-      "linkedMaybe": "If they have already joined again with the same number, that account is banned too, unless an admin has switched this off.",
-      "linkedOff": "Linked bans are switched off, so only the number is blocked."
+      "numberBlocked": "Their phone number, e-mail address and Google account are blocked from joining again until an admin lifts the block.",
+      "linkedOn": "If they have already joined again with one of these, that account is banned too.",
+      "linkedMaybe": "If they have already joined again with one of these, that account is banned too, unless an admin has switched this off.",
+      "linkedOff": "Linked bans are switched off, so an account they have now stays."
+    },
+    "linkedAccounts": {
+      "title": "Other accounts with the same mailbox",
+      "hint": "They get their e-mail in the same place, so it is probably the same person. Tick the ones to ban too.",
+      "banToo": "Also ban {name}",
+      "joined": "Joined {date}",
+      "cannotBan": "You can't ban this account. A staff account needs an admin.",
+      "loading": "Looking for other accounts with the same mailbox",
+      "failed": "We couldn't look for other accounts with the same mailbox. You can still ban this one.",
+      "none": "No other account uses the same mailbox."
+    },
+    "invites": {
+      "title": "Invites by e-mail",
+      "intro": "While sign-up is by invite, only these people can join with Google or a code by e-mail. Changes are saved in the audit log, without the addresses.",
+      "add": {
+        "title": "Invite people",
+        "label": "E-mail addresses",
+        "hint": "One per line, or with commas between them. Up to {max, number} at a time. We don't send them a message: tell them yourself that they can join.",
+        "tooMany": "That is {count, number} addresses. Add at most {max, number} at a time.",
+        "submit": "{count, plural, =0 {Invite} one {Invite # person} other {Invite # people}}",
+        "outcome": "{added, plural, =0 {No one new was invited} one {# person invited} other {# people invited}}.{already, plural, =0 {} one { # was invited already.} other { # were invited already.}}",
+        "problems": {
+          "invalid": "this isn't a full e-mail address, or it has a letter that only looks like an English one. Type it by hand",
+          "not_accepted": "throw-away e-mail services can't be used"
+        }
+      },
+      "find": {
+        "title": "Is someone invited?",
+        "label": "Full e-mail address",
+        "submit": "Check",
+        "none": "This address isn't invited."
+      },
+      "list": {
+        "title": "Everyone invited",
+        "empty": "No one is invited by e-mail yet.",
+        "joined": "Joined",
+        "waiting": "Not joined yet",
+        "added": "Added {date}",
+        "addedBy": "Added {date} by {name}",
+        "remove": "Remove",
+        "removeNamed": "Remove the invite of {email}",
+        "removeTitle": "Remove this invite?",
+        "removeWaiting": "This person can't join any more, unless you invite them again.",
+        "removeJoined": "This person has joined already and keeps their account.",
+        "removeSubmit": "Remove invite",
+        "removed": "Invite removed."
+      }
     }
   },
   "notifications": {

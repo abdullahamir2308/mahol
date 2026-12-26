@@ -145,13 +145,14 @@ export function defaultEmailCodePermission(
       email: string;
       ip: string | null;
       locale: "en" | "ur";
+      permitHash: string;
     }) => Promise<EmailCodePermission>)
   | null {
   const client = serviceRoleClient("limiter", env);
   // The limiter's "…::/64" becomes a plain address, which the database cuts to its network itself.
   return client
-    ? ({ email, ip, locale }) =>
-        requestEmailCode(client, { email, ip: ip?.replace(/\/64$/, "") ?? null, locale })
+    ? ({ ip, ...request }) =>
+        requestEmailCode(client, { ...request, ip: ip?.replace(/\/64$/, "") ?? null })
     : null;
 }
 

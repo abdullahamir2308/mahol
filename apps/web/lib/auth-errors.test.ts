@@ -142,6 +142,7 @@ describe("authErrorCode", () => {
     const down = { name: "AuthRetryableFetchError", status: 500, message: "Database error" };
     expect(authErrorCode(down, { step: "verify", method: "google" })).toBe("google_failed");
     expect(authErrorCode(down, { step: "request", method: "email" })).toBe("email_failed");
+    expect(authErrorCode(down, { step: "verify", method: "email" })).toBe("email_verify_failed");
     const offline = { name: "AuthRetryableFetchError", status: 0, message: "Failed to fetch" };
     for (const method of ["phone", "email", "google"] as const) {
       expect(authErrorCode(offline, { step: "verify", method })).toBe("network");

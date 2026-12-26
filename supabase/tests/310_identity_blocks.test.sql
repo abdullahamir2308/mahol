@@ -68,7 +68,7 @@ select results_eq($$ select private.email_normalised(x) from unnest(array[
   $$ values ('alikhan@gmail.com'), ('alikhan@gmail.com'), ('ali.khan@outlook.com'), ('a@gmail.com'), (null), (null), (null), (null), (null), (null) $$,
   'email_normalised: Gmail without dots, "+" part and googlemail; Outlook without the "+" part');
 select is((select string_agg(private.email_normalised('A.b+x@' || d), ' ' order by n) from unnest(array['hotmail.com', 'live.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com', 'pm.me', 'example.pk']) with ordinality u(d, n)),
-  'a.b@hotmail.com a.b@live.com a.b@icloud.com a.b@me.com a.b@proton.me a.b@protonmail.com a.b@pm.me a.b+x@example.pk', 'email_normalised: the services that ignore a "+" part, dots kept; others keep it');
+  'a.b@hotmail.com a.b@live.com a.b@icloud.com a.b@icloud.com a.b@proton.me a.b@proton.me a.b@proton.me a.b+x@example.pk', 'email_normalised: the services that ignore a "+" part, dots kept; others keep it');
 select is(private.identity_hash('email', 'Ali.Khan+1@gmail.com'), private.identity_hash('email', 'alikhan@googlemail.com'), 'one hash for all spellings of a Gmail address');
 select isnt(private.identity_hash('email', 'x@example.pk'), private.identity_hash('google', 'x@example.pk'), 'kinds can''t collide');
 select isnt(private.identity_hash('email', 'x@example.pk'), extensions.digest('email:x@example.pk', 'sha256'), 'keyed: not a plain hash');

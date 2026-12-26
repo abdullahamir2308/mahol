@@ -1802,6 +1802,15 @@ export type Database = {
                     "result": string;
                 }[];
             };
+            "admin_ban_with_linked": {
+                Args: {
+                    "p_linked_ids": (string)[];
+                    "p_reason"?: string;
+                    "p_report_id"?: string;
+                    "p_user_id": string;
+                };
+                Returns: Json;
+            };
             "admin_evidence_status": {
                 Args: {
                     "p_report_ids": (string)[];
@@ -1824,6 +1833,20 @@ export type Database = {
                     "p_reason"?: string;
                 };
                 Returns: Json;
+            };
+            "admin_linked_accounts": {
+                Args: {
+                    "p_user_id": string;
+                };
+                Returns: {
+                    "created_at": string;
+                    "email_hint": string;
+                    "first_name": string;
+                    "id": string;
+                    "last_initial": string;
+                    "role": Database["public"]['Enums']["user_role"];
+                    "status": Database["public"]['Enums']["account_status"];
+                }[];
             };
             "admin_list_email_invites": {
                 Args: {
@@ -2101,6 +2124,7 @@ export type Database = {
             "consume_email_send_allowance": {
                 Args: {
                     "p_action": string;
+                    "p_permit_hash": string;
                     "p_sender": string;
                     "p_user": Json;
                     "p_webhook_id": string;
@@ -2574,6 +2598,7 @@ export type Database = {
                     "p_connection": string;
                     "p_email": string;
                     "p_locale"?: string;
+                    "p_permit_hash": string;
                 };
                 Returns: Json;
             };

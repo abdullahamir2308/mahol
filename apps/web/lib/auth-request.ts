@@ -24,3 +24,17 @@ export function allowedHostnames(request: Request): string[] {
   }
   return [...hosts];
 }
+
+/**
+ * The site's address as Supabase Auth accepts it in a redirect: hosted, NEXT_PUBLIC_SITE_URL is also Auth's
+ * site_url. Without one (local), a loopback address, which Auth always accepts.
+ */
+export function authSiteUrl(configured = process.env.NEXT_PUBLIC_SITE_URL): string {
+  try {
+    const { origin, hostname } = new URL(configured ?? "");
+    if (hostname !== "localhost") return origin;
+  } catch {
+    // Not set, or not a URL.
+  }
+  return "http://127.0.0.1:3000";
+}

@@ -72,8 +72,8 @@ export async function loadSignInMethods(
   return {
     email,
     googleClientId: google,
-    // Never an empty page: if Auth didn't say, and nothing else is there, show the oldest way.
-    phone: auth ? auth.phone : !email && !google,
+    // If Auth didn't say, a phone form could only fail. With nothing left the page says "not right now".
+    phone: auth?.phone ?? false,
     inviteOnly: options?.invite_only ?? false,
   };
 }

@@ -274,13 +274,15 @@ audited, only an HMAC.
 - `mahol-phone-gate-cleanup` (every 15 minutes) deletes expired allowances, day-old webhook ids and
   expired blocks. `private.hook_send_sms` stays the Postgres hook for local and CI.
 
-### Accounts without a phone (Phase 2.6, migrations 20261226160000 to 160400)
+### Accounts without a phone (Phase 2.6, migrations 20261226160000 to 170200)
 
 | RPC | Who | Result |
 |---|---|---|
-| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (Google may still work), `connection_limit`, `unavailable` |
+| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (this hour, or 3 accounts confirmed today on this mailbox; Google may still work), `connection_limit`, `unavailable` |
 | `admin_add_email_invites(p_emails text[])`, `admin_list_email_invites(p_email?, p_limit?, p_before?, p_before_id?)`, `admin_remove_email_invite(p_invite_id)` → `adminAddEmailInvites`, … | admin's own session | Invites by address, for Google and e-mail codes. Listed partly hidden; audited without addresses. Phone invites stay in `signup_invites` |
 | `admin_lift_email_block(p_email, p_reason?)` → `adminLiftEmailBlock` | admin's own session | Frees the address and the Google account listed with it. A phone stays blocked |
+| `admin_linked_accounts(p_user_id uuid)` → `adminLinkedAccounts` | moderator's own session | The other live accounts on this person's mailbox (at most 50), address partly hidden |
+| `admin_ban_with_linked(p_user_id, p_linked_ids uuid[], p_reason?, p_report_id?)` → `adminBanWithLinked` | moderator's own session | `{ banned_linked }`. Bans the person and the chosen accounts on the same mailbox, all or nothing; with a report it closes that report as a ban. `linked_account_gone`: a chosen account isn't on this mailbox any more or was deleted, and nobody was banned. Each one is audited (`user.linked_ban`, source `same_mailbox`) |
 | `get_my_hosting_status()` → `getMyHostingStatus` | signed-in | `{ needs_checked_id, checked }` for the create page |
 
 - **Sign-up hook** (`private.hook_before_user_created`), by `app_metadata.provider`. Its messages are public and
@@ -291,30 +293,47 @@ audited, only an HMAC.
   per connection by the IP address Supabase Auth sees. From our server everybody would share one connection.
 - **Limits:** `app_settings.signups_per_hour` (100; 0 stops new accounts) and
   `signups_per_connection_per_hour` (20), for Google and e-mail together;
-  at most `email_signups_per_hour` (40) of them by e-mail, so Google always keeps places. Counted under a lock; the same address
+  at most `email_signups_per_hour` (40) of them by e-mail, so Google always keeps places. A check constraint keeps it
+  below the total (unless that is 0). One mailbox gets at most 3 new e-mail accounts in 24 hours, whatever the
+  spelling (`private.signups_per_mailbox_per_day()`). Only confirmed accounts count, so a stranger who asks for
+  codes to `sana+1@`, `sana+2@` ... can't keep Sana out. Kept when an address is confirmed (trigger on `auth.users`,
+  one at a time per mailbox); `reserve_email_signup` then answers `email_limit`. Only someone who reserved more
+  than three before typing the codes meets the trigger: Auth reports a general database error (`mailbox_limit` in
+  the log). The hourly limits are counted under a lock; the same address
   or Google account counts once an hour. Phone accounts are limited by `sms_sends_per_hour`.
 - **Ban list:** `private.phone_blocks` also holds hashed addresses and Google numbers (`kind`), with the same
   periods. Addresses are compared without the "+" part at the big services that ignore it, Gmail also without dots.
+  Domains of one mailbox are equal: gmail/googlemail, icloud/me/mac.com, proton.me/protonmail.com/pm.me/protonmail.ch
+  (`private.mailbox_domains`). Older hashes are not rewritten: `private.email_blocked(address)` asks for every
+  form that may be stored (`private.email_forms`). Always use it, not `phone_hash_blocked`, for an address.
   `private.phone_block_sources` says which accounts need a block, so unbanning one never frees another's. Only proved identities are
   listed. Later links, confirmations and changes of address are checked by triggers on `auth.users` and
   `auth.identities`; Auth reports those refusals as a general database error.
 - **No passwords** on accounts with an address: one given at sign-up isn't kept, setting one fails.
 - **Unconfirmed accounts** can't get a gender or 18+ (`email_not_confirmed`), so nothing in the app opens. They
   are deleted after a day (`mahol-signup-cleanup`, which also clears the connection hashes).
+- **Pasted addresses** (invites, `make_first_admin`): `private.clean_email` takes off invisible characters, no-break
+  spaces and `mailto:`, and refuses any other character outside ASCII. `splitEmails` in core does the same.
+- **Interests** come from migration 20261226170200 (production never gets the seed). `unseeded.test.ts` walks
+  from the first invite to the first published plan on the migrations alone.
 - **Throw-away services:** `private.disposable_email_domains`, by migration from a public list (CC0).
 - **Hosts need a checked ID:** `app_settings.hosts_need_checked_id`, on by default, off in seed.sql and by
   the migration where the seed's first user exists (staging). Publishing then fails with `host_check_required`.
 - **Hash key:** the one below for phones is used for all of this. Without it no Google or e-mail account can be
   made, confirmed or linked (`signup_check_unavailable`, reservation `unavailable`). Existing people still sign in.
+  A ban then writes the audit row `phone_block.failed`, reinstating someone `phone_block.release_failed`: their
+  blocks stay until the key is back and they are banned and reinstated again, or an admin lifts them.
 
 ### Codes by e-mail (Phase 2.6, migration 20261227100000)
 
 | RPC | Who | Result |
 |---|---|---|
-| `request_email_code(p_email, p_connection, p_locale)` → `requestEmailCode` | service role: `POST /auth/email-code`, right before `signInWithOtp({ email })`. It calls `reserve_email_signup` itself | the same answer, plus `daily_limit` and `monthly_limit`, which are checked first |
-| `consume_email_send_allowance(p_user, p_action, p_webhook_id, p_sender)` → `consumeEmailSendAllowance` | service role: the `send-email` function | whether this one code may go out; the same webhook id gets the same answer again |
+| `request_email_code(p_email, p_connection, p_permit_hash, p_locale)` → `requestEmailCode` | service role: `POST /auth/email-code`, right before `signInWithOtp({ email })`. It calls `reserve_email_signup` itself | the same answer, plus `daily_limit` and `monthly_limit`, which are checked first |
+| `consume_email_send_allowance(p_user, p_action, p_webhook_id, p_sender, p_permit_hash)` → `consumeEmailSendAllowance` | service role: the `send-email` function | whether this one code may go out; the same webhook id gets the same answer again |
 | `return_email_send(p_webhook_id, p_reason)` | service role: `send-email`, when the sender refused | gives the place back; at the sender's own limit it also pauses until the next UTC day |
 | `get_sign_in_options()` → `getSignInOptions` | anyone | `{ email_codes }` |
+
+`p_permit_hash` is the SHA-256 of a random value that travels with the one request to Auth, so a stranger's call uses nothing up. The sign-up hook no longer ends the reservation of a new account; `consume_email_send_allowance` does.
 
 Every count is made under the lock `email_send_cap`, so parallel calls can't pass the limit. Settings and SQL: docs/runbooks/deploy.md, "Send Email hook".
 

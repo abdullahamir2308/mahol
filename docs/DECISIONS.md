@@ -273,3 +273,9 @@ Context: the plan was updated to free sign-in. Decision (Abdullah, 2026-12-26 15
 - **No e-mail test accounts on staging:** nobody could read their codes. The smoke test proves the hook with a phone test account instead.
 - **Google's script** comes from four listed addresses in the CSP and loads on the sign-in page only.
 Owner: Claude. Revisit: R7 (all of Pakistan) for the statement; before public sign-up for the limits.
+
+## 2026-12-26 — E-mail codes have eight digits
+Context: Supabase Auth doesn't count wrong tries per code, only calls per connection (300 in 5 minutes with our setting). In the review of #100 one code took 2,550 wrong tries and still worked. With six digits, somebody with 100 connections has about a 46% chance a day to get into one known account.
+Decision (Orchestrator): codes by e-mail have eight digits and live 10 minutes. Phone codes stay at six.
+Consequences: about 0.6% a day for the same attacker. The code is a little longer to type; the page shows it as 4 + 4 and takes it by paste. Hosted projects need `mailer_otp_length` = 8 and `mailer_otp_exp` = 600 (R1); with another length no code is sent.
+Owner: Orchestrator. Revisit: when Auth can limit tries per code, or before public sign-up.

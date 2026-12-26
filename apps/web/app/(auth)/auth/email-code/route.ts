@@ -1,6 +1,6 @@
 import { emailCodeLimitChecks, handleEmailCodeRequest } from "@/lib/auth-email-code";
 import { isLocalEnv } from "@/lib/auth-env";
-import { allowedHostnames, codeRequestClient } from "@/lib/auth-request";
+import { allowedHostnames, authSiteUrl, codeRequestClient } from "@/lib/auth-request";
 import { turnstileSecret, verifyTurnstile } from "@/lib/auth-turnstile";
 import { logger, withRequestContext } from "@/lib/log";
 import { readJsonBody } from "@/lib/push/server";
@@ -58,11 +58,12 @@ export const POST = withRequestContext("/auth/email-code", async (request: Reque
     },
     permission: defaultEmailCodePermission(),
     ip,
-    sendOtp: ({ email, shouldCreateUser, locale }) =>
+    siteUrl: authSiteUrl(),
+    sendOtp: ({ email, shouldCreateUser, locale, redirectTo }) =>
       codeRequestClient().auth.signInWithOtp({
         email,
         // `locale` seeds profiles.locale for brand-new users (handle_new_user trigger).
-        options: { shouldCreateUser, data: { locale } },
+        options: { shouldCreateUser, data: { locale }, emailRedirectTo: redirectTo },
       }),
     log: (event, fields) =>
       event.endsWith("_error") ||

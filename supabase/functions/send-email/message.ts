@@ -29,6 +29,9 @@ export function renderCodeEmail(code: string, locale: Locale): RenderedEmail {
   const dir = locale === "ur" ? "rtl" : "ltr";
   const paragraph = (text: string, style = "") =>
     `<p style="margin:0 0 16px;${style}">${escapeHtml(text)}</p>`;
+  // Two groups are easier to read. The gap is wider spacing after a digit, so a copied code has no space in it.
+  const gap = Math.ceil(code.length / 2) - 1;
+  const groups = `${code.slice(0, gap)}<span style="letter-spacing:16px">${code[gap]}</span>${code.slice(gap + 1)}`;
   return {
     subject,
     text: [intro, code, expiry, ignore].join("\n\n") + "\n",
@@ -38,7 +41,7 @@ export function renderCodeEmail(code: string, locale: Locale): RenderedEmail {
       `<body style="margin:0;padding:24px;background:#FBF6EE;color:#17141F;font-family:sans-serif;font-size:16px;line-height:1.7">` +
       paragraph(catalog.brand, "font-size:20px;font-weight:bold") +
       paragraph(intro) +
-      `<p dir="ltr" style="margin:0 0 16px;font-size:32px;font-weight:bold;letter-spacing:6px;text-align:start"><bdi>${code}</bdi></p>` +
+      `<p dir="ltr" style="margin:0 0 16px;font-size:32px;font-weight:bold;letter-spacing:4px;text-align:start"><bdi>${groups}</bdi></p>` +
       paragraph(expiry) +
       paragraph(ignore) +
       `</body></html>`,

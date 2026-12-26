@@ -18,6 +18,12 @@ export const Default: Story = () => (
   </Frame>
 );
 
+export const EightDigits: Story = () => (
+  <Frame width={320}>
+    <Controlled length={8} initial="12345" hint="Codes by email have eight digits." />
+  </Frame>
+);
+
 export const Loading: Story = () => (
   <Frame>
     <Controlled initial="123456" loading hint="Checking your code" />

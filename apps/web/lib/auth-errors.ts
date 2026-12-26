@@ -15,15 +15,19 @@ export const AUTH_ERROR_CODES = [
   // Codes by e-mail and Google (Phase 2.6, R8).
   "invalid_email",
   "invalid_email_code",
+  /** The code couldn't be sent, for whatever reason. A banned address reads this too, while sign-up is open. */
   "email_failed",
+  /**
+   * The code was right, but the database refused to confirm the address: too many accounts on this mailbox today,
+   * or a ban. Auth reports both as a general database error, so the words fit both.
+   */
+  "email_verify_failed",
   "email_day_limit",
   "email_month_limit",
   /** Too many new accounts this hour, in total or from this connection. */
   "signup_limit",
   /** A throw-away e-mail service. */
   "email_not_accepted",
-  /** The address was banned. Only our own server says so, after Turnstile. */
-  "email_blocked",
   "google_failed",
   /** Google's script didn't load. Set by the page itself. */
   "google_unavailable",
@@ -84,6 +88,8 @@ export function authErrorCode(error: unknown, context: AuthErrorContext): AuthEr
   if (status !== undefined && status >= 500) {
     if (method === "google") return "google_failed";
     if (method === "email" && context.step === "request") return "email_failed";
+    // 502 to 504 are the connection's or the gateway's trouble: "network", below.
+    if (method === "email" && status === 500) return "email_verify_failed";
   }
 
   // fetch() failed (offline, DNS, timeout): supabase-js wraps it in AuthRetryableFetchError.

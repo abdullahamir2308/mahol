@@ -100,4 +100,12 @@ export const OTP_LENGTH = 6;
 /** The one-time code a user types: exactly six ASCII digits. */
 export const OTP_PATTERN = /^\d{6}$/;
 
-export const isOtpCode = (value: string): boolean => OTP_PATTERN.test(value);
+/**
+ * Length of a code by e-mail. Longer than by SMS, because Supabase Auth doesn't count wrong tries per code
+ * (docs/DECISIONS.md, "E-mail codes have eight digits"). Also in Auth's settings and the send-email function.
+ */
+export const EMAIL_OTP_LENGTH = 8;
+
+/** Exactly `length` ASCII digits. */
+export const isOtpCode = (value: string, length: number = OTP_LENGTH): boolean =>
+  value.length === length && /^\d+$/.test(value);

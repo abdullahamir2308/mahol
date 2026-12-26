@@ -85,6 +85,20 @@ describe("OtpInput", () => {
     expect(screen.getByLabelText("Verification code")).toHaveValue("");
   });
 
+  it("takes eight digits, in two groups, pasted with a space", async () => {
+    const onComplete = vi.fn();
+    const { container } = renderUi(<Controlled length={8} onComplete={onComplete} />);
+    const input = screen.getByLabelText("Verification code");
+    expect(input).toHaveAttribute("autocomplete", "one-time-code");
+    await userEvent.click(input);
+    await userEvent.paste("1234 5678");
+    expect(input).toHaveValue("12345678");
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("12345678");
+    const boxes = container.querySelectorAll('span[aria-hidden="true"]');
+    expect(boxes).toHaveLength(8);
+    expect([...boxes].map((box) => box.className.includes("me-3")).indexOf(true)).toBe(3);
+  });
+
   it("passes axe", async () => {
     const { container } = renderUi(
       <Controlled initial="123" hint="Sent to your phone" error="Wrong" />,

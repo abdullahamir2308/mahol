@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+import { EMAIL_OTP_LENGTH } from "@mahol/core";
 import { SIGNUP_HOOK_MESSAGES } from "@mahol/db";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CODE_LENGTH,
   createSendEmailHandler,
   TIMEOUTS_MS,
   type EmailDecision,
@@ -18,10 +21,18 @@ import { captureLogs } from "../notify/fixtures";
 import { hookRequest, OTHER_SECRET, SECRET } from "../send-sms/fixtures";
 
 const EMAIL = "sana.khan@gmail.com";
-const CODE = "957538";
+const CODE = "95753821";
+const PERMIT = "p".repeat(43);
+const PERMIT_HASH = createHash("sha256").update(PERMIT).digest("hex");
 const event = (data: object = {}, user: object = {}) => ({
   user: { id: "d74ba142-6e58-4191-986f-409f00c03de9", email: EMAIL, ...user },
-  email_data: { token: CODE, token_hash: "hash", email_action_type: "magiclink", ...data },
+  email_data: {
+    token: CODE,
+    token_hash: "hash",
+    email_action_type: "magiclink",
+    redirect_to: `https://mahol.example/?permit=${PERMIT}`,
+    ...data,
+  },
 });
 const OK: EmailDecision = { allowed: true, replayed: false, reason: "ok", locale: "ur" };
 
@@ -90,11 +101,45 @@ describe("what is sent", () => {
     expect(await response.json()).toEqual({});
     expect(messages).toEqual([{ to: EMAIL, ...renderCodeEmail(CODE, "ur") }]);
     expect(consume).toHaveBeenCalledWith(
-      { user: event().user, action: "magiclink", webhookId: "msg_7", sender: "fake" },
+      {
+        user: event().user,
+        action: "magiclink",
+        webhookId: "msg_7",
+        sender: "fake",
+        permitHash: PERMIT_HASH,
+      },
       expect.any(AbortSignal),
     );
     expect(giveBack).not.toHaveBeenCalled();
-    for (const secret of [EMAIL, "sana", CODE, "hash"]) expect(logs()).not.toContain(secret);
+    for (const secret of [EMAIL, "sana", CODE, "hash", PERMIT, PERMIT_HASH]) {
+      expect(logs()).not.toContain(secret);
+    }
+    expect(JSON.stringify(messages)).not.toContain(PERMIT);
+  });
+
+  it.each([
+    ["another permit", "https://mahol.example/?permit=short"],
+    ["none", "https://mahol.example/"],
+    ["no address", "/?permit=x"],
+    ["nothing", undefined],
+  ])("%s: the database hears that there is none", async (_label, redirect_to) => {
+    const { handle, consume } = setup(
+      {},
+      { decision: { ...OK, allowed: false, reason: "no_allowance" } },
+    );
+    await expectRefusal(
+      await handle(await hookRequest(event({ redirect_to }))),
+      403,
+      "no_allowance",
+    );
+    expect(consume).toHaveBeenCalledWith(
+      expect.objectContaining({ permitHash: null }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("the code has the length the page asks for", () => {
+    expect(CODE_LENGTH).toBe(EMAIL_OTP_LENGTH);
   });
 
   it("nothing that nobody announced, with the words the sign-up gate uses too", async () => {
@@ -130,10 +175,10 @@ describe("what is sent", () => {
     }
   });
 
-  it("nothing for a code the page couldn't take (not six digits), and the place is given back", async () => {
+  it("nothing for a code the page couldn't take (not eight digits), and the place is given back", async () => {
     const { handle, messages, giveBack } = setup();
     await expectRefusal(
-      await handle(await hookRequest(event({ token: "12345678" }))),
+      await handle(await hookRequest(event({ token: "123456" }))),
       500,
       "provider_wrong_code_length",
     );
@@ -283,7 +328,8 @@ describe("the e-mail", () => {
       const { subject, text, html } = renderCodeEmail(CODE, locale);
       const name = locale === "ur" ? "ماحول" : "Mahol";
       for (const part of [subject, text, html]) {
-        expect(part).toContain(CODE);
+        // Two groups by spacing only: copied, it is one number.
+        expect(part.replace(/<\/?span[^>]*>/g, "")).toContain(CODE);
         expect(part).toContain(name);
         expect(part).not.toMatch(/https?:|<a |<img|\{\w+\}/);
       }
@@ -298,7 +344,13 @@ describe("createEmailAllowanceStore", () => {
     const rpc = vi.fn(() => ({ abortSignal: async () => ({ data, error }) }));
     return { rpc };
   };
-  const ask = { user: { email: EMAIL }, action: "signup", webhookId: "m", sender: "resend" };
+  const ask = {
+    user: { email: EMAIL },
+    action: "signup",
+    webhookId: "m",
+    sender: "resend",
+    permitHash: "h",
+  };
   const signal = new AbortController().signal;
 
   it("only a literal true, and only a literal 'not replayed', lets a message out", async () => {
@@ -315,6 +367,7 @@ describe("createEmailAllowanceStore", () => {
       p_action: "signup",
       p_webhook_id: "m",
       p_sender: "resend",
+      p_permit_hash: "h",
     });
   });
 

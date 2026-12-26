@@ -108,7 +108,7 @@ select is(pg_temp.reserve('stranger@example.pk'), 'signup_closed', 'reserve: not
 select is(public.reserve_email_signup('Ali.Khan+3@gmail.com', '203.0.113.9'), '{"allowed": true, "new_account": true, "reason": "ok"}', 'reserve: invited, any spelling');
 select is(pg_temp.ask(pg_temp.email_event('alikhan@gmail.com')), '403 email_refused: no_allowance', 'the permit is for exactly that address');
 select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com', '{"sub":"1","email_verified":true}')), 'ok', 'with the permit the account may be created');
-select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com')), '403 email_refused: no_allowance', 'once');
+select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com')), 'ok', 'this hook doesn''t use it up: the Send Email hook does (350_email_codes)');
 select is(pg_temp.reserve('ali.khan+3@gmail.com'), 'ok', 'reserve: again within the hour');
 update private.signup_attempts set permit_expires_at = clock_timestamp() - interval '1 second' where kind = 'email';
 select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com')), '403 email_refused: no_allowance', 'an expired permit is worth nothing');
@@ -137,7 +137,7 @@ select is(pg_temp.ask(pg_temp.google_event('3009', 'back@gmail.com')), 'ok', 'an
 
 -- ======================================== limits ===============================================
 delete from private.signup_attempts;
-update public.app_settings set signups_per_hour = 5, signups_per_connection_per_hour = 2;
+update public.app_settings set signups_per_hour = 5, email_signups_per_hour = 4, signups_per_connection_per_hour = 2;
 select is(pg_temp.ask(pg_temp.google_event('4001', 'l1@gmail.com')) || pg_temp.reserve('l2@example.pk') || ' ' || pg_temp.ask(pg_temp.google_event('4003', 'l3@gmail.com')) || ' ' || pg_temp.reserve('l4@example.pk'),
   'okok 429 signup_limit connection_limit', 'per connection: Google and e-mail together');
 select is(pg_temp.ask(pg_temp.google_event('4001', 'l1@gmail.com')) || pg_temp.reserve('l2@example.pk'), 'okok', 'trying again within the hour takes no new place');
@@ -150,7 +150,7 @@ delete from private.signup_attempts;
 update public.app_settings set signups_per_connection_per_hour = 100, email_signups_per_hour = 2;
 select is(pg_temp.reserve('m1@example.pk') || ' ' || pg_temp.reserve('m2@example.pk') || ' ' || pg_temp.reserve('m3@example.pk') || ' ' || pg_temp.reserve('m1@example.pk'), 'ok ok email_limit ok', 'e-mail accounts have a lower limit of their own');
 select is((select string_agg(pg_temp.ask(pg_temp.google_event('45' || n, 'g' || n || '@gmail.com')), ' ' order by n) from generate_series(1, 4) n), 'ok ok ok 429 signup_limit', 'and leave the other places to Google');
-update public.app_settings set signups_per_connection_per_hour = 2, email_signups_per_hour = 40;
+update public.app_settings set signups_per_connection_per_hour = 2, email_signups_per_hour = 4;
 update private.signup_attempts set created_at = clock_timestamp() - interval '61 minutes';
 select is(pg_temp.reserve('l10@example.pk', '198.51.100.7'), 'ok', 'after an hour there is room again');
 update public.app_settings set signups_per_hour = 0;

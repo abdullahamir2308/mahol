@@ -272,8 +272,8 @@
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
       "max_frequency": "1s",
-      // Number of characters used in the email OTP.
-      "otp_length": 6,
+      // Number of characters used in the email OTP. The same as EMAIL_OTP_LENGTH in packages/core.
+      "otp_length": 8,
       // Number of seconds before the email OTP expires (defaults to 1 hour). Auth counts no wrong tries per code,
       // so a short life is what limits guessing (docs/runbooks/deploy.md, "Send Email hook").
       "otp_expiry": 600,

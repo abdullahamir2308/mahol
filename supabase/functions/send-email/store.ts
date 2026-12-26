@@ -13,10 +13,16 @@ export function createEmailAllowanceStore(client: RpcClient): EmailAllowanceStor
     return (data ?? {}) as Record<string, unknown>;
   };
   return {
-    async consume({ user, action, webhookId, sender }, signal) {
+    async consume({ user, action, webhookId, sender, permitHash }, signal) {
       const row = await call(
         "consume_email_send_allowance",
-        { p_user: user, p_action: action, p_webhook_id: webhookId, p_sender: sender },
+        {
+          p_user: user,
+          p_action: action,
+          p_webhook_id: webhookId,
+          p_sender: sender,
+          p_permit_hash: permitHash,
+        },
         signal,
       );
       return {

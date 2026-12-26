@@ -2,10 +2,12 @@
 
 import {
   dialCode,
+  EMAIL_OTP_LENGTH,
   formatPhone,
   isOtpCode,
   isValidNationalNumber,
   nationalToE164,
+  OTP_LENGTH,
   type PhoneCountry,
 } from "@mahol/core";
 import { Button, Input, OtpInput, PhoneInput, type PhoneInputCountry } from "@mahol/ui";
@@ -34,9 +36,9 @@ import type { createSupabaseBrowserClient } from "../../../lib/supabase/client";
 
 /**
  * main: Google and the e-mail form. phone: the phone form (on its own page where the others exist).
- * otp: the code that was sent. closed: "you're not on the invite list".
+ * otp: the code that was sent. closed: "you're not on the invite list". unavailable: no way is on right now.
  */
-type Step = "main" | "phone" | "otp" | "closed";
+type Step = "main" | "phone" | "otp" | "closed" | "unavailable";
 /** Where the code went. */
 type Target = { kind: "phone" | "email"; value: string };
 
@@ -68,7 +70,7 @@ function offline(): boolean {
 }
 
 /**
- * S2: Google, or a 6-digit code by e-mail or phone -> /auth/continue?next=... (onboarding or the destination).
+ * S2: Google, or a code by e-mail (eight digits) or phone (six) -> /auth/continue?next=... (onboarding or the destination).
  * The code and Google's proof go from the browser straight to Supabase Auth, so limits per connection apply per
  * visitor, and the session is stored in cookies (@supabase/ssr) for the server to read.
  */
@@ -104,7 +106,9 @@ export function SignInForm({
 
   const googleClientId = inAppBrowser && methods.email ? null : methods.googleClientId;
   const hasMain = methods.email || googleClientId !== null;
-  const [step, setStep] = useState<Step>(hasMain ? "main" : "phone");
+  const [step, setStep] = useState<Step>(
+    hasMain ? "main" : methods.phone ? "phone" : "unavailable",
+  );
   const [iso, setIso] = useState(countries[0]?.isoCode ?? "");
   const [national, setNational] = useState("");
   const [email, setEmail] = useState("");
@@ -120,6 +124,12 @@ export function SignInForm({
   const [fromGoogle, setFromGoogle] = useState(false);
   const [status, setStatus] = useState("");
   const busy = useRef(false);
+  const codeLength = target.kind === "email" ? EMAIL_OTP_LENGTH : OTP_LENGTH;
+  const closedHeading = useRef<HTMLHeadingElement>(null);
+  // The page was replaced after a tap: screen readers continue at its heading.
+  useEffect(() => {
+    if (step === "closed") closedHeading.current?.focus();
+  }, [step]);
 
   const { containerRef: captchaRef, ...captcha } = useTurnstile({
     siteKey: turnstile.siteKey,
@@ -229,8 +239,8 @@ export function SignInForm({
 
   async function verify(token: string) {
     if (busy.current || redirecting) return;
-    if (!isOtpCode(token)) {
-      setError("invalid_code");
+    if (!isOtpCode(token, codeLength)) {
+      setError(target.kind === "email" ? "invalid_email_code" : "invalid_code");
       return;
     }
     if (offline()) {
@@ -332,9 +342,9 @@ export function SignInForm({
       text={t("errors.phone_blocked", { brand, contact: CONTACT_MARKER })}
       contact={contact}
     />
-  ) : error === "email_blocked" ? (
+  ) : error === "email_failed" || error === "email_verify_failed" ? (
     <ContactText
-      text={t("errors.email_blocked", { brand, contact: CONTACT_MARKER })}
+      text={t(`errors.${error}`, { brand, contact: CONTACT_MARKER })}
       contact={contact}
     />
   ) : googleClientId && (error === "email_day_limit" || error === "email_month_limit") ? (
@@ -386,15 +396,18 @@ export function SignInForm({
 
   const form =
     step === "closed" ? (
-      <section
-        key="closed"
-        role="alert"
-        data-testid="signup-closed"
-        className="flex flex-col gap-6"
-      >
+      <section key="closed" data-testid="signup-closed" className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <h1 className="text-title">{t("signIn.closedTitle")}</h1>
+          <h1 ref={closedHeading} tabIndex={-1} className="text-title outline-none">
+            {t("signIn.closedTitle")}
+          </h1>
           <p className="text-body text-muted">{t("signIn.closedBody", { brand })}</p>
+          <p className="text-body text-muted">
+            <ContactText
+              text={t("signIn.closedHelp", { contact: CONTACT_MARKER })}
+              contact={contact}
+            />
+          </p>
         </div>
         <div className="flex flex-col gap-2">
           <Button size="lg" fullWidth onClick={() => goTo("main")}>
@@ -404,6 +417,16 @@ export function SignInForm({
             <Link href="/">{t("signIn.closedHome")}</Link>
           </Button>
         </div>
+      </section>
+    ) : step === "unavailable" ? (
+      <section key="unavailable" data-testid="sign-in-unavailable" className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-title">{t("signIn.unavailableTitle")}</h1>
+          <p className="text-body text-muted">{t("signIn.unavailableBody")}</p>
+        </div>
+        <Button size="lg" fullWidth onClick={() => window.location.reload()}>
+          {t("signIn.unavailableRetry")}
+        </Button>
       </section>
     ) : step === "main" ? (
       <div key="main" className="flex flex-col gap-6">
@@ -542,6 +565,7 @@ export function SignInForm({
         </div>
         <OtpInput
           name="code"
+          length={codeLength}
           value={code}
           onValueChange={(value) => {
             setCode(value);

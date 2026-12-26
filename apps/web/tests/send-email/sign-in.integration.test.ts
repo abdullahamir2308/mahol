@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createNonce } from "@/app/(auth)/sign-in/google-button";
 import { INTEGRATION } from "@/app/p/[id]/_lib/integration-support";
 import { handleEmailCodeRequest } from "@/lib/auth-email-code";
+import { authSiteUrl } from "@/lib/auth-request";
 import { authErrorCode } from "@/lib/auth-errors";
 import { stackSql, startAuthServer, type AuthServer } from "../send-sms/auth-server";
 import { startFakeGoogle, type FakeGoogle } from "./fake-google";
@@ -44,7 +45,11 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("sign-in without a phone, through re
     });
 
   /** Our own POST /auth/email-code, without Turnstile and the request limits. */
-  const viaRoute = (email: string, locale: "en" | "ur" = "en") =>
+  const viaRoute = (
+    email: string,
+    locale: "en" | "ur" = "en",
+    { authUrl, siteUrl = authSiteUrl("") }: { authUrl?: string; siteUrl?: string } = {},
+  ) =>
     handleEmailCodeRequest(
       { email, turnstileToken: "tok", locale },
       {
@@ -52,10 +57,15 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("sign-in without a phone, through re
         limits: { check: async () => ({ allowed: true }), required: true },
         permission: (args) => requestEmailCode(admin, args),
         ip: "198.51.100.20",
-        sendOtp: ({ email: to, shouldCreateUser, locale: language }) =>
-          client().auth.signInWithOtp({
+        siteUrl,
+        sendOtp: ({ email: to, shouldCreateUser, locale: language, redirectTo }) =>
+          client(authUrl).auth.signInWithOtp({
             email: to,
-            options: { shouldCreateUser, data: { locale: language } },
+            options: {
+              shouldCreateUser,
+              data: { locale: language },
+              emailRedirectTo: redirectTo,
+            },
           }),
         log: () => {},
       },
@@ -69,7 +79,7 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("sign-in without a phone, through re
   }
   /** Newest first. */
   const codeFor = async (email: string) =>
-    /\d{6}/.exec((await messagesTo(email))[0]?.Subject ?? "")?.[0] ?? "";
+    /\d{8}/.exec((await messagesTo(email))[0]?.Subject ?? "")?.[0] ?? "";
   const sent = () =>
     Number(sql("select coalesce(sum(new_accounts + members), 0) from private.email_send_days"));
   const userId = (email: string) => sql(`select id from auth.users where email = '${email}'`);
@@ -123,7 +133,7 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("sign-in without a phone, through re
     await pause();
     expect((await viaRoute(email)).status).toBe(200);
     expect(await messagesTo(email)).toHaveLength(2);
-    const wrong = await client().auth.verifyOtp({ email, token: "000000", type: "email" });
+    const wrong = await client().auth.verifyOtp({ email, token: "00000000", type: "email" });
     expect(authErrorCode(wrong.error, { step: "verify", method: "email" })).toBe(
       "invalid_email_code",
     );
@@ -215,6 +225,101 @@ describe.skipIf(!INTEGRATION || !ADMIN_KEY)("sign-in without a phone, through re
     expect(await messagesTo(address("changed"))).toEqual([]);
     expect(userId(nobody)).toBe("");
   }, 30_000);
+
+  it("a stranger who asks at the same moment never gets in the way", async () => {
+    sql("update public.app_settings set public_signup = true");
+    const [member, newcomer] = [address("race"), address("race-new")];
+    await viaRoute(member);
+    await client().auth.verifyOtp({ email: member, token: await codeFor(member), type: "email" });
+
+    let done = false;
+    const answers: number[] = [];
+    const stranger = async (path: string, email: string) => {
+      while (!done) {
+        const body = { email, password: "not-a-real-password-1" };
+        const answer = call("POST", path, body).then(({ status }) => answers.push(status));
+        await Promise.all([answer, new Promise((resolve) => setTimeout(resolve, 300))]);
+      }
+    };
+    const strangers = [
+      ...Array.from({ length: 3 }, () => stranger("/otp", member)),
+      ...Array.from({ length: 3 }, () => stranger("/otp", newcomer)),
+      stranger("/signup", newcomer),
+    ];
+    try {
+      for (let round = 1; round <= 5; round++) {
+        await pause();
+        for (const email of [member, newcomer]) {
+          expect(await viaRoute(email)).toEqual({ status: 200, body: { ok: true } });
+          expect(await messagesTo(email)).toHaveLength(round + (email === member ? 1 : 0));
+        }
+      }
+      // Refused calls go on, and the last code sent is still the one that works.
+      await pause();
+      for (const email of [member, newcomer]) {
+        const token = await codeFor(email);
+        expect((await client().auth.verifyOtp({ email, token, type: "email" })).error).toBeNull();
+      }
+    } finally {
+      done = true;
+      await Promise.all(strangers);
+    }
+    expect(answers.length).toBeGreaterThan(30);
+    expect(await messagesTo(member)).toHaveLength(6);
+    expect(await messagesTo(newcomer)).toHaveLength(5);
+  }, 60_000);
+
+  it("three accounts a day for one mailbox: the fourth right code gets words, not a raw error", async () => {
+    sql("update public.app_settings set public_signup = true");
+    const spellings = [1, 2, 3, 4].map((n) => `mailbox-${n}`);
+    // One Gmail mailbox, four spellings, all asked for before the first is confirmed.
+    const emails = spellings.map((name) => `mailbox+${name}-${run}@gmail.com`);
+    for (const email of emails) expect((await viaRoute(email)).status).toBe(200);
+    const results = [];
+    for (const email of emails) {
+      const token = await codeFor(email);
+      const { error } = await client().auth.verifyOtp({ email, token, type: "email" });
+      results.push(error && authErrorCode(error, { step: "verify", method: "email" }));
+    }
+    expect(results).toEqual([null, null, null, "email_verify_failed"]);
+    // From then on the page doesn't send a code at all.
+    await pause();
+    expect(await viaRoute(emails[3]!)).toEqual({
+      status: 429,
+      body: { ok: false, error: "signup_limit" },
+    });
+
+    // The reservations are forgotten after 25 hours, and the limit with them. The fourth account is still
+    // there, unconfirmed: Auth would send it a code without asking the sign-up hook.
+    sql("delete from private.signup_attempts");
+    const before = sent();
+    expect(await call("POST", "/otp", { email: emails[3] })).toMatchObject(REFUSED);
+    const password = "not-a-real-password-1";
+    expect(await call("POST", "/signup", { email: emails[3], password })).toMatchObject(REFUSED);
+    await call("POST", "/resend", { email: emails[3], type: "signup" });
+    expect(await messagesTo(emails[3]!)).toHaveLength(1);
+    expect(sent()).toBe(before);
+  }, 60_000);
+
+  it("hosted Auth accepts the redirect address when its site_url is the site; else nothing is sent", async () => {
+    sql("update public.app_settings set public_signup = true");
+    const hosted = await startAuthServer(apiUrl, {
+      GOTRUE_SITE_URL: "https://mahol.example",
+      GOTRUE_URI_ALLOW_LIST: "",
+    });
+    try {
+      const at = (siteUrl: string) => ({ authUrl: hosted.url, siteUrl });
+      const email = address("hosted");
+      expect((await viaRoute(email, "en", at("https://other.example"))).body).toMatchObject({
+        error: "email_failed",
+      });
+      expect(await messagesTo(email)).toEqual([]);
+      expect((await viaRoute(email, "en", at("https://mahol.example"))).status).toBe(200);
+      expect(await messagesTo(email)).toHaveLength(1);
+    } finally {
+      hosted.stop();
+    }
+  }, 90_000);
 
   describe("with Google", () => {
     let google: FakeGoogle | undefined;

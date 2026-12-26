@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { EmailCodePermission } from "@mahol/db";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -18,6 +19,7 @@ function deps(overrides: Partial<EmailCodeDeps> = {}) {
     ip: "203.0.113.9",
     sendOtp: vi.fn(async () => ({ error: null })),
     log: vi.fn(),
+    siteUrl: "https://mahol.example",
   };
   return { ...base, ...overrides };
 }
@@ -40,8 +42,33 @@ describe("handleEmailCodeRequest", () => {
     });
     expect(await handleEmailCodeRequest(BODY, d)).toEqual({ status: 200, body: { ok: true } });
     expect(order).toEqual(["captcha", "limits", "permission", "send"]);
-    expect(d.permission).toHaveBeenCalledWith({ email: EMAIL, ip: "203.0.113.9", locale: "ur" });
-    expect(d.sendOtp).toHaveBeenCalledWith({ email: EMAIL, shouldCreateUser: true, locale: "ur" });
+    expect(d.permission).toHaveBeenCalledWith({
+      email: EMAIL,
+      ip: "203.0.113.9",
+      locale: "ur",
+      permitHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(d.sendOtp).toHaveBeenCalledWith({
+      email: EMAIL,
+      shouldCreateUser: true,
+      locale: "ur",
+      redirectTo: expect.stringMatching(/^https:\/\/mahol\.example\/\?permit=[\w-]{43}$/),
+    });
+  });
+
+  it("each request has a permit of its own: Auth gets it, the database its hash, the log neither", async () => {
+    const seen = new Set<string>();
+    for (const error of [null, { status: 500, message: "x" }]) {
+      const d = deps({ sendOtp: vi.fn(async () => ({ error })) });
+      await handleEmailCodeRequest(BODY, d);
+      const { redirectTo } = vi.mocked(d.sendOtp).mock.calls[0]![0];
+      const permit = new URL(redirectTo).searchParams.get("permit")!;
+      const { permitHash } = vi.mocked(d.permission!).mock.calls[0]![0];
+      expect(permitHash).toBe(createHash("sha256").update(permit).digest("hex"));
+      expect(logged(d)).not.toContain(permit);
+      seen.add(permit);
+    }
+    expect(seen.size).toBe(2);
   });
 
   it("an existing account never creates a user", async () => {
@@ -81,7 +108,8 @@ describe("handleEmailCodeRequest", () => {
   it.each([
     ["signup_closed", 403, "signup_closed"],
     ["email_not_accepted", 403, "email_not_accepted"],
-    ["blocked", 403, "email_blocked"],
+    // The same as any code that couldn't be sent.
+    ["blocked", 502, "email_failed"],
     ["signup_limit", 429, "signup_limit"],
     ["email_limit", 429, "signup_limit"],
     ["connection_limit", 429, "signup_limit"],

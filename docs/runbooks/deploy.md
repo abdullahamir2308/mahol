@@ -97,7 +97,7 @@ All of this is read-only and runs before the tag, so nothing has changed when it
 
 ### After the first release
 
-1. In the SQL editor: `update public.app_settings set sms_sends_per_hour = 0;`. A second lock: no SMS goes out even if phone sign-in is switched on by mistake. Releases warn while it isn't 0.
+1. In the SQL editor: `update public.app_settings set sms_sends_per_hour = 0;`. A second lock: no SMS goes out even if phone sign-in is switched on by mistake. Releases warn while it isn't 0. When nothing is on it says that sign-in isn't available right now. When Auth doesn't answer, its last answer counts; without one the phone form is hidden, and Google and e-mail stay if our side has them.
 2. Switch the Before User Created hook on, and only then allow sign-ups (`infra/MANUAL.md`, "Production, step by step").
 
 ### Sign-in protection: Turnstile and the OTP limiter (W2.5)
@@ -171,7 +171,9 @@ Supabase's own address for codes can be called by anyone with the public key. So
 
 The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`.
 
-**How a code gets out.** `POST /auth/email-code` checks Turnstile and the request limits, then calls `request_email_code`: in one transaction it checks the day's limit, reserves the new account (`reserve_email_signup`) and writes a permission that lasts one minute and works once. Then it asks Auth, Auth asks the function, and the function uses the permission up. Only the 6-digit code for sign-in is ever sent. Address changes, resets, invites and links are refused.
+**How a code gets out.** `POST /auth/email-code` checks Turnstile and the request limits, then calls `request_email_code`: in one transaction it checks the day's limit, reserves the new account (`reserve_email_signup`) and writes a permission that lasts one minute and works once. The permission belongs to this one request: a random value, the permit, goes to Auth in the redirect address (`https://<site>/?permit=…`), and the database keeps only its hash. Auth hands the address to the function, and the function uses the permission up. A call without the right permit uses nothing up, so nobody can spoil somebody else's code by asking at the same moment. Only the 8-digit code for sign-in is ever sent. Address changes, resets, invites and links are refused.
+
+**The redirect address must be allowed.** Auth drops an address it doesn't allow, and then no code goes out: the page says so and `send-email` logs `email.refused` with `hasPermit: false`. It is allowed when `NEXT_PUBLIC_SITE_URL` and Auth's `site_url` have the same scheme, host and port, or when `uri_allow_list` has `https://<site>/**`. Both already come from one value (staging: `STAGING_URL`, production: Terraform's `base_url`), so nothing has to be set. A preview address that asks this Auth for codes needs an entry in `uri_allow_list`. The permit isn't in our logs, the function's or the e-mail. **Supabase's own Auth log does show it** (field `referer`), and nothing can switch that off. Only people with access to the project can read that log, the permit works once and for a minute at most, and all it can do is let one code go to the address it was asked for.
 
 **The sign-in page finds out by itself** what is on: the phone form when Auth has phone sign-in; Google when the build has a client id and Auth has Google on; the e-mail form when Auth has e-mail on and `get_sign_in_options()` says yes, which it does once the function has run with a real sender (the deploy's signed check is enough) and the day's limit isn't 0.
 
@@ -189,6 +191,13 @@ update private.email_sender set paused_until = null, pause_reason = null;  -- en
 
 90 codes a day, the last 30 only for people who have an account; 2,900 a month. When the sender says its own limit is reached, codes stop until the next UTC day, and the page says so. Google isn't affected.
 
+**Used today** (R4's alert is planned for 60, so that there is time to act before the 90):
+
+```sql
+select coalesce(sum(new_accounts + members), 0) as used_today
+  from private.email_send_days where day = (now() at time zone 'utc')::date;
+```
+
 **What a direct call to Auth gets** (measured locally, Auth v2.199.0). Nothing is sent and nothing is used up in any case. The answers can show whether an address has an account, never that it is banned; no setting of Auth changes that:
 
 | Call | Address with an account | Unknown address |
@@ -200,7 +209,19 @@ update private.email_sender set paused_until = null, pause_reason = null;  -- en
 | `/resend` | 200 | 200 |
 | `/user` (new address), `/reauthenticate`, signed in | 403 | |
 
-**Guessing a code.** Auth doesn't count wrong tries per code, only calls per IP address (`rate_limit_verify`, which we set to 300 per 5 minutes because phone networks share addresses). So a code has to be short-lived: locally 10 minutes (`otp_expiry`). Set `mailer_otp_exp` to 600 in hosted projects as well; Supabase's default is an hour.
+A refused call also changes nothing in Auth: the last code that was sent keeps working.
+
+**Guessing a code.** Auth doesn't count wrong tries per code, only calls per IP address (`rate_limit_verify`, which we set to 300 per 5 minutes because phone networks share addresses). So one connection can try once a second, and the length and life of a code are the only protection. Codes by e-mail have **eight digits** and live **10 minutes**: `mailer_otp_length` = 8 and `mailer_otp_exp` = 600 in every hosted project. With another length the function sends nothing (`wrong_code_length` in its log).
+
+What an attacker with 100 connections can reach, trying all the time:
+
+| | 6 digits | 8 digits |
+|---|---|---|
+| one code (60,000 tries) | 6% | 0.06% |
+| one known address, 10 codes a day (our limit) | about 46% a day | about 0.6% a day |
+| any address, all 90 codes of the day | almost certain | about 5% a day |
+
+More connections raise this in proportion. If the web or Auth logs show many failed `/verify` calls, lower `rate_limit_verify`, or set `email_sends_per_day` to 0 for a while: Google keeps working. Phone codes stay at six digits, because that is what SMS providers send.
 
 **The smoke test** (`e2e/specs/smoke.spec.ts`) asks Auth directly for a code to an address that can't exist, on staging and production, without an account. On staging a test account also asks for a new address, which reaches the hook: that is the proof that Auth and the function share the secret. Staging has no e-mail test accounts, because nobody could read their codes: the workflows forbid the `test` sender there. The phone test numbers stay.
 
@@ -369,7 +390,7 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 
 **Staging holds demo data only, never real personal data.** The test OTP code (123456) and the test numbers are public (they are in this repository), and the staging anon key ships in the staging web bundle, so anyone can sign in on staging as any test number, including the admin (`+923000000003`; kept because e2e covers admin flows) and the fresh-signup numbers 91 to 93. This is accepted for staging (docs/00-overview.md §3.6) because nothing real is there. Consequences: never copy production data to staging, never invite real users to staging, and treat everything on staging as public. Production never gets test numbers (the script and Terraform refuse it).
 
-Changes to `seed.sql` therefore do not reach staging automatically. Demo plan dates are relative to the seed run, so they age. To re-seed staging (Abdullah, or a session with his OK; never production): in the dashboard SQL editor delete the seed users, `delete from auth.users where raw_user_meta_data ->> 'seed' = 'true';` (profiles, interests links, plans and memberships cascade), and the 13 demo interests listed under "Demo interests" in `seed.sql` (`delete from public.interests where slug in (...)`; their slugs are unique, so the seed fails while they exist), then run Deploy staging.
+Changes to `seed.sql` therefore do not reach staging automatically. Demo plan dates are relative to the seed run, so they age. To re-seed staging (Abdullah, or a session with his OK; never production): in the dashboard SQL editor delete the seed users, `delete from auth.users where raw_user_meta_data ->> 'seed' = 'true';` (profiles, interests links, plans and memberships cascade), then run Deploy staging. Leave the interests: they come from a migration (`20261226170200`), and the seed skips the ones that exist.
 
 ## Terms: publishing a new version
 
@@ -424,6 +445,6 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 | "Apply staging Auth config" fails with `HTTP 4xx` | token lacks access, or the API rejected a key (the message names it) | fix the token or the key in `scripts/supabase/hosted-auth-config.mjs`, add a test, rerun |
 | "... did not take effect: <key>" | the API accepted the PATCH but ignored a key | check the key name against the Management API reference; set it in the dashboard meanwhile |
 | Test number sign-in fails on staging with "invite-only" | not seeded yet, or `public_signup` was turned off | check the seed step's notice; `select public_signup from public.app_settings;` |
-| Seed step fails with a duplicate key | partial manual re-seed (demo interests still there) | follow the re-seed steps in "Staging demo data" |
+| Seed step fails with a duplicate key | partial manual re-seed (some seed users still there) | follow the re-seed steps in "Staging demo data" |
 
 Unverified until the first production release: the `--skip-domain` plus `promote` flow, `vercel rollback`, and filtering deployments by `meta-release`. Fix the workflow if the CLI behaves differently.

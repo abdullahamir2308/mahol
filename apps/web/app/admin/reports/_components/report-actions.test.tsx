@@ -19,6 +19,7 @@ function render(
       <UiProvider dir={locale === "en" ? "ltr" : "rtl"}>
         <ReportActions
           reportId="r"
+          offenderId={null}
           offenderName={null}
           planTitle={null}
           accountDeleted={false}

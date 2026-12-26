@@ -21,10 +21,10 @@ export async function mailsTo(email: string): Promise<Mail[]> {
   return ((await response.json()) as { messages: Mail[] }).messages;
 }
 
-/** The six digits of the newest e-mail, once there are `count` of them. */
+/** The eight digits of the newest e-mail, once there are `count` of them. */
 export async function codeFor(email: string, count = 1): Promise<string> {
   await expect.poll(async () => (await mailsTo(email)).length).toBe(count);
-  return /\d{6}/.exec((await mailsTo(email))[0]?.Subject ?? "")?.[0] ?? "";
+  return /\d{8}/.exec((await mailsTo(email))[0]?.Subject ?? "")?.[0] ?? "";
 }
 
 /**
