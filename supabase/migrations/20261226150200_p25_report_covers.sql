@@ -79,7 +79,10 @@ begin
                 else c.base || '-' || w || '.webp' end,
            p_now
       from covers c cross join unnest(array['800', '1600']) w
-    on conflict (bucket_id, object_name) do nothing)
+    -- A finished row is from an earlier file of the same name, uploaded again since: queue it afresh.
+    on conflict (bucket_id, object_name) do update
+      set requested_at = excluded.requested_at, done_at = null, attempts = 0, last_attempt_at = null
+      where storage_deletions.done_at is not null)
   select count(*)::integer into v_count from gone;
 
   -- Files that are gone are done (as private.purge_verification_files does for its bucket).

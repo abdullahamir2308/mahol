@@ -2,7 +2,7 @@
 -- cover files, a kept hash from another key, the notices after a host is banned, and the ban-list check.
 -- (The hook's answers are in 240, the legal drafts in 270. Concurrency is in test/integration.)
 begin;
-select plan(86);
+select plan(91);
 update public.app_settings set rate_limits = '{}'::jsonb, public_signup = true;
 delete from public.reports;
 delete from private.moderation_evidence;
@@ -230,6 +230,23 @@ update public.reports set status = 'dismissed', handled_at = now(), resolution_a
 select is(private.purge_report_snapshots(), 1, 'purge: the copy goes');
 select is((select count(*)::int from private.storage_deletions where object_name like '%cover000009%'), 0, 'purge: the photo in use stays');
 
+-- The same name again: a finished deletion is queued afresh, an unfinished one keeps its attempts.
+update private.storage_deletions set done_at = now(), attempts = 3, last_attempt_at = now(), requested_at = now() - interval '9 days'
+ where object_name like '%cover000001-800.webp';
+update private.storage_deletions set done_at = null, attempts = 2, requested_at = now() - interval '9 days'
+ where object_name like '%cover000001-1600.webp';
+insert into private.report_snapshots select (jsonb_populate_record(null::private.report_snapshots, k.s)).* from (
+  select jsonb_build_object('report_id', pg_temp.rid('kept'), 'target_type', 'plan', 'target_id', gen_random_uuid(), 'offender_id', gen_random_uuid(), 'captured_at', now(), 'expires_at', now() + interval '1 day',
+    'plan_cover_path', regexp_replace(object_name, '-800.webp$', '')) as s
+    from private.storage_deletions where object_name like '%cover000001-800.webp') k;
+select is(private.purge_report_snapshots(), 1, 'purge again: the copy goes');
+select is((select row(done_at, attempts, last_attempt_at, requested_at = now())::text from private.storage_deletions where object_name like '%cover000001-800.webp'),
+  '(,0,,t)', 'purge again: a finished deletion of the same name starts over');
+select is((select attempts || ':' || (requested_at < now())::text from private.storage_deletions where object_name like '%cover000001-1600.webp'),
+  '2:true', 'purge again: an unfinished one is left as it was');
+select ok((select count(*) = 1 from public.claim_storage_deletions('plan-covers', 10) c where c.object_name like '%cover000001-800.webp'),
+  'purge again: the function can claim the file');
+
 -- ======================================== notices after the host is banned =====================
 lock table public.notifications in exclusive mode;
 select tests.create_user('rf_bad', 'male');
@@ -266,6 +283,8 @@ select tests.authenticate_as('rf_mod');
 select public.hide_message('00000000-0000-4000-8000-0000000000f2', true);
 select tests.clear_authentication();
 select is(pg_temp.got('rf_member', 'moderation_message_hidden'), 1, 'banned host: the sender of a hidden message is told');
+select is((select payload from public.notifications where type = 'moderation_message_hidden' and user_id = tests.user_id('rf_member')),
+  '{"plan_title": "RF banned"}'::jsonb, 'banned host: by the plan''s title, without an id that would link to a hidden chat');
 select pg_temp.set_status('rf_friend', 'suspended');
 select pg_temp.hide('RF banned');
 select is((select payload from public.notifications where type = 'plan_removed' and user_id = tests.user_id('rf_member')),

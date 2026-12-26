@@ -100,7 +100,7 @@ begin
 end;
 $$;
 
--- As in 20261226150300, plus the plan title of a notice without a plan.
+-- As in 20261226150300, plus the plan title of a notice without a plan, and no link to a hidden plan.
 create or replace function private.enqueue_notification(p_user_id uuid, p_type text, p_payload jsonb default '{}'::jsonb)
 returns uuid
 language plpgsql
@@ -185,6 +185,11 @@ begin
     else v_payload - 'plan_title' - 'actor_name' - 'crew_name' end;
   if v_plan_id is not null then
     v_payload := v_payload || jsonb_build_object('plan_title', v_plan.title);
+    -- The plan of an inactive host is hidden from everyone else (plans_select_visible), and its chat with
+    -- it: name it, but don't link to it.
+    if p_type = 'moderation_message_hidden' and not private.is_active_user(v_plan.host_id) then
+      v_payload := v_payload - 'plan_id';
+    end if;
   end if;
   if v_actor_id is not null then
     select * into v_actor from public.profiles p where p.id = v_actor_id;
