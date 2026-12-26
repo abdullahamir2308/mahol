@@ -32,6 +32,26 @@ export type ModerationEvidence = Omit<EvidenceRow, NullableColumn> & {
 };
 
 /**
+ * Moderators only (own session): which of these reports still have a kept copy. No content is read, so
+ * nothing is audited and a list may call it.
+ */
+export async function adminEvidenceStatus(
+  client: MaholClient,
+  reportIds: readonly string[],
+): Promise<Set<string>> {
+  const ids = [...new Set(reportIds)];
+  const kept = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await client.rpc("admin_evidence_status", {
+      p_report_ids: ids.slice(i, i + 200),
+    });
+    if (error) throw toMaholDbError(error);
+    for (const row of data ?? []) if (row.kept) kept.add(row.report_id);
+  }
+  return kept;
+}
+
+/**
  * Moderators only (own session): kept copies for these reports; reports without one are left out.
  * Every copy returned is audited as `evidence.view`, so call it when a moderator opens a report,
  * not to decorate a list.

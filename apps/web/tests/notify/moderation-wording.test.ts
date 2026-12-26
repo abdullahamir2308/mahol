@@ -162,6 +162,23 @@ describe("moderation notice wording (5A.3)", () => {
     expect(inApp("plan_removed", "en").href).toBe("/plans");
   });
 
+  it("content whose plan is gone: the title from the kept copy, and no link to a missing page", () => {
+    const payload = { plan_title: TITLE };
+    for (const locale of LOCALES) {
+      for (const type of ["moderation_message_hidden", "moderation_plan_hidden"] as const) {
+        const rendered = renderNotification({ id: "n1", type, payload, locale });
+        expect([rendered?.title, rendered?.body]).toEqual([...WORDING[type][locale]]);
+        expect(rendered?.url).toMatch(
+          type === "moderation_plan_hidden" ? /\/plans$/ : /\/notifications$/,
+        );
+        // Even without a title it is a whole sentence.
+        const untitled = renderNotification({ id: "n1", type, payload: {}, locale });
+        expect(untitled?.body).not.toMatch(/[{}]|undefined|null/);
+        expect(untitled?.body).not.toContain(TITLE);
+      }
+    }
+  });
+
   it("uses the Urdu brand in Urdu and the English brand in English", () => {
     expect(
       renderNotification({ id: "n", type: "moderation_warning", payload: {}, locale: "ur" })?.title,

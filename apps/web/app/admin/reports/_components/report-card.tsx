@@ -158,6 +158,7 @@ export async function ReportCard({
             offenderName={offenderName}
             planTitle={plan?.title ?? null}
             targetGone={report.targetGone}
+            copyKept={report.copyKept}
             accountDeleted={report.accountDeleted}
             contact={contactInfo(locale as Locale)}
             linkedBan={linkedBan}

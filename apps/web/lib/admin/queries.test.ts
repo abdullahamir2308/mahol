@@ -195,6 +195,28 @@ describe("loadReports", () => {
     await expect(loadReports(client, "open")).rejects.toMatchObject({ message: "forbidden" });
   });
 
+  it("says for open reports which kept copies are still there, and doesn't ask for closed ones", async () => {
+    const answer = (call: FakeCall) =>
+      call.name === "admin_evidence_status"
+        ? {
+            data: [
+              { report_id: "a", kept: true },
+              { report_id: "b", kept: false },
+            ],
+          }
+        : undefined;
+    const reports = [report({ id: "a" }), report({ id: "b" })];
+    const open = setup(reports, answer);
+    const { items } = await loadReports(open.client, "open");
+    expect(items.map((r) => [r.id, r.copyKept])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+    const closed = setup(reports, answer);
+    await loadReports(closed.client, "actioned");
+    expect(closed.calls.some((c) => c.name === "admin_evidence_status")).toBe(false);
+  });
+
   describe("targetGone (a kept copy may exist)", () => {
     const messageRow = (senderId: string | null) => ({
       id: "msg-1",

@@ -1772,6 +1772,15 @@ export type Database = {
                 };
                 Returns: undefined;
             };
+            "admin_evidence_status": {
+                Args: {
+                    "p_report_ids": (string)[];
+                };
+                Returns: {
+                    "kept": boolean;
+                    "report_id": string;
+                }[];
+            };
             "admin_lift_phone_block": {
                 Args: {
                     "p_phone": string;
