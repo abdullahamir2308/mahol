@@ -167,9 +167,11 @@ Supabase's own address for codes can be called by anyone with the public key. So
 | `SEND_EMAIL_HOOK_SECRET` (GitHub secret) | needed with `on` | required; Terraform gives the same value to Auth |
 | `EMAIL_PROVIDER` (GitHub variable) | `disabled` when not set: nothing can be delivered | a real adapter, `resend` |
 | `EMAIL_FROM` (variable), `RESEND_API_KEY` (secret) | needed with `resend` | required |
+| `BREVO_API_KEY` (secret, by hand: `gh secret set BREVO_API_KEY --env <environment>`) | needed with `EMAIL_PROVIDER=brevo`, the fallback sender; not passed otherwise | the same; a key of its own, not staging's |
+| Codes in Auth (`mailer_otp_exp`, `mailer_otp_length`) | 600 seconds and 6 digits, set with `on` | set by Terraform; a release refuses more than 600 seconds or another length |
 | `GOOGLE_CLIENT_ID` (GitHub variable) | optional: switches Google sign-in on and goes into the build as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | not used; Terraform sets it in Auth and Vercel |
 
-The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`.
+The function gets `SEND_EMAIL_HOOK_SECRET`, `EMAIL_PROVIDER`, `EMAIL_FROM` and `RESEND_API_KEY`, and with `EMAIL_PROVIDER=brevo` also `BREVO_API_KEY`.
 
 **What `send-email` must answer** (the contract for R8; the same as `send-sms`). `scripts/supabase/check-functions-ready.mjs send-email` checks the first two, and that Auth's hook is on and points at it:
 

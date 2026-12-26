@@ -147,6 +147,19 @@ describe("check-release-settings.mjs --production", () => {
     assert.match(url.out, /the same as staging's STAGING_URL: PRODUCTION_URL/);
   });
 
+  it("wants the fallback sender's key only when that sender is chosen, and not staging's", async () => {
+    const vars = { EMAIL_PROVIDER: "brevo" };
+    const without = await production({ vars });
+    assert.equal(without.code, 1);
+    assert.match(without.out, /missing: secret BREVO_API_KEY/);
+    const own = { BREVO_API_KEY: "production-value-of-BREVO_API_KEY" };
+    assert.equal((await production({ vars, secrets: own })).code, 0);
+    const shared = "staging-value-of-BREVO_API_KEY";
+    const staging = (await fingerprints(STAGING_VARS, { ...STAGING_SECRETS, BREVO_API_KEY: shared })).value;
+    const { out } = await production({ vars, secrets: { BREVO_API_KEY: shared }, staging });
+    assert.match(out, /the same as staging's BREVO_API_KEY/);
+  });
+
   it("allows the account's own tokens to be the same", async () => {
     const { SUPABASE_ACCESS_TOKEN, VERCEL_TOKEN } = STAGING_SECRETS;
     assert.equal((await production({ secrets: { SUPABASE_ACCESS_TOKEN, VERCEL_TOKEN } })).code, 0);

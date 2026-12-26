@@ -162,6 +162,7 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BREVO_API_KEY: ${{ vars.EMAIL_PROVIDER == 'brevo' && secrets.BREVO_API_KEY || '' }}
         run: node scripts/supabase/check-release-settings.mjs --fingerprints
 
   deploy:
@@ -217,6 +218,7 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BREVO_API_KEY: ${{ vars.EMAIL_PROVIDER == 'brevo' && secrets.BREVO_API_KEY || '' }}
         run: node scripts/supabase/check-release-settings.mjs --production
       # Stops when the project is paused, holds demo data, or (free plan) has no backup from the last 24
       # hours. Docs/ops.md §7.4 step 3: the backup it found goes into the summary.
@@ -538,6 +540,7 @@ jobs:
         env:
           SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BREVO_API_KEY: ${{ vars.EMAIL_PROVIDER == 'brevo' && secrets.BREVO_API_KEY || '' }}
           EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
         run: |
@@ -551,10 +554,14 @@ jobs:
             fail "SEND_EMAIL_HOOK_SECRET must be v1,whsec_ followed by 24 to 64 bytes in base64 (docs/runbooks/deploy.md)."
           [[ "$EMAIL_PROVIDER" =~ $provider_shape ]] || fail "EMAIL_PROVIDER must be the name of an adapter, such as resend."
           [[ "$RESEND_API_KEY" =~ $line_shape ]] || fail "RESEND_API_KEY has a space or a line break in it."
+          [[ "$BREVO_API_KEY" =~ $line_shape ]] || fail "BREVO_API_KEY has a space or a line break in it."
           [[ "$EMAIL_FROM" =~ $line_shape ]] || fail "EMAIL_FROM must be an address only, without a name or spaces."
           [ "$EMAIL_PROVIDER" != test ] || fail "EMAIL_PROVIDER=test is for the local stack only."
           if [ "$EMAIL_PROVIDER" = resend ] && { [ -z "$RESEND_API_KEY" ] || [ -z "$EMAIL_FROM" ]; }; then
             fail "EMAIL_PROVIDER=resend needs the secret RESEND_API_KEY and the variable EMAIL_FROM."
+          fi
+          if [ "$EMAIL_PROVIDER" = brevo ] && { [ -z "$BREVO_API_KEY" ] || [ -z "$EMAIL_FROM" ]; }; then
+            fail "EMAIL_PROVIDER=brevo needs the secret BREVO_API_KEY and the variable EMAIL_FROM."
           fi
 
           umask 077
@@ -565,6 +572,7 @@ jobs:
             printf 'EMAIL_PROVIDER=%s\n' "$EMAIL_PROVIDER"
             if [ -n "$EMAIL_FROM" ]; then printf 'EMAIL_FROM=%s\n' "$EMAIL_FROM"; fi
             if [ -n "$RESEND_API_KEY" ]; then printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY"; fi
+            if [ "$EMAIL_PROVIDER" = brevo ]; then printf 'BREVO_API_KEY=%s\n' "$BREVO_API_KEY"; fi
           } > "$env_file"
           .github/scripts/supabase.sh secrets set --env-file "$env_file" --remote="$SUPABASE_PROJECT_REF" --yes
           echo "send-email configured in production: hook secret set, provider \`$EMAIL_PROVIDER\`." >> "$GITHUB_STEP_SUMMARY"

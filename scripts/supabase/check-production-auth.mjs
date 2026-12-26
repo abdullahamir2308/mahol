@@ -17,6 +17,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   BEFORE_USER_CREATED_URI,
+  EMAIL_CODE,
   EMAIL_RATE_LIMIT_BEHIND_HOOK,
   isStoredSecret,
   managementApi,
@@ -58,6 +59,20 @@ export function authProblems(auth, { ref, phoneCodes = false, probePhoneSet = fa
   }
   if (auth.external_email_enabled !== true) {
     problems.push("Sign-in by e-mail is off (Authentication, Providers, Email).");
+  } else {
+    const { mailer_otp_exp: seconds, mailer_otp_length: digits } = auth;
+    if (!(typeof seconds === "number" && seconds > 0 && seconds <= EMAIL_CODE.seconds)) {
+      problems.push(
+        `Codes by e-mail must expire after ${EMAIL_CODE.seconds} seconds at most: Auth counts no wrong tries per code ` +
+          "(Authentication, Providers, Email, 'Email OTP Expiration'; mailer_otp_exp).",
+      );
+    }
+    if (digits !== EMAIL_CODE.digits) {
+      problems.push(
+        `Codes by e-mail must have ${EMAIL_CODE.digits} digits (Authentication, Providers, Email, ` +
+          "'Email OTP Length'; mailer_otp_length).",
+      );
+    }
   }
   if (!sendEmailHookActive(auth, ref)) {
     problems.push(

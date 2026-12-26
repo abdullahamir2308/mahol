@@ -91,6 +91,14 @@ describe("staging: hosted-auth-config.mjs and sign-in by e-mail", () => {
     assert.equal((await staging({}, before)).state.mailer_autoconfirm, true);
   });
 
+  it("on makes codes 6 digits that live 10 minutes; without the switch staging keeps what it has", async () => {
+    const before = { mailer_otp_exp: 3600, mailer_otp_length: 8 };
+    const { state } = await staging({ SEND_EMAIL_HOOK: "on", SEND_EMAIL_HOOK_SECRET: SECRET }, before);
+    assert.deepEqual([state.mailer_otp_exp, state.mailer_otp_length], [600, 6]);
+    const { state: kept } = await staging({}, before);
+    assert.deepEqual([kept.mailer_otp_exp, kept.mailer_otp_length], [3600, 8]);
+  });
+
   it("off switches the hook and e-mail sign-in off together, never the hook alone", async () => {
     const on = { hook_send_email_enabled: true, external_email_enabled: true };
     const { state } = await staging({ SEND_EMAIL_HOOK: "off" }, on);
@@ -312,6 +320,7 @@ for (const [file, source, name] of [
       EMAIL_PROVIDER: "resend",
       EMAIL_FROM: "codes@example.test",
       RESEND_API_KEY: "re_fake_key",
+      BREVO_API_KEY: "", // what the workflow's expression gives for any other sender
     };
     it("sets them through a file it removes, and prints none", () => {
       const result = bash(script(source, name), good);
@@ -323,6 +332,23 @@ for (const [file, source, name] of [
       assert.equal(result["runner/send-email.env"], "");
       for (const text of [result.out, result["log.txt"], result["summary.md"]]) {
         assert.ok(!text.includes(KEY) && !text.includes("re_fake_key"));
+      }
+    });
+    it("passes the fallback sender's key only when that sender is chosen", () => {
+      const expression = "BREVO_API_KEY: ${{ vars.EMAIL_PROVIDER == 'brevo' && secrets.BREVO_API_KEY || '' }}";
+      assert.ok(source.includes(expression));
+      const brevo = { ...good, EMAIL_PROVIDER: "brevo", RESEND_API_KEY: "", BREVO_API_KEY: "xkeysib-fake" };
+      const result = bash(script(source, name), brevo);
+      assert.equal(result.code, 0, result.out);
+      assert.equal(
+        result["captured.env"],
+        `SEND_EMAIL_HOOK_SECRET=${SECRET}\nEMAIL_PROVIDER=brevo\nEMAIL_FROM=codes@example.test\nBREVO_API_KEY=xkeysib-fake\n`,
+      );
+      for (const text of [result.out, result["log.txt"], result["summary.md"]]) assert.ok(!text.includes("xkeysib"));
+      for (const bad of [{ BREVO_API_KEY: "" }, { EMAIL_FROM: "" }, { BREVO_API_KEY: "x\nEVIL=1" }]) {
+        const refused = bash(script(source, name), { ...brevo, ...bad });
+        assert.equal(refused.code, 1);
+        assert.doesNotMatch(refused["log.txt"], /secrets set/);
       }
     });
     it("sets nothing when a value is missing or malformed", () => {
