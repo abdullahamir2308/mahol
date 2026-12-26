@@ -1,7 +1,7 @@
 -- Phase 2.6 R2 (20261226160100, ..160200): who may create an account with Google or e-mail, the limits on new
 -- accounts, invites by e-mail, unconfirmed accounts, and identities that are added later.
 begin;
-select plan(106);
+select plan(109);
 update public.app_settings set rate_limits = '{}'::jsonb, public_signup = false, hosts_need_checked_id = false;
 
 -- Accounts as Supabase Auth makes them: user first, then the identity. Nothing here has a phone.
@@ -146,6 +146,11 @@ select is(pg_temp.reserve('l5@example.pk', '2001:db8:1:2::1') || pg_temp.reserve
 select is(pg_temp.reserve('l8@example.pk', '::ffff:203.0.113.9'), 'connection_limit', 'an IPv4 address in IPv6 form is the same connection');
 select is(pg_temp.reserve('l9@example.pk', null) || ' ' || pg_temp.reserve('l10@example.pk', '198.51.100.7'), 'ok signup_limit', 'in total: five');
 select ok(not exists (select 1 from private.signup_attempts a where to_jsonb(a)::text ~ '203\.0|@|2001:db8'), 'nothing readable is stored');
+delete from private.signup_attempts;
+update public.app_settings set signups_per_connection_per_hour = 100, email_signups_per_hour = 2;
+select is(pg_temp.reserve('m1@example.pk') || ' ' || pg_temp.reserve('m2@example.pk') || ' ' || pg_temp.reserve('m3@example.pk') || ' ' || pg_temp.reserve('m1@example.pk'), 'ok ok email_limit ok', 'e-mail accounts have a lower limit of their own');
+select is((select string_agg(pg_temp.ask(pg_temp.google_event('45' || n, 'g' || n || '@gmail.com')), ' ' order by n) from generate_series(1, 4) n), 'ok ok ok 429 signup_limit', 'and leave the other places to Google');
+update public.app_settings set signups_per_connection_per_hour = 2, email_signups_per_hour = 40;
 update private.signup_attempts set created_at = clock_timestamp() - interval '61 minutes';
 select is(pg_temp.reserve('l10@example.pk', '198.51.100.7'), 'ok', 'after an hour there is room again');
 update public.app_settings set signups_per_hour = 0;
@@ -153,12 +158,13 @@ select is(pg_temp.reserve('l10@example.pk', '198.51.100.7') || ' ' || pg_temp.as
 select is(pg_temp.ask('{"user":{"phone":"923009998877"}}'), 'ok', 'phone accounts have their own limit and don''t count here');
 select throws_ok($$ update public.app_settings set signups_per_hour = 5001 $$, '23514', null, 'setting: range of the total');
 select throws_ok($$ update public.app_settings set signups_per_connection_per_hour = 0 $$, '23514', null, 'setting: range per connection');
+select is((select column_default from information_schema.columns where table_schema = 'public' and table_name = 'app_settings' and column_name = 'email_signups_per_hour'), '40', 'setting: 40 of the 100 for e-mail by default');
 select tests.authenticate_as('sg_mod');
 select is(tests.rows_affected('update public.app_settings set signups_per_hour = 7'), 0, 'setting: not a moderator');
 select tests.authenticate_as('sg_admin');
-select is(tests.rows_affected('update public.app_settings set signups_per_hour = 7, signups_per_connection_per_hour = 3'), 1, 'setting: an admin');
+select is(tests.rows_affected('update public.app_settings set signups_per_hour = 7, signups_per_connection_per_hour = 3, email_signups_per_hour = 4'), 1, 'setting: an admin');
 select tests.clear_authentication();
-select is((select metadata -> 'new' from public.audit_log where action = 'app_settings.update' and actor_id = tests.user_id('sg_admin') order by created_at desc limit 1) @> '{"signups_per_hour": 7, "signups_per_connection_per_hour": 3}', true, 'setting: audited with the new values');
+select is((select metadata -> 'new' from public.audit_log where action = 'app_settings.update' and actor_id = tests.user_id('sg_admin') order by created_at desc limit 1) @> '{"signups_per_hour": 7, "signups_per_connection_per_hour": 3, "email_signups_per_hour": 4}', true, 'setting: audited with the new values');
 
 -- ======================================== the key is missing ===================================
 update public.app_settings set signups_per_hour = 100;

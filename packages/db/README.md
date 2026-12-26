@@ -278,7 +278,7 @@ audited, only an HMAC.
 
 | RPC | Who | Result |
 |---|---|---|
-| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `connection_limit`, `unavailable` |
+| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (Google may still work), `connection_limit`, `unavailable` |
 | `admin_add_email_invites(p_emails text[])`, `admin_list_email_invites(p_email?, p_limit?, p_before?, p_before_id?)`, `admin_remove_email_invite(p_invite_id)` → `adminAddEmailInvites`, … | admin's own session | Invites by address, for Google and e-mail codes. Listed partly hidden; audited without addresses. Phone invites stay in `signup_invites` |
 | `admin_lift_email_block(p_email, p_reason?)` → `adminLiftEmailBlock` | admin's own session | Frees the address and the Google account listed with it. A phone stays blocked |
 | `get_my_hosting_status()` → `getMyHostingStatus` | signed-in | `{ needs_checked_id, checked }` for the create page |
@@ -290,10 +290,12 @@ audited, only an HMAC.
 - **Google must be called from the browser** (`signInWithIdToken` with the anon client), because the hook counts
   per connection by the IP address Supabase Auth sees. From our server everybody would share one connection.
 - **Limits:** `app_settings.signups_per_hour` (100; 0 stops new accounts) and
-  `signups_per_connection_per_hour` (20), for Google and e-mail together. Counted under a lock; the same address
+  `signups_per_connection_per_hour` (20), for Google and e-mail together;
+  at most `email_signups_per_hour` (40) of them by e-mail, so Google always keeps places. Counted under a lock; the same address
   or Google account counts once an hour. Phone accounts are limited by `sms_sends_per_hour`.
 - **Ban list:** `private.phone_blocks` also holds hashed addresses and Google numbers (`kind`), with the same
-  periods. Gmail addresses are compared without dots, "+" part and `googlemail`. Only proved identities are
+  periods. Addresses are compared without the "+" part at the big services that ignore it, Gmail also without dots.
+  `private.phone_block_sources` says which accounts need a block, so unbanning one never frees another's. Only proved identities are
   listed. Later links, confirmations and changes of address are checked by triggers on `auth.users` and
   `auth.identities`; Auth reports those refusals as a general database error.
 - **No passwords** on accounts with an address: one given at sign-up isn't kept, setting one fails.

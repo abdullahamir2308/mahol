@@ -3,12 +3,14 @@
 -- private.phone_blocks now also holds keyed hashes of the normalised e-mail address and of Google's account
 -- number (kind). The table and column names stay: running code and the cleanup job use them.
 --  * Same key as phones (Vault phone_hash_key), with a prefix per kind, so no two kinds can collide.
---  * Normalised address: small letters; for Gmail also no dots, no "+" part, googlemail.com = gmail.com.
+--  * Normalised address: small letters; no "+" part at the big services that ignore it; for Gmail also no dots
+--    and googlemail.com = gmail.com. Only for comparing: never the address we send to.
 --  * Every identity an account has PROVED is listed: phone, confirmed address, Google number, the address
 --    Google verified. An unconfirmed or pending address is left out: it may be somebody else's.
 --  * Same periods as for phones: a ban until an admin lifts it, a suspended and deleted account 90 days.
---  * batch_id says which rows were listed together, so lifting an address also frees the Google account that
---    was listed with it. It is random and leads to no account.
+--  * Two accounts can share an identity (ba.d@gmail.com and bad@gmail.com are one mailbox). So each block has
+--    sources: one per account that needs it. Unbanning one account, or an admin lifting it, never removes
+--    what a ban of another account still needs, even when that account is deleted.
 --  * Evidence of a deleted account keeps these hashes too, so "ban" works for someone who never had a phone.
 -- No address, account number or phone is stored, logged or put into an error message here.
 set local lock_timeout = '3s';
@@ -33,12 +35,18 @@ begin
   end if;
   v_local := split_part(v_email, '@', 1);
   v_domain := rtrim(split_part(v_email, '@', 2), '.');
-  if v_domain in ('gmail.com', 'googlemail.com') then
+  if v_domain = 'googlemail.com' then
     v_domain := 'gmail.com';
-    v_local := replace(split_part(v_local, '+', 1), '.', '');
-    if v_local = '' then
-      return null;
-    end if;
+  end if;
+  if v_domain in ('gmail.com', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'me.com',
+                  'proton.me', 'protonmail.com', 'pm.me') then
+    v_local := split_part(v_local, '+', 1);
+  end if;
+  if v_domain = 'gmail.com' then
+    v_local := replace(v_local, '.', '');
+  end if;
+  if v_local = '' then
+    return null;
   end if;
   return v_local || '@' || v_domain;
 end;
@@ -102,18 +110,44 @@ revoke all on function private.account_identities(uuid) from public, anon, authe
 -- =============================================================================================
 alter table private.phone_blocks
   add column kind text not null default 'phone'
-    constraint phone_blocks_kind_check check (kind in ('phone', 'email', 'google')),
-  add column batch_id uuid;
-create index phone_blocks_batch_idx on private.phone_blocks (batch_id) where batch_id is not null;
+    constraint phone_blocks_kind_check check (kind in ('phone', 'email', 'google'));
 
 comment on table private.phone_blocks is
-  'Hashed identities that may not create an account: phones, e-mail addresses, Google account numbers (kind). HMAC only (Vault phone_hash_key); nothing readable, no user id.';
+  'Hashed identities that may not create an account: phones, e-mail addresses, Google account numbers (kind). HMAC only (Vault phone_hash_key); nothing readable, no user id. Why each is here: phone_block_sources.';
 comment on column private.phone_blocks.phone_hash is
   'The hash of private.identity_hash(kind, value). The name is from when the list held phones only.';
-comment on column private.phone_blocks.batch_id is
-  'Random; the same for identities that were listed together. Not an account id.';
 
--- Adds or strengthens a block. A ban always wins over a time-limited block. No-op for a NULL hash.
+-- One row per account that needs the block. phone_blocks holds the strongest of them, which is what the gates
+-- read. Whoever changes sources locks the phone_blocks row first, so two changes can't miss each other.
+create table private.phone_block_sources (
+  phone_hash bytea not null references private.phone_blocks (phone_hash) on delete cascade,
+  -- private.account_batch(account): the same for all identities of one account.
+  batch_id uuid not null,
+  reason text not null check (reason in ('banned', 'suspended')),
+  expires_at timestamptz,
+  created_at timestamptz not null default now(),
+  primary key (phone_hash, batch_id),
+  constraint phone_block_sources_expiry_shape check ((reason = 'banned') = (expires_at is null))
+);
+create index phone_block_sources_batch_idx on private.phone_block_sources (batch_id);
+alter table private.phone_block_sources enable row level security;
+revoke all on private.phone_block_sources from public, anon, authenticated;
+
+comment on table private.phone_block_sources is
+  'Which accounts a block comes from (batch_id: a keyed hash of the account id, not the id itself).';
+
+-- Stands for an account without naming it. NULL when the key is missing.
+create function private.account_batch(p_user_id uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select left(encode(private.keyed_hash('batch:' || p_user_id::text), 'hex'), 32)::uuid;
+$$;
+
+-- Adds a block, or one more source to it. A ban always wins over a time-limited block. No-op for a NULL hash.
 create function private.block_identity(
   p_kind text,
   p_hash bytea,
@@ -122,16 +156,68 @@ create function private.block_identity(
   p_batch_id uuid
 )
 returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_hash is null then
+    return;
+  end if;
+  insert into private.phone_blocks as b (phone_hash, kind, reason, expires_at)
+  values (p_hash, p_kind, p_reason, p_expires_at)
+  on conflict (phone_hash) do update
+    set reason = case when b.reason = 'banned' then b.reason else excluded.reason end,
+        expires_at = case when b.reason = 'banned' or excluded.reason = 'banned' then null
+                          else greatest(b.expires_at, excluded.expires_at) end;
+  insert into private.phone_block_sources as s (phone_hash, batch_id, reason, expires_at)
+  values (p_hash, coalesce(p_batch_id, gen_random_uuid()), p_reason, p_expires_at)
+  on conflict (phone_hash, batch_id) do update
+    set reason = excluded.reason, expires_at = excluded.expires_at
+    where s.reason <> 'banned';
+end;
+$$;
+
+-- As in 20261226100000, with a source of its own.
+create or replace function private.block_phone_hash(p_hash bytea, p_reason text, p_expires_at timestamptz default null)
+returns void
 language sql
 security definer
 set search_path = ''
 as $$
-  insert into private.phone_blocks as b (phone_hash, kind, reason, expires_at, batch_id)
-  select p_hash, p_kind, p_reason, p_expires_at, p_batch_id where p_hash is not null
-  on conflict (phone_hash) do update
-    set reason = case when b.reason = 'banned' then b.reason else excluded.reason end,
-        expires_at = case when b.reason = 'banned' then b.expires_at else excluded.expires_at end,
-        batch_id = coalesce(excluded.batch_id, b.batch_id);
+  select private.block_identity('phone', p_hash, p_reason, p_expires_at, null);
+$$;
+
+-- Takes these sources away from these blocks (p_batches NULL: all sources), then keeps each block exactly as
+-- long and as strong as its other sources need.
+create function private.release_blocks(p_hashes bytea[], p_batches uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_block private.phone_blocks;
+  v_banned boolean;
+  v_expires timestamptz;
+begin
+  for v_block in
+    select b.* from private.phone_blocks b where b.phone_hash = any (p_hashes) order by b.phone_hash for update
+  loop
+    delete from private.phone_block_sources s
+     where s.phone_hash = v_block.phone_hash and (p_batches is null or s.batch_id = any (p_batches));
+    select coalesce(bool_or(s.reason = 'banned'), false), max(s.expires_at) into v_banned, v_expires
+      from private.phone_block_sources s
+     where s.phone_hash = v_block.phone_hash and (s.expires_at is null or s.expires_at > now());
+    if v_banned then
+      continue;
+    elsif v_expires is null then
+      delete from private.phone_blocks b where b.id = v_block.id;
+    else
+      update private.phone_blocks b set reason = 'suspended', expires_at = v_expires where b.id = v_block.id;
+    end if;
+  end loop;
+end;
 $$;
 
 -- Lists all identities of an account. What can't be hashed leaves a trace for the admin, once.
@@ -143,7 +229,7 @@ set search_path = ''
 as $$
 declare
   v_row record;
-  v_batch uuid := gen_random_uuid();
+  v_batch uuid := private.account_batch(p_user_id);
   v_failed boolean := false;
 begin
   -- In hash order, so two bans that share an identity can't deadlock.
@@ -160,11 +246,14 @@ begin
 end;
 $$;
 
+revoke all on function private.account_batch(uuid) from public, anon, authenticated;
 revoke all on function private.block_identity(text, bytea, text, timestamptz, uuid) from public, anon, authenticated;
+revoke all on function private.release_blocks(bytea[], uuid[]) from public, anon, authenticated;
 revoke all on function private.block_account(uuid, text, timestamptz) from public, anon, authenticated;
 
--- As in 20261226100000, for all identities: a ban lists them, leaving the ban removes them (and an address
--- or Google number listed with them that the account no longer has).
+-- As in 20261226100000, for all identities: a ban lists them, leaving the ban takes this account's blocks away.
+-- Any other change (suspended, reinstated from a suspension) leaves the list alone: nothing on it is from
+-- this account, but it may be from another one with the same mailbox or number.
 create or replace function private.profiles_phone_block()
 returns trigger
 language plpgsql
@@ -172,19 +261,17 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_hashes bytea[];
+  v_batch uuid;
 begin
   if new.status is not distinct from old.status then
     return null;
   end if;
   if new.status = 'banned' then
     perform private.block_account(new.id, 'banned');
-  else
-    select array_agg(a.identity_hash) into v_hashes from private.account_identities(new.id) a where a.identity_hash is not null;
-    delete from private.phone_blocks b
-     where b.phone_hash = any (v_hashes)
-        or (b.kind <> 'phone'
-            and b.batch_id in (select o.batch_id from private.phone_blocks o where o.phone_hash = any (v_hashes)));
+  elsif old.status = 'banned' then
+    v_batch := private.account_batch(new.id);
+    perform private.release_blocks(
+      array(select s.phone_hash from private.phone_block_sources s where s.batch_id = v_batch), array[v_batch]);
   end if;
   return null;
 end;
@@ -233,23 +320,29 @@ begin
 end;
 $$;
 
--- Accounts banned before this migration: their addresses and Google numbers. Not their phones, which are
--- listed already or were lifted by an admin.
+-- Accounts banned before this migration: their addresses and Google numbers, and a source for the phones that
+-- are listed (not for one an admin has lifted). Other blocks are from deleted accounts: a source each.
 do $$
 declare
   v_row record;
 begin
   for v_row in
-    select a.kind, a.identity_hash from public.profiles p cross join lateral private.account_identities(p.id) a
-     where p.status = 'banned' and a.kind <> 'phone'
+    select a.kind, a.identity_hash, private.account_batch(p.id) as batch
+      from public.profiles p cross join lateral private.account_identities(p.id) a
+     where p.status = 'banned'
+       and (a.kind <> 'phone' or exists (select 1 from private.phone_blocks b where b.phone_hash = a.identity_hash))
   loop
-    perform private.block_identity(v_row.kind, v_row.identity_hash, 'banned', null, null);
+    perform private.block_identity(v_row.kind, v_row.identity_hash, 'banned', null, v_row.batch);
   end loop;
+  insert into private.phone_block_sources (phone_hash, batch_id, reason, expires_at)
+  select b.phone_hash, gen_random_uuid(), b.reason, b.expires_at from private.phone_blocks b
+   where not exists (select 1 from private.phone_block_sources s where s.phone_hash = b.phone_hash);
 end;
 $$;
 
--- Admins only: frees a typed e-mail address, and the Google account and other address that were listed with
--- it. A phone listed with it stays (admin_lift_phone_block). {"lifted": boolean}; audited without the address.
+-- Admins only: frees a typed e-mail address, and the Google account and other address of every account whose
+-- ban (or, without a ban, suspension) put it on the list. A phone stays (admin_lift_phone_block), and so does
+-- what another account's block still needs. {"lifted": boolean}; audited without the address.
 create function public.admin_lift_email_block(p_email text, p_reason text default null)
 returns jsonb
 language plpgsql
@@ -261,7 +354,9 @@ declare
   v_reason text := nullif(btrim(p_reason), '');
   v_hash bytea;
   v_block private.phone_blocks;
-  v_count integer;
+  v_hashes bytea[] := '{}';
+  v_batches uuid[];
+  v_count integer := 0;
 begin
   v_caller := private.require_active_caller();
   if v_caller.role <> 'admin' then
@@ -284,9 +379,17 @@ begin
   end if;
 
   select * into v_block from private.phone_blocks b where b.phone_hash = v_hash for update;
-  delete from private.phone_blocks b
-   where b.phone_hash = v_hash or (b.kind <> 'phone' and b.batch_id = v_block.batch_id);
-  get diagnostics v_count = row_count;
+  if v_block.id is not null then
+    select array_agg(s.batch_id) into v_batches from private.phone_block_sources s
+     where s.phone_hash = v_hash and s.reason = v_block.reason;
+    select array_agg(distinct s.phone_hash) into v_hashes
+      from private.phone_block_sources s join private.phone_blocks b on b.phone_hash = s.phone_hash
+     where s.batch_id = any (v_batches) and b.kind <> 'phone' and b.phone_hash <> v_hash;
+    perform private.release_blocks(array[v_hash], null);
+    perform private.release_blocks(v_hashes, v_batches);
+    select count(*) + 1 into v_count from unnest(v_hashes) h
+     where not exists (select 1 from private.phone_blocks b where b.phone_hash = h);
+  end if;
   perform private.write_audit(v_caller.id, 'email_block.lift', 'email_block', v_block.id,
     jsonb_strip_nulls(jsonb_build_object(
       'lifted', v_block.id is not null, 'identities', v_count, 'block_reason', v_block.reason, 'reason', v_reason)));
@@ -372,7 +475,8 @@ declare
   v_linked_ids uuid[] := '{}';
   v_hashes bytea[];
   v_result text;
-  v_batch uuid := gen_random_uuid();
+  v_batch uuid;
+  v_batches uuid[];
   v_row record;
 begin
   select e.id, e.offender_phone_key into v_evidence_id, v_fingerprint
@@ -431,6 +535,11 @@ begin
     end if;
   end if;
 
+  -- One decision, undone together: what is blocked here belongs to the live accounts this bans, so reinstating
+  -- them frees it. Without one it belongs to the deleted account, and only an admin's lift frees it.
+  v_batches := case when cardinality(v_linked_ids) > 0
+    then array(select private.account_batch(x) from unnest(v_linked_ids) x)
+    else array[private.account_batch(p_offender_id)] end;
   for v_row in
     select h.kind, h.hash from (
       select 'phone' as kind, p_hash as hash where p_hash is not null
@@ -438,7 +547,9 @@ begin
       select i.kind, i.identity_hash from private.moderation_evidence_identities i where i.evidence_id = v_evidence_id) h
      order by h.hash
   loop
-    perform private.block_identity(v_row.kind, v_row.hash, 'banned', null, v_batch);
+    foreach v_batch in array v_batches loop
+      perform private.block_identity(v_row.kind, v_row.hash, 'banned', null, v_batch);
+    end loop;
   end loop;
 
   for v_linked in select p.* from public.profiles p where p.id = any (v_linked_ids) order by p.id loop

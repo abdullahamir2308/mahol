@@ -72,6 +72,7 @@ export type Database = {
                 Row: {
                     "allow_placeholder_legal": boolean;
                     "ban_linked_accounts": boolean;
+                    "email_signups_per_hour": number;
                     "hosts_need_checked_id": boolean;
                     "id": boolean;
                     "legal_version": string;
@@ -87,6 +88,7 @@ export type Database = {
                 Insert: {
                     "allow_placeholder_legal"?: boolean;
                     "ban_linked_accounts"?: boolean;
+                    "email_signups_per_hour"?: number;
                     "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;
@@ -101,6 +103,7 @@ export type Database = {
                 Update: {
                     "allow_placeholder_legal"?: boolean;
                     "ban_linked_accounts"?: boolean;
+                    "email_signups_per_hour"?: number;
                     "hosts_need_checked_id"?: boolean;
                     "id"?: boolean;
                     "legal_version"?: string;

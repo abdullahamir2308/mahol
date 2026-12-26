@@ -1,6 +1,6 @@
 /**
- * Phase 2.6 R2: accounts without a phone, under real concurrency and through the real Auth server. No
- * mail is sent: the direct calls are refused before that, and the local config confirms at sign-up.
+ * Phase 2.6 R2: accounts without a phone, under real concurrency and through the real Auth server. Mail
+ * goes to the local mail catcher only; the confirmation token is read from the database instead.
  * Google can't be asked from a test, so its hook event and its identity rows are written as Supabase Auth
  * writes them; deleting goes through Auth.
  */
@@ -24,6 +24,7 @@ type Settings = {
   public_signup: boolean;
   signups_per_hour: number;
   signups_per_connection_per_hour: number;
+  email_signups_per_hour: number;
 };
 type Db = postgres.Sql | postgres.TransactionSql;
 let before: Settings;
@@ -66,13 +67,13 @@ const linkGoogle = (db: Db, userId: string, sub: string, email: string) =>
 
 beforeAll(async () => {
   const [row] = await sql<Settings[]>`
-    select public_signup, signups_per_hour, signups_per_connection_per_hour from public.app_settings`;
+    select public_signup, signups_per_hour, signups_per_connection_per_hour, email_signups_per_hour from public.app_settings`;
   before = row!;
 });
 beforeEach(async () => {
   await sql`delete from private.signup_attempts`;
   await sql`update public.app_settings set public_signup = true, signups_per_hour = 100,
-              signups_per_connection_per_hour = 100`;
+              signups_per_connection_per_hour = 100, email_signups_per_hour = 100`;
 });
 afterAll(async () => {
   await sql`delete from auth.users where email like ${"%" + run + "%"}`;
@@ -106,6 +107,18 @@ describe("limits on new accounts", () => {
     } finally {
       await pool.end({ timeout: 5 });
     }
+  });
+
+  it("50 e-mail reservations at once stop at the e-mail limit and leave places for Google", async () => {
+    await sql`update public.app_settings set signups_per_hour = 20, email_signups_per_hour = 8`;
+    const reserved = await Promise.all(
+      Array.from({ length: 50 }, (_, i) =>
+        reserveEmailSignup(service, `m${i}@${DOMAIN}`, `198.51.100.${i}`),
+      ),
+    );
+    expect(reserved.filter((r) => r.allowed)).toHaveLength(8);
+    expect(reserved.filter((r) => r.reason === "email_limit")).toHaveLength(42);
+    expect(await hook(sql, googleEvent(`${run}-after`, `after@${DOMAIN}`))).toBe("ok");
   });
 
   it("one connection keeps to its own limit, Google and e-mail together", async () => {
@@ -167,23 +180,66 @@ describe("through Supabase Auth", () => {
     ).toBe("42501");
   });
 
-  it("with a permit the account is created, but no password works on it", async () => {
-    const email = `new@${DOMAIN}`;
+  it("a stranger's sign-up during someone's permit gets no session, and the owner takes over", async () => {
+    const email = `owner@${DOMAIN}`;
     const password = "correct horse battery";
     expect((await reserveEmailSignup(service, email, "203.0.113.9")).allowed).toBe(true);
-    const created = await anon().auth.signUp({ email, password });
-    expect(created.error).toBeNull();
-    const [user] = await sql<{ encrypted_password: string | null }[]>`
-      select encrypted_password from auth.users where email = ${email}`;
-    expect(user?.encrypted_password).toBe("");
+    // The stranger calls Auth directly, inside the two minutes.
+    const stranger = await anon().auth.signUp({ email, password });
+    expect(stranger.error).toBeNull();
+    expect(stranger.data.session).toBeNull();
+    const state = async () => {
+      const [row] = await sql<
+        { id: string; confirmed: boolean; password: string; token: string; gender: string | null }[]
+      >`
+        select u.id, u.email_confirmed_at is not null as confirmed, coalesce(u.encrypted_password, '') as password,
+               u.confirmation_token as token, p.gender
+          from auth.users u join public.profiles p on p.id = u.id where u.email = ${email}`;
+      return row!;
+    };
+    const created = await state();
+    expect(created).toMatchObject({ confirmed: false, password: "", gender: null });
+    expect((await anon().auth.signInWithPassword({ email, password })).error).not.toBeNull();
+
+    // The owner asks for a code (Auth sends one per address each second) and proves the address.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect((await reserveEmailSignup(service, email, "203.0.113.9")).reason).toBe("ok");
+    const owner = anon();
+    expect((await owner.auth.signInWithOtp({ email })).error).toBeNull();
+    const { token } = await state();
+    expect(token).not.toBe("");
+    const verified = await owner.auth.verifyOtp({ token_hash: token, type: "email" });
+    expect(verified.error).toBeNull();
+    expect(verified.data.user?.id).toBe(created.id);
+
+    // The stranger's password is worth nothing afterwards either, and nobody can set one.
+    expect(await state()).toMatchObject({ confirmed: true, password: "" });
     expect((await anon().auth.signInWithPassword({ email, password })).error?.code).toBe(
       "invalid_credentials",
     );
+    expect(
+      (await owner.auth.updateUser({ password: "another long password" })).error,
+    ).not.toBeNull();
     expect(await reserveEmailSignup(service, email, "203.0.113.9")).toEqual({
       allowed: true,
       new_account: false,
       reason: "existing_account",
     });
+  });
+
+  it("an unconfirmed account doesn't keep the owner's Google account out", async () => {
+    const email = `squatted@${DOMAIN}`;
+    await reserveEmailSignup(service, email, "203.0.113.9");
+    const stranger = await anon().auth.signUp({ email, password: "correct horse battery" });
+    expect(stranger.data.session).toBeNull();
+    const [user] = await sql<{ id: string }[]>`select id from auth.users where email = ${email}`;
+    // As Auth does it: link Google, drop the unconfirmed sign-in, confirm.
+    await linkGoogle(sql, user!.id, `${run}-owner`, email);
+    await sql`delete from auth.identities where user_id = ${user!.id} and provider = 'email'`;
+    await sql`update auth.users set email_confirmed_at = now() where id = ${user!.id}`;
+    const saved = await sql`
+      update public.profiles set gender = 'female', is_18_confirmed = true where id = ${user!.id} returning id`;
+    expect(saved).toHaveLength(1);
   });
 
   it("a banned person who deletes the account can't come back by any way", async () => {
@@ -224,6 +280,26 @@ describe("through Supabase Auth", () => {
       { kind: "email", days: 90 },
       { kind: "google", days: 90 },
     ]);
+  });
+});
+
+describe("two bans on one mailbox at the same moment", () => {
+  it("unbanning one while the other is banned keeps the address blocked", async () => {
+    for (let round = 0; round < 10; round++) {
+      const local = `sh.ared.${round}.${run}`;
+      const a = await googleAccount(`${run}-sa${round}`, `${local}@gmail.com`);
+      const b = await googleAccount(`${run}-sb${round}`, `${local.replaceAll(".", "")}@gmail.com`);
+      await sql`update public.profiles set status = 'banned' where id = ${a}`;
+      await Promise.all([
+        sql`update public.profiles set status = 'active' where id = ${a}`,
+        sql`update public.profiles set status = 'banned' where id = ${b}`,
+      ]);
+      const rows = await sql<{ email: boolean; first: boolean; second: boolean }[]>`
+        select private.phone_hash_blocked(private.identity_hash('email', ${`${local}@gmail.com`})) as email,
+               private.phone_hash_blocked(private.identity_hash('google', ${`${run}-sa${round}`})) as first,
+               private.phone_hash_blocked(private.identity_hash('google', ${`${run}-sb${round}`})) as second`;
+      expect(rows[0]).toEqual({ email: true, first: false, second: true });
+    }
   });
 });
 

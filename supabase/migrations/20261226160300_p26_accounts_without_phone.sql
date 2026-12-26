@@ -314,6 +314,7 @@ begin
         'enabled', p_new -> 'enabled', 'public_signup', p_new -> 'public_signup',
         'is_active', p_new -> 'is_active',
         'signups_per_hour', p_new -> 'signups_per_hour',
+        'email_signups_per_hour', p_new -> 'email_signups_per_hour',
         'signups_per_connection_per_hour', p_new -> 'signups_per_connection_per_hour',
         'hosts_need_checked_id', p_new -> 'hosts_need_checked_id')), '{}'::jsonb))));
 end;

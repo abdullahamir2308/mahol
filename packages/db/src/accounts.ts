@@ -45,6 +45,8 @@ export type EmailSignupReason =
   | "signup_closed"
   /** The project's new accounts for this hour are used up. */
   | "signup_limit"
+  /** The e-mail accounts for this hour are used up; Google may still work. */
+  | "email_limit"
   /** Too many new accounts from this connection in the last hour. */
   | "connection_limit"
   /** The hash key or the settings are missing: no new accounts until that is fixed. */

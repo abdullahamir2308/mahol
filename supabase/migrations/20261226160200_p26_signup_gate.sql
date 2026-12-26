@@ -21,6 +21,8 @@
 --    counts, and leaves a permit for two minutes. The hook only accepts an address with a permit, and gives
 --    every other call one and the same answer. So a direct call learns nothing (banned, invited or not) and
 --    can't use up the limits.
+--  * An e-mail place costs only a typed address, a Google place a real Google account. So e-mail accounts have
+--    a lower limit of their own within the total, and can never use up the places for Google.
 --  * Limits count addresses and Google accounts, not calls: trying again within the hour is free.
 set local lock_timeout = '3s';
 
@@ -32,12 +34,16 @@ alter table public.app_settings
   add column signups_per_hour integer not null default 100
     constraint app_settings_signups_per_hour_range check (signups_per_hour between 0 and 5000),
   add column signups_per_connection_per_hour integer not null default 20
-    constraint app_settings_signups_per_connection_range check (signups_per_connection_per_hour between 1 and 5000);
+    constraint app_settings_signups_per_connection_range check (signups_per_connection_per_hour between 1 and 5000),
+  add column email_signups_per_hour integer not null default 40
+    constraint app_settings_email_signups_per_hour_range check (email_signups_per_hour between 0 and 5000);
 comment on column public.app_settings.signups_per_hour is
   'New Google and e-mail accounts per hour, for the whole project (0..5000; 0 stops them). Phone accounts are limited by sms_sends_per_hour.';
 comment on column public.app_settings.signups_per_connection_per_hour is
   'New Google and e-mail accounts per hour from one internet connection (1..5000).';
-grant update (signups_per_hour, signups_per_connection_per_hour) on public.app_settings to authenticated;
+comment on column public.app_settings.email_signups_per_hour is
+  'How many of signups_per_hour may be e-mail accounts (0..5000). Keep it lower: the rest stays for Google.';
+grant update (signups_per_hour, signups_per_connection_per_hour, email_signups_per_hour) on public.app_settings to authenticated;
 
 comment on table public.app_settings is
   'Single-row server switches. public_signup: anyone the sign-up gate accepts may create an account; off = invited people only.';
@@ -266,7 +272,7 @@ end;
 $$;
 
 -- The exact address or Google number, not the normalised one: otherwise "+1", "+2" ... of one Gmail address
--- would be unlimited accounts for one place in the count.
+-- would be unlimited accounts for one place in the count. This way each of them takes a place.
 create function private.signup_hash(p_kind text, p_value text)
 returns bytea
 language sql
@@ -277,7 +283,7 @@ as $$
   select private.keyed_hash('signup:' || p_kind || ':' || case p_kind when 'email' then lower(btrim(p_value)) else p_value end);
 $$;
 
--- Takes a place, or says why not: ok | signup_limit | connection_limit | unavailable. One at a time from the
+-- Takes a place, or says why not: ok | signup_limit | email_limit | connection_limit | unavailable. One at a time from the
 -- lock to the commit: count, then record. A wait longer than a second is an error, so no account.
 create function private.take_signup_place(p_kind text, p_hash bytea, p_connection bytea, p_permit interval default null)
 returns text
@@ -288,6 +294,8 @@ set lock_timeout = '1s'
 as $$
 declare
   v_total_cap integer;
+  v_email_cap integer;
+  v_email integer;
   v_connection_cap integer;
   v_total integer;
   v_connection integer;
@@ -299,13 +307,16 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('signup_limits', 0));
   v_now := clock_timestamp();
-  select s.signups_per_hour, s.signups_per_connection_per_hour into v_total_cap, v_connection_cap
+  select s.signups_per_hour, s.signups_per_connection_per_hour, s.email_signups_per_hour
+    into v_total_cap, v_connection_cap, v_email_cap
     from public.app_settings s where s.id;
-  if v_total_cap is null or v_connection_cap is null then
+  if v_total_cap is null or v_connection_cap is null or v_email_cap is null then
     return 'unavailable';
   end if;
   if v_total_cap = 0 then
     return 'signup_limit';
+  elsif p_kind = 'email' and v_email_cap = 0 then
+    return 'email_limit';
   end if;
 
   -- Counted already within this hour: a new permit, no new place.
@@ -315,10 +326,14 @@ begin
     return 'ok';
   end if;
 
-  select count(*), count(*) filter (where a.connection_hash = p_connection) into v_total, v_connection
+  select count(*), count(*) filter (where a.connection_hash = p_connection), count(*) filter (where a.kind = 'email')
+    into v_total, v_connection, v_email
     from private.signup_attempts a where a.created_at > v_now - interval '1 hour';
   if v_total >= v_total_cap then
     return 'signup_limit';
+  end if;
+  if p_kind = 'email' and v_email >= v_email_cap then
+    return 'email_limit';
   end if;
   if v_connection >= v_connection_cap then
     return 'connection_limit';
@@ -341,7 +356,7 @@ revoke all on function private.take_signup_place(text, bytea, bytea, interval) f
 --  * existing_account (allowed, new_account false): a confirmed account has this address. Nothing is counted.
 --  * ok (allowed, new_account true): one account may be created for this address within two minutes.
 --  * refused: invalid_email, email_not_accepted (throw-away), blocked (ban list), signup_closed (not invited),
---    signup_limit (project), connection_limit, unavailable (key or settings missing).
+--    signup_limit (project), email_limit (e-mail accounts; Google may still work), connection_limit, unavailable (key or settings missing).
 create function public.reserve_email_signup(p_email text, p_connection text)
 returns jsonb
 language plpgsql
@@ -554,7 +569,7 @@ as $$
 declare
   v_status public.account_status;
   v_hash bytea;
-  v_batch uuid := gen_random_uuid();
+  v_batch uuid := private.account_batch(p_user_id);
 begin
   select p.status into v_status from public.profiles p where p.id = p_user_id for share;
   for i in 1 .. cardinality(p_kinds) loop
@@ -716,6 +731,9 @@ declare
   v_count integer;
 begin
   delete from private.signup_attempts a where a.created_at < p_now - interval '1 day';
+  get diagnostics v_count = row_count;
+  v_total := v_total + v_count;
+  delete from private.phone_block_sources s where s.expires_at <= p_now;
   get diagnostics v_count = row_count;
   v_total := v_total + v_count;
   delete from auth.users u
