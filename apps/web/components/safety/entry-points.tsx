@@ -1,4 +1,6 @@
-import { getTranslations } from "next-intl/server";
+import type { Locale } from "@mahol/i18n";
+import { getLocale, getTranslations } from "next-intl/server";
+import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import { BlockButton, FamilyShareButton, ReportButton, SafetyMenu } from "./safety-buttons";
 import { SafetyIntl } from "./safety-intl";
 
@@ -11,14 +13,16 @@ import { SafetyIntl } from "./safety-intl";
 /** "…" on the plan page's host card: report or block the host. */
 export async function HostSafetyMenu({ hostId, hostName }: { hostId: string; hostName: string }) {
   const t = await getTranslations("safety");
+  // Names are Latin even in Urdu text; isolate them so the full stop stays with the name.
+  const name = isolateName(hostName, (await getLocale()) as Locale);
   return (
     <SafetyIntl>
       <SafetyMenu
         label={t("menu.label")}
         userId={hostId}
         labels={{
-          reportUser: t("report.buttonNamed", { name: hostName }),
-          blockUser: t("block.buttonNamed", { name: hostName }),
+          reportUser: t("report.buttonNamed", { name }),
+          blockUser: t("block.buttonNamed", { name }),
           reportPlan: t("report.title.plan"),
         }}
       />

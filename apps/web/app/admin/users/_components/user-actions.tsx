@@ -2,6 +2,7 @@
 
 import type { ContactInfo } from "@/app/(auth)/account-status/_lib/contact";
 import { ChoiceCards, TextareaField } from "@/app/(shell)/create/_components/fields";
+import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import {
   ACCOUNT_STATUSES,
   ASSIGNABLE_ROLES,
@@ -10,7 +11,8 @@ import {
   type AssignableRole,
 } from "@mahol/core";
 import { Button, Dialog, useToast } from "@mahol/ui";
-import { useTranslations } from "next-intl";
+import type { Locale } from "@mahol/i18n";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
@@ -69,6 +71,7 @@ function StatusDialog({
   const ta = useTranslations("admin.statuses");
   const te = useTranslations("admin.errors");
   const { toast } = useToast();
+  const locale = useLocale() as Locale;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<AccountStatusName | null>(null);
@@ -111,7 +114,7 @@ function StatusDialog({
       }}
       trigger={<Button variant="secondary">{t("changeStatus")}</Button>}
       title={t("statusTitle")}
-      description={name}
+      description={isolateName(name, locale)}
       dismissible={!pending}
       footer={
         <div className="flex flex-wrap justify-end gap-2">
@@ -184,6 +187,7 @@ function RoleDialog({
   const tr = useTranslations("admin.roles");
   const te = useTranslations("admin.errors");
   const { toast } = useToast();
+  const locale = useLocale() as Locale;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<AssignableRole | null>(null);
@@ -224,7 +228,7 @@ function RoleDialog({
       }}
       trigger={<Button variant="secondary">{t("changeRole")}</Button>}
       title={t("roleTitle")}
-      description={name}
+      description={isolateName(name, locale)}
       dismissible={!pending}
       footer={
         <div className="flex flex-wrap justify-end gap-2">

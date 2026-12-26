@@ -1,3 +1,4 @@
+import { withBdiName } from "@/app/p/[id]/_lib/person-name";
 import { requireAdminSection } from "@/lib/admin/access";
 import { nowMs } from "@/lib/admin/format";
 import { loadVerifications, type VerificationFilter } from "@/lib/admin/queries";
@@ -96,11 +97,15 @@ export default async function VerificationsPage({
                       {item.reviewedAt ? (
                         <p>
                           {item.reviewer
-                            ? t("decidedBy", {
-                                status: t(`tabs.${item.status}`),
-                                when: when(item.reviewedAt),
-                                name: item.reviewer.name ?? tc("unknownPerson"),
-                              })
+                            ? withBdiName(
+                                (name) =>
+                                  t("decidedBy", {
+                                    status: t(`tabs.${item.status}`),
+                                    when: when(item.reviewedAt!),
+                                    name,
+                                  }),
+                                item.reviewer.name ?? tc("unknownPerson"),
+                              )
                             : t("decidedBySystem", {
                                 status: t(`tabs.${item.status}`),
                                 when: when(item.reviewedAt),
