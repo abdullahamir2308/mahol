@@ -4,11 +4,12 @@
  * Google can't be asked from a test, so its hook event and its identity rows are written as Supabase Auth
  * writes them; deleting goes through Auth.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { reserveEmailSignup, SIGNUP_HOOK_MESSAGES } from "../../src/accounts";
+import { requestEmailCode } from "../../src/email-codes";
 import type { Database } from "../../src/database.types";
 
 const { apiUrl, anonKey, dbUrl, serviceRoleKey } = inject("supabase");
@@ -82,6 +83,24 @@ afterAll(async () => {
   await sql`update public.app_settings set ${sql(before)}`;
   await sql.end({ timeout: 5 });
 });
+
+/** Our server asks for a code: the permit goes to Auth in the redirect address. */
+async function askForCode(client: ReturnType<typeof anon>, email: string) {
+  const permit = randomBytes(32).toString("base64url");
+  const permitHash = createHash("sha256").update(permit).digest("hex");
+  const answer = await requestEmailCode(service, {
+    email,
+    ip: "203.0.113.9",
+    locale: "en",
+    permitHash,
+  });
+  if (!answer.allowed) return { answer, error: null };
+  const { error } = await client.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: `http://127.0.0.1:3000/?permit=${permit}` },
+  });
+  return { answer, error };
+}
 
 describe("limits on new accounts", () => {
   it("50 sign-ups at the same moment never pass the limit in total", async () => {
@@ -167,10 +186,10 @@ describe("limits on new accounts", () => {
   it("through Auth: with ten codes of a stranger open, the owner joins; a fourth account is refused", async () => {
     const at = (part: string) => `real${run}${part}@icloud.com`;
     const join = async (email: string) => {
-      const reserved = await reserveEmailSignup(service, email, "203.0.113.9");
-      if (!reserved.allowed) return reserved.reason;
       const client = anon();
-      expect((await client.auth.signInWithOtp({ email })).error).toBeNull();
+      const { answer, error } = await askForCode(client, email);
+      if (!answer.allowed) return answer.reason;
+      expect(error).toBeNull();
       const [user] = await sql<{ token: string }[]>`
         select confirmation_token as token from auth.users where email = ${email}`;
       const verified = await client.auth.verifyOtp({ token_hash: user!.token, type: "email" });
@@ -211,7 +230,7 @@ describe("limits on new accounts", () => {
     }
   });
 
-  it("one permit makes one account", async () => {
+  it("a permit isn't used up by who asks first: the Send Email hook ends it (email-codes.ts)", async () => {
     const pool = postgres(dbUrl, { max: 20, onnotice: () => {} });
     try {
       const email = `once@${DOMAIN}`;
@@ -219,8 +238,7 @@ describe("limits on new accounts", () => {
       const answers = await Promise.all(
         Array.from({ length: 20 }, () => hook(pool, emailEvent(email))),
       );
-      expect(answers.filter((a) => a === "ok")).toHaveLength(1);
-      expect(answers.filter((a) => a === SIGNUP_HOOK_MESSAGES.emailRefused)).toHaveLength(19);
+      expect(answers.every((a) => a === "ok")).toBe(true);
     } finally {
       await pool.end({ timeout: 5 });
     }
@@ -244,58 +262,44 @@ describe("through Supabase Auth", () => {
     ).toBe("42501");
   });
 
-  it("a stranger's sign-up during someone's permit gets no session, and the owner takes over", async () => {
+  it("a stranger's sign-up during someone's permit creates nothing, and the owner joins", async () => {
     const email = `owner@${DOMAIN}`;
     const password = "correct horse battery";
-    expect((await reserveEmailSignup(service, email, "203.0.113.9")).allowed).toBe(true);
-    // The stranger calls Auth directly, inside the two minutes.
+    const permitHash = "a".repeat(64);
+    expect(
+      (await requestEmailCode(service, { email, ip: "203.0.113.9", locale: "en", permitHash }))
+        .allowed,
+    ).toBe(true);
+    // The stranger calls Auth directly, while the code is announced.
     const stranger = await anon().auth.signUp({ email, password });
-    expect(stranger.error).toBeNull();
-    expect(stranger.data.session).toBeNull();
-    const state = async () => {
-      const [row] = await sql<
-        { id: string; confirmed: boolean; password: string; token: string; gender: string | null }[]
-      >`
-        select u.id, u.email_confirmed_at is not null as confirmed, coalesce(u.encrypted_password, '') as password,
-               u.confirmation_token as token, p.gender
-          from auth.users u join public.profiles p on p.id = u.id where u.email = ${email}`;
-      return row!;
-    };
-    const created = await state();
-    expect(created).toMatchObject({ confirmed: false, password: "", gender: null });
-    expect((await anon().auth.signInWithPassword({ email, password })).error).not.toBeNull();
+    expect(stranger.error?.message).toBe(SIGNUP_HOOK_MESSAGES.emailRefused);
+    expect(await sql`select 1 from auth.users where email = ${email}`).toHaveLength(0);
 
-    // The owner asks for a code (Auth sends one per address each second) and proves the address.
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    expect((await reserveEmailSignup(service, email, "203.0.113.9")).reason).toBe("ok");
     const owner = anon();
-    expect((await owner.auth.signInWithOtp({ email })).error).toBeNull();
-    const { token } = await state();
-    expect(token).not.toBe("");
-    const verified = await owner.auth.verifyOtp({ token_hash: token, type: "email" });
+    expect(await askForCode(owner, email)).toMatchObject({ answer: { reason: "ok" }, error: null });
+    const [created] = await sql<{ id: string; token: string }[]>`
+      select id, confirmation_token as token from auth.users where email = ${email}`;
+    // Not confirmed yet: a password from a stranger is worth nothing now or later.
+    await anon().auth.signUp({ email, password });
+    expect((await anon().auth.signInWithPassword({ email, password })).error).not.toBeNull();
+    const verified = await owner.auth.verifyOtp({ token_hash: created!.token, type: "email" });
     expect(verified.error).toBeNull();
-    expect(verified.data.user?.id).toBe(created.id);
-
-    // The stranger's password is worth nothing afterwards either, and nobody can set one.
-    expect(await state()).toMatchObject({ confirmed: true, password: "" });
+    expect(verified.data.user?.id).toBe(created!.id);
     expect((await anon().auth.signInWithPassword({ email, password })).error?.code).toBe(
       "invalid_credentials",
     );
     expect(
       (await owner.auth.updateUser({ password: "another long password" })).error,
     ).not.toBeNull();
-    expect(await reserveEmailSignup(service, email, "203.0.113.9")).toEqual({
-      allowed: true,
-      new_account: false,
-      reason: "existing_account",
-    });
+    expect(
+      await requestEmailCode(service, { email, ip: "203.0.113.9", locale: "en", permitHash }),
+    ).toEqual({ allowed: true, new_account: false, reason: "existing_account" });
   });
 
   it("an unconfirmed account doesn't keep the owner's Google account out", async () => {
     const email = `squatted@${DOMAIN}`;
-    await reserveEmailSignup(service, email, "203.0.113.9");
-    const stranger = await anon().auth.signUp({ email, password: "correct horse battery" });
-    expect(stranger.data.session).toBeNull();
+    // Somebody asked for a code on our page and never typed it.
+    expect((await askForCode(anon(), email)).error).toBeNull();
     const [user] = await sql<{ id: string }[]>`select id from auth.users where email = ${email}`;
     // As Auth does it: link Google, drop the unconfirmed sign-in, confirm.
     await linkGoogle(sql, user!.id, `${run}-owner`, email);

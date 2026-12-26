@@ -114,6 +114,16 @@ test.describe("headers", () => {
     expect(directive(policy, "script-src")).toContain("'self'");
     expect(directive(policy, "script-src")).toContain(TURNSTILE);
     expect(directive(policy, "frame-src")).toContain(TURNSTILE);
+    // Google's sign-in button: one path of accounts.google.com, never the whole host.
+    for (const name of ["script-src", "frame-src", "connect-src", "style-src"]) {
+      const google = directive(policy, name)
+        .split(" ")
+        .filter((source) => source.includes("google"));
+      expect(google.length, name).toBeGreaterThan(0);
+      for (const source of google) {
+        expect(source, name).toMatch(/^https:\/\/accounts\.google\.com\/gsi\//);
+      }
+    }
     expect(directive(policy, "connect-src")).toContain("'self'");
     expect(directive(policy, "img-src")).toContain("'self'");
     expect(directive(policy, "object-src")).toBe("object-src 'none'");

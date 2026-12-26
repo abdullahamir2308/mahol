@@ -22,6 +22,18 @@ export const CSP_ENFORCED = "Content-Security-Policy";
 export const CSP_REPORT_ONLY = "Content-Security-Policy-Report-Only";
 const FRAME_ANCESTORS = "frame-ancestors 'none'";
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+/**
+ * Sign in with Google (Phase 2.6, R8): exactly the four addresses Google's setup guide names, paths and not
+ * the whole of accounts.google.com (developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+ * The script runs on /sign-in only, but the policy of a document stays when the app moves on to that page
+ * without a reload, so every page needs them.
+ */
+const GOOGLE = {
+  script: "https://accounts.google.com/gsi/client",
+  frame: "https://accounts.google.com/gsi/",
+  connect: "https://accounts.google.com/gsi/",
+  style: "https://accounts.google.com/gsi/style",
+};
 
 /** `https://host[:port]` of a URL, or null when it isn't one. */
 function originOf(value: string | undefined): string | null {
@@ -76,6 +88,7 @@ export function buildCsp({ dev = false, env = process.env }: CspInput = {}): str
     ...(sentry ? [sentry] : []),
     ...posthog,
     TURNSTILE_ORIGIN,
+    GOOGLE.connect,
   ];
   const directives: [string, ...string[]][] = [
     ["default-src", "'self'"],
@@ -88,15 +101,16 @@ export function buildCsp({ dev = false, env = process.env }: CspInput = {}): str
       "'self'",
       "'unsafe-inline'",
       TURNSTILE_ORIGIN,
+      GOOGLE.script,
       ...posthog.filter((origin) => origin.includes("-assets.")),
       ...(dev ? ["'unsafe-eval'"] : []),
     ],
-    // React renders style="" attributes; no stylesheet comes from anywhere else.
-    ["style-src", "'self'", "'unsafe-inline'"],
+    // React renders style="" attributes; the one stylesheet from elsewhere is that of Google's button.
+    ["style-src", "'self'", "'unsafe-inline'", GOOGLE.style],
     ["img-src", "'self'", "data:", "blob:", ...(supabase ? [supabase] : [])],
     ["font-src", "'self'", "data:"],
     ["connect-src", ...connect],
-    ["frame-src", TURNSTILE_ORIGIN],
+    ["frame-src", TURNSTILE_ORIGIN, GOOGLE.frame],
     ["worker-src", "'self'"],
     ["manifest-src", "'self'"],
     ["object-src", "'none'"],

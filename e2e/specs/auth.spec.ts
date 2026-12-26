@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  openPhoneForm,
   claimFreshSignupPhone,
   completeOnboardingViaUi,
   createFreshUser,
@@ -228,6 +229,7 @@ test.describe("auth and onboarding", () => {
     await page.goto(signInUrl());
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 
+    await openPhoneForm(page);
     await page.locator('input[name="phone"]').fill("3001234567");
     await page.locator('#main form button[type="submit"]').click();
     await expect(page.locator('#main form [role="alert"]')).toContainText(ur.auth.errors.network);

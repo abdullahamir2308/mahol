@@ -12,6 +12,16 @@ const closedPort = port + 1;
 const closedURL = `http://localhost:${closedPort}`;
 const CLOSED_SPECS = /\.signup-closed\.spec\.ts$/;
 
+// A third one with the Google button (a client id Google doesn't know; the spec plays Google's script).
+const googlePort = port + 2;
+const googleURL = `http://localhost:${googlePort}`;
+const GOOGLE_SPECS = /\.google\.spec\.ts$/;
+const GOOGLE_CLIENT_ID = "mahol-local-test.apps.googleusercontent.com";
+
+// Specs that change settings of the whole database (sign-up closed, the day's limit). They run alone, after
+// everything else.
+const SETTINGS_SPECS = /\.settings\.spec\.ts$/;
+
 const server = (serverPort: number, env?: Record<string, string>) => ({
   command: `pnpm --filter @mahol/web exec next start --port ${serverPort}`,
   url: `http://localhost:${serverPort}/api/health`,
@@ -44,7 +54,11 @@ export default defineConfig({
   },
   // Mobile first (docs/00-overview.md §3.2): every spec runs on a Pixel 5 profile.
   projects: [
-    { name: "mobile-chrome", use: { ...devices["Pixel 5"] }, testIgnore: CLOSED_SPECS },
+    {
+      name: "mobile-chrome",
+      use: { ...devices["Pixel 5"] },
+      testIgnore: [CLOSED_SPECS, GOOGLE_SPECS, SETTINGS_SPECS],
+    },
     ...(externalUrl
       ? []
       : [
@@ -53,9 +67,25 @@ export default defineConfig({
             use: { ...devices["Pixel 5"], baseURL: closedURL },
             testMatch: CLOSED_SPECS,
           },
+          {
+            name: "mobile-chrome-google",
+            use: { ...devices["Pixel 5"], baseURL: googleURL },
+            testMatch: GOOGLE_SPECS,
+          },
+          {
+            name: "mobile-chrome-settings",
+            use: { ...devices["Pixel 5"], baseURL: googleURL },
+            testMatch: SETTINGS_SPECS,
+            fullyParallel: false,
+            dependencies: ["mobile-chrome", "mobile-chrome-signup-closed", "mobile-chrome-google"],
+          },
         ]),
   ],
   webServer: externalUrl
     ? undefined
-    : [server(port), server(closedPort, { FLAG_OVERRIDES: '{"public_signup":false}' })],
+    : [
+        server(port),
+        server(closedPort, { FLAG_OVERRIDES: '{"public_signup":false}' }),
+        server(googlePort, { NEXT_PUBLIC_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID }),
+      ],
 });

@@ -10,7 +10,7 @@ import { LoadingDots } from "./loading-dots";
 export interface OtpInputProps extends Omit<FieldProps, "label" | "optional"> {
   /** Visible label. Defaults to the catalog string `ui.otp.label`. */
   label?: string;
-  /** Number of digits. Default 6. */
+  /** Number of digits. Default 6. More than six are shown in two groups (1234 5678). */
   length?: number;
   value: string;
   onValueChange: (value: string) => void;
@@ -62,7 +62,7 @@ export function OtpInput({
       error={error}
       className={className}
     >
-      <div dir="ltr" className="relative flex justify-center gap-2">
+      <div dir="ltr" className={cn("relative flex justify-center", length > 6 ? "gap-1" : "gap-2")}>
         {Array.from({ length }, (_, i) => {
           const digit = value[i];
           const active = focused && i === Math.min(value.length, length - 1);
@@ -74,7 +74,10 @@ export function OtpInput({
               data-invalid={error ? "" : undefined}
               className={cn(
                 controlBox,
-                "flex size-12 items-center justify-center text-xl font-medium text-ink data-[active]:border-2 data-[active]:border-accent",
+                "flex h-12 w-12 items-center justify-center text-xl font-medium text-ink data-[active]:border-2 data-[active]:border-accent",
+                // Eight boxes share the width of a small phone. The row is always left to right.
+                length > 6 && "min-w-0 shrink px-0",
+                length > 6 && i === Math.ceil(length / 2) - 1 && "me-3",
                 disabled && "opacity-50",
               )}
             >

@@ -4,6 +4,10 @@
  * An adapter receives the code and the language, not finished text: WhatsApp sign-in messages are
  * templates the provider approved beforehand, and only the adapter knows its templates.
  */
+import { isLocalStack } from "../_shared/hook-http.ts";
+
+export { isLocalStack };
+
 export type Locale = "en" | "ur";
 
 export interface SmsMessage {
@@ -46,22 +50,6 @@ export function createTestProvider(): TestProvider {
       return Promise.resolve({ ok: true });
     },
   };
-}
-
-const LOCAL_HOSTS = new Set(["kong", "localhost", "127.0.0.1", "host.docker.internal"]);
-
-/**
- * True only for the local stack. Decided from SUPABASE_URL, which the platform injects and nobody can
- * set by hand (the SUPABASE_ prefix is reserved): plain http to a local host. Anything else, a missing
- * value included, counts as deployed.
- */
-export function isLocalStack(supabaseUrl: string | undefined): boolean {
-  try {
-    const url = new URL(supabaseUrl ?? "");
-    return url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
-  } catch {
-    return false;
-  }
 }
 
 /**

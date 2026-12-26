@@ -72,7 +72,7 @@ Built on Tailwind + Radix primitives (shadcn/ui pattern) for web; mirrored with 
 | # | Screen | Key content and states | Phase |
 |---|---|---|---|
 | S1 | Landing (logged out) | Value prop, 3 live plans preview, "Join with phone" | P1 |
-| S2 | Sign-in | Phone (+92), OTP, resend timer, error states | P1 |
+| S2 | Sign-in | Google, code by email, phone (+92) where it is on; invite-only and "not on the list" states, note inside other apps, resend timer, error states | P1, P2.6 |
 | S3 | Onboarding | Name, gender, 18+ confirm, city, interests (≥ 3), language | P1 |
 | S4 | Discover (home) | City switcher, category chips, "This weekend" / "Next week", plan cards, empty state with "Host a plan" | P1 |
 | S5 | Plan page | Activity, time, area, spots meter, cost per person, audience, host card (+verified badge P2), who's going (first names), Join/Request button, Share; exact meeting point only for members | P1 |

@@ -1,6 +1,7 @@
 import { handleOtpRequest, otpLimitChecks } from "@/lib/auth-otp";
 import { SIGNUP_GATE_DISTINCT_ID } from "@/lib/auth-paths";
 import { isLocalEnv } from "@/lib/auth-env";
+import { allowedHostnames, codeRequestClient } from "@/lib/auth-request";
 import { SMOKE_HEADER, smokeBypassAllowed } from "@/lib/auth-smoke";
 import { turnstileSecret, verifyTurnstile } from "@/lib/auth-turnstile";
 import { isFeatureEnabled } from "@/lib/flags";
@@ -15,36 +16,12 @@ import {
   defaultSignupBlockCheck,
   limiterRequired,
 } from "@/lib/rate-limit-server";
-import { supabasePublicEnv } from "@/lib/supabase/env";
-import type { Database } from "@mahol/db";
-import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 let warnedNoLimiter = false;
 let warnedNoIp = false;
-
-/** No session needed to ask for a code: a bare publishable-key client, nothing persisted. */
-function authClient() {
-  const { url, key } = supabasePublicEnv();
-  return createClient<Database>(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-}
-
-function allowedHostnames(request: Request): string[] {
-  const hosts = new Set([new URL(request.url).hostname]);
-  const site = process.env.NEXT_PUBLIC_SITE_URL;
-  if (site) {
-    try {
-      hosts.add(new URL(site).hostname);
-    } catch {
-      // Not a URL: ignore.
-    }
-  }
-  return [...hosts];
-}
 
 /**
  * POST /auth/otp `{ phone, turnstileToken, locale? }`: asks Supabase Auth to text a sign-in code,
@@ -71,7 +48,7 @@ export const POST = withRequestContext("/auth/otp", async (request: Request) => 
     warnedNoLimiter = true;
     logger.warn("auth.otp.limiter_skipped", { reason: "no service-role key configured" });
   }
-  const client = authClient();
+  const client = codeRequestClient();
 
   const outcome = await handleOtpRequest(body.body, {
     countries: () => loadPhoneCountries(client),

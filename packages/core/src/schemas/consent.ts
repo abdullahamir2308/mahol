@@ -28,8 +28,12 @@ export const consentSchema = z.object({
 export type ConsentInput = z.input<typeof consentSchema>;
 export type ConsentField = keyof ConsentInput;
 
-/** Onboarding plus the required box and the version it was ticked against. */
+/**
+ * Onboarding plus the two required boxes: "I live in Pakistan" (Phase 2.6: a soft limit, asked and not
+ * stored) and the terms, with the version they were ticked against.
+ */
 export const onboardingSubmitSchema = onboardingSchema.extend({
+  livesInPakistan: z.literal(true, { error: "pakistan_required" }),
   termsAccepted: z.literal(true, { error: "terms_required" }),
   legalVersion: legalVersionSchema,
 });

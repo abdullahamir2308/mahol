@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /**
- * A second Supabase Auth server for the Send SMS hook tests: the image, network, database and settings
+ * A second Supabase Auth server for the Send SMS hook and Google tests: the image, network, database and settings
  * of the LOCAL stack's own Auth container, with the HTTP hook switched on. The stack itself keeps the
  * Postgres hook (config.jsonc), so nothing else on it changes, and hosted Auth is what this resembles.
  */
@@ -39,6 +39,8 @@ export interface AuthServer {
 export async function startAuthServer(
   apiUrl: string,
   overrides: Record<string, string>,
+  /** Extra arguments for `docker run`, such as a mounted file. */
+  dockerArgs: readonly string[] = [],
 ): Promise<AuthServer> {
   const source = `supabase_auth_${stackProject(apiUrl)}`;
   const [inspected] = JSON.parse(docker("inspect", source)) as [
@@ -69,6 +71,7 @@ export async function startAuthServer(
     "--publish",
     "127.0.0.1::9999",
     ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
+    ...dockerArgs,
     inspected.Config.Image,
     "auth",
   );

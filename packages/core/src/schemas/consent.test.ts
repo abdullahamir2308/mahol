@@ -22,6 +22,7 @@ const onboarding: OnboardingSubmitInput = {
   cityId: CITY,
   interestIds: I,
   locale: "en",
+  livesInPakistan: true,
   termsAccepted: true,
   legalVersion: "draft-1",
 };

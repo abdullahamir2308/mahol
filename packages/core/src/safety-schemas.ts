@@ -82,6 +82,20 @@ export const otpSmokeRequestBodySchema = otpRequestBodySchema.extend({
   turnstileToken: z.string().max(TURNSTILE_TOKEN_MAX).optional(),
 });
 
+/** An e-mail address as typed; the parsed value is trimmed and in lower case, as Supabase Auth stores it. */
+export const signInEmailSchema = z
+  .string({ error: "invalid_email" })
+  .trim()
+  .toLowerCase()
+  .max(254, { error: "invalid_email" })
+  .pipe(z.email({ error: "invalid_email" }));
+
+/** POST /auth/email-code. */
+export const emailCodeRequestBodySchema = otpRequestBodySchema
+  .omit({ phone: true })
+  .extend({ email: signInEmailSchema });
+export type EmailCodeRequestBody = z.infer<typeof emailCodeRequestBodySchema>;
+
 // --- Data rights (S18, W2.8) --------------------------------------------------------------------
 
 /** "Delete account" body: the word the person typed to confirm (shown to them in their language). */

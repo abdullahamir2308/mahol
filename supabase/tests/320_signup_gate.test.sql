@@ -108,7 +108,7 @@ select is(pg_temp.reserve('stranger@example.pk'), 'signup_closed', 'reserve: not
 select is(public.reserve_email_signup('Ali.Khan+3@gmail.com', '203.0.113.9'), '{"allowed": true, "new_account": true, "reason": "ok"}', 'reserve: invited, any spelling');
 select is(pg_temp.ask(pg_temp.email_event('alikhan@gmail.com')), '403 email_refused: no_allowance', 'the permit is for exactly that address');
 select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com', '{"sub":"1","email_verified":true}')), 'ok', 'with the permit the account may be created');
-select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com')), '403 email_refused: no_allowance', 'once');
+select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com')), 'ok', 'this hook doesn''t use it up: the Send Email hook does (350_email_codes)');
 select is(pg_temp.reserve('ali.khan+3@gmail.com'), 'ok', 'reserve: again within the hour');
 update private.signup_attempts set permit_expires_at = clock_timestamp() - interval '1 second' where kind = 'email';
 select is(pg_temp.ask(pg_temp.email_event('ali.khan+3@gmail.com')), '403 email_refused: no_allowance', 'an expired permit is worth nothing');

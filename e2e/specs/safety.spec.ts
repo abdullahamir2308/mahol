@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import {
+  openPhoneForm,
   createFreshUser,
   deleteFreshUser,
   signInFreshWithApi,
@@ -379,6 +380,7 @@ test.describe("Turnstile on OTP requests", () => {
       if (new URL(req.url()).pathname === "/auth/otp") otpCalls.push(req.method());
     });
     await page.goto("/sign-in");
+    await openPhoneForm(page);
     await page.locator('input[name="phone"]').fill("3000000001");
     await page.locator('#main form button[type="submit"]').click();
     await expect(page.locator('#main form [role="alert"]')).toContainText(

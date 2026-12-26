@@ -272,10 +272,11 @@
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
       "max_frequency": "1s",
-      // Number of characters used in the email OTP.
-      "otp_length": 6,
-      // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
+      // Number of characters used in the email OTP. The same as EMAIL_OTP_LENGTH in packages/core.
+      "otp_length": 8,
+      // Number of seconds before the email OTP expires (defaults to 1 hour). Auth counts no wrong tries per code,
+      // so a short life is what limits guessing (docs/runbooks/deploy.md, "Send Email hook").
+      "otp_expiry": 600,
 
       // Use a production-ready SMTP server
       // "smtp": {
@@ -309,7 +310,7 @@
     "sms": {
       // Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
       // To block new signups only, set enable_signup = false under [auth] instead.
-      // Mahol: phone OTP is the only sign-in method (docs/00-overview.md §1.3).
+      // Mahol: on for local, CI and staging. Production signs in with Google and e-mail codes (phase-2.6.md §5B.2).
       "enabled": true,
       // If enabled, users need to confirm their phone number before signing in.
       "enable_confirmations": true,
@@ -370,11 +371,10 @@
     //   }
     // },
 
-    // Mahol: every new account must have a mobile from an enabled country
-    // (public.allowed_phone_countries; Pakistan only today), and sign-up must be open
-    // (app_settings.public_signup) or the phone invited (signup_invites). send_sms refuses any SMS
+    // Mahol: before_user_created decides who may create an account (phone, Google or e-mail; sign-up open,
+    // app_settings.public_signup, or invited). send_sms refuses any SMS
     // (sign-in, sign-up, phone change) to a number outside the enabled countries; test_otp numbers
-    // never reach it. Hosted projects: docs/runbooks/deploy.md, "Auth hooks".
+    // never reach it. send_email refuses every e-mail our server didn't announce. Hosted projects: docs/runbooks/deploy.md, "Auth hooks".
     "hook": {
       "before_user_created": {
         "enabled": true,
@@ -383,6 +383,14 @@
       "send_sms": {
         "enabled": true,
         "uri": "pg-functions://postgres/private/hook_send_sms"
+      },
+      // The real send-email function, as in hosted projects. Its `test` sender puts every message into the
+      // local mailbox (http://127.0.0.1:54324); nothing leaves this machine. Another API port than 54321
+      // needs the same port here. The secret is a fixed local value (edge_runtime.secrets has the same).
+      "send_email": {
+        "enabled": true,
+        "uri": "http://host.docker.internal:54321/functions/v1/send-email",
+        "secrets": "v1,whsec_bWFob2wtbG9jYWwtc2VuZC1lbWFpbC1ob29rLW9ubHk="
       }
     },
 
@@ -431,6 +439,14 @@
         "skip_nonce_check": false,
         // If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
         "email_optional": false
+      },
+      // LOCAL ONLY: a client id that Google doesn't know, so nobody can sign in with it. The tests bring their
+      // own signed proofs (apps/web/tests/send-email, e2e/specs/auth.google.spec.ts).
+      "google": {
+        "enabled": true,
+        "client_id": "mahol-local-test.apps.googleusercontent.com",
+        "secret": "not-used-with-id-tokens",
+        "skip_nonce_check": false
       }
     },
 
@@ -498,20 +514,24 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // "secrets": {
-    //   "secret_key": "env(SECRET_VALUE)"
-    // },
+    // LOCAL ONLY (hosted: docs/runbooks/deploy.md, "Send Email hook"). Not a secret: it signs nothing but the
+    // calls between two containers on this machine.
+    "secrets": {
+      "SEND_EMAIL_HOOK_SECRET": "v1,whsec_bWFob2wtbG9jYWwtc2VuZC1lbWFpbC1ob29rLW9ubHk=",
+      "EMAIL_PROVIDER": "test"
+    }
   },
 
   // Mahol: these are never called with a user's JWT, so the gateway must not demand one; each function
   // authenticates its caller itself. `notify` and `purge-verifications` are called by the database
-  // (pg_net) with a shared-secret header, `send-sms` by Supabase Auth with a signed webhook.
-  // The hosted deploy passes --no-verify-jwt for the same three (deploy-staging.yml, release.yml).
+  // (pg_net) with a shared-secret header, `send-sms` and `send-email` by Supabase Auth with a signed webhook.
+  // The hosted deploy passes --no-verify-jwt for the same four (deploy-staging.yml, release.yml).
   // Every other function keeps the default JWT check.
   "functions": {
     "notify": { "verify_jwt": false },
     "purge-verifications": { "verify_jwt": false },
-    "send-sms": { "verify_jwt": false }
+    "send-sms": { "verify_jwt": false },
+    "send-email": { "verify_jwt": false }
   },
 
   // Mahol: local log analytics (Logflare + Vector) is off; it is not needed for dev/CI and slows

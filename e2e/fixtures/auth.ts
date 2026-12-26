@@ -95,6 +95,20 @@ export async function openSignIn(page: Page, next?: string): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * On /sign-in: shows the phone form. Where codes by e-mail or Google are on too (locally: e-mail), it is
+ * behind "Use a phone number". A click before the page is interactive does nothing, so it is repeated.
+ */
+export async function openPhoneForm(page: Page): Promise<void> {
+  const phone = page.locator('input[name="phone"]');
+  const usePhone = page.getByTestId("use-phone");
+  await expect(phone.or(usePhone)).toBeVisible({ timeout: 15_000 });
+  await expect(async () => {
+    if (!(await phone.isVisible())) await usePhone.click({ timeout: 1_000 });
+    await expect(phone).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/**
  * On /sign-in: types the national number and sends the code. Waits out the per-phone 5 s limit
  * when another test (or agent) just asked for a code for the same number.
  */
@@ -102,6 +116,7 @@ export async function requestCodeViaUi(page: Page, national: string): Promise<vo
   const phone = page.locator('input[name="phone"]');
   const code = page.locator('input[name="code"]');
   const fieldError = page.locator('#main form [role="alert"]');
+  await openPhoneForm(page);
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     await phone.fill(national);
     await page.locator('#main form button[type="submit"]').click();
@@ -176,7 +191,13 @@ export async function fillOnboardingViaUi(
     .locator("#onb-gender button")
     .nth(gender === "female" ? 0 : 1)
     .click();
-  await page.locator("#onb-cityId").selectOption({ index: 1 });
+  // Not "E2E …": those belong to another spec, which removes its city when it is done (_w15 createCity).
+  const city = page
+    .locator("#onb-cityId option:not([value=''])")
+    .filter({ hasNotText: /^E2E/ })
+    .first();
+  await page.locator("#onb-cityId").selectOption(await city.getAttribute("value"));
+  await page.getByTestId("pakistan-checkbox").check();
   const interests = page.locator("#onb-interestIds button");
   for (let i = 0; i < 3; i++) await interests.nth(i).click();
 }

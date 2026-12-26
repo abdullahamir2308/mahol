@@ -15,6 +15,10 @@
 -- The legal text is still a placeholder, which would refuse that: allowed on local, CI and staging only.
 -- Demo hosts have no checked ID, so publishing doesn't ask for one here (production does).
 update public.app_settings set public_signup = true, allow_placeholder_legal = true, hosts_need_checked_id = false;
+-- The local stack has the Send Email hook on from the start, so the sign-in page offers the code before the
+-- function has run once. Only there (its fixed JWT setting): a hosted project learns it from its own function.
+update private.email_sender set name = 'test'
+ where name is null and current_setting('app.settings.jwt_secret', true) like 'super-secret-jwt-token%';
 
 -- Users ---------------------------------------------------------------------------------------
 insert into auth.users (

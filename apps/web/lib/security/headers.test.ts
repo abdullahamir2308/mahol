@@ -27,15 +27,20 @@ describe("buildCsp", () => {
     const csp = buildCsp({ env });
     // No nonce and no strict-dynamic: the policy must be the same for statically cached pages.
     expect(directive(csp, "script-src")).toBe(
-      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://eu-assets.i.posthog.com",
+      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com/gsi/client https://eu-assets.i.posthog.com",
     );
     expect(csp).not.toMatch(/nonce|strict-dynamic/);
     expect(buildCsp({ env })).toBe(csp);
     expect(directive(csp, "connect-src")).toBe(
-      "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://o1.ingest.de.sentry.io https://eu.i.posthog.com https://eu-assets.i.posthog.com https://challenges.cloudflare.com",
+      "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co https://o1.ingest.de.sentry.io https://eu.i.posthog.com https://eu-assets.i.posthog.com https://challenges.cloudflare.com https://accounts.google.com/gsi/",
     );
     expect(directive(csp, "img-src")).toBe("img-src 'self' data: blob: https://abc.supabase.co");
-    expect(directive(csp, "frame-src")).toBe("frame-src https://challenges.cloudflare.com");
+    expect(directive(csp, "frame-src")).toBe(
+      "frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/",
+    );
+    expect(directive(csp, "style-src")).toBe(
+      "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+    );
     expect(directive(csp, "report-uri")).toBe(
       "report-uri https://o1.ingest.de.sentry.io/api/42/security/?sentry_key=k3y",
     );
@@ -56,7 +61,7 @@ describe("buildCsp", () => {
       env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" },
     });
     expect(directive(local, "connect-src")).toBe(
-      "connect-src 'self' http://127.0.0.1:54321 ws://127.0.0.1:54321 https://challenges.cloudflare.com",
+      "connect-src 'self' http://127.0.0.1:54321 ws://127.0.0.1:54321 https://challenges.cloudflare.com https://accounts.google.com/gsi/",
     );
     expect(directive(local, "script-src")).toContain("'unsafe-eval'");
     expect(local).not.toContain("report-uri");

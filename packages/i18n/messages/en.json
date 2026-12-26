@@ -15,7 +15,33 @@
       "resent": "New code sent.",
       "changeNumber": "Change number",
       "redirecting": "Signing you in",
-      "terms": "{brand} is for people aged 18 and over who want to make friends, not to date. You'll accept our terms and guidelines after you sign in."
+      "terms": "{brand} is for people aged 18 and over who want to make friends, not to date. You'll accept our terms and guidelines after you sign in.",
+      "headingAny": "Join or sign in",
+      "introAny": "No password needed. New here? The same steps create your account.",
+      "inviteOnly": "{brand} is invite-only for now. Use the address or number you were invited with.",
+      "abroadTitle": "Outside Pakistan?",
+      "abroadBody": "{brand} is only for people who live in Pakistan for now. If you do and you're travelling, go ahead.",
+      "googleLabel": "Continue with Google",
+      "or": "or",
+      "emailLabel": "Email address",
+      "emailHint": "We'll email you an 8-digit code.",
+      "sentToEmail": "We sent an 8-digit code to <ltr>{email}</ltr>. It can take a minute. Check your spam folder too.",
+      "changeEmail": "Change email address",
+      "usePhone": "Use a phone number",
+      "otherWays": "Other ways to sign in",
+      "inAppTitle": "You're in another app's browser",
+      "inAppBody": "Google sign-in doesn't work here. To use it, open the app's menu and choose “Open in browser”, or copy the link and open it in Chrome or Safari.",
+      "copyLink": "Copy link",
+      "linkCopied": "Link copied.",
+      "copyFailed": "Couldn't copy the link. Use the app's menu instead.",
+      "closedTitle": "You're not on the invite list yet",
+      "closedBody": "{brand} is invite-only for now, and we found no invite for this address. If you were invited, use the address your invite was for. We haven't created an account.",
+      "closedAgain": "Try another address",
+      "closedHelp": "Need help? Write to {contact}.",
+      "closedHome": "Back to the start page",
+      "unavailableTitle": "Sign-in isn't available right now",
+      "unavailableBody": "This is on our side. Please try again in a few minutes.",
+      "unavailableRetry": "Try again"
     },
     "errors": {
       "invalid_phone": "Enter a valid mobile number.",
@@ -25,7 +51,20 @@
       "sms_failed": "We could not send the SMS. Check the number or try again later.",
       "signup_closed": "{brand} is invite-only for now, and this number does not have an account yet.",
       "phone_blocked": "This number can't be used to join {brand}. For help, write to {contact}.",
-      "unknown": "Something went wrong. Please try again."
+      "unknown": "Something went wrong. Please try again.",
+      "invalid_email": "Enter a valid email address.",
+      "invalid_email_code": "That code is wrong or has expired. Check the newest email, or ask for a new code.",
+      "email_failed": "We couldn't send a code to this address. Check it, or try again later. Need help? Write to {contact}.",
+      "email_verify_failed": "We couldn't sign you in with this address. Use the address you normally use, or try again tomorrow. Need help? Write to {contact}.",
+      "email_day_limit": "No more email codes today. Try again tomorrow.",
+      "email_day_limit_google": "No more email codes today. Use Google, or try again tomorrow.",
+      "email_month_limit": "We can't send email codes right now. Try again in a few days.",
+      "email_month_limit_google": "We can't send email codes right now. Use Google, or try again in a few days.",
+      "signup_limit": "Many people are joining right now. Try again in an hour.",
+      "email_not_accepted": "{brand} doesn't accept temporary email addresses. Use your own.",
+      "google_failed": "Google sign-in didn't work. Try again, or use another way below.",
+      "google_unavailable": "Google sign-in didn't load. Check your connection and reload the page.",
+      "invalid_account": "This Google account can't be used. Its email address isn't confirmed."
     },
     "countries": {
       "pk": {
@@ -426,8 +465,12 @@
       "terms_required": "Tick the box to accept the terms and guidelines.",
       "terms_outdated": "The terms were updated while you were here. Read the latest version, then tick the box again.",
       "save_failed": "We could not save your profile. Please try again.",
-      "network": "No connection. Check your internet and try again."
-    }
+      "network": "No connection. Check your internet and try again.",
+      "pakistan_required": "Tick the box if you live in Pakistan. {brand} isn't available elsewhere yet.",
+      "email_not_confirmed": "Your email address isn't confirmed yet. Sign out, then sign in again with a code."
+    },
+    "livesInPakistan": "I live in Pakistan",
+    "livesInPakistanHint": "{brand} is only for people who live in Pakistan for now."
   },
   "share": {
     "title": "Share this plan",
@@ -2114,5 +2157,11 @@
       "generic": "Something went wrong. Please try again."
     },
     "back": "Safety and privacy"
+  },
+  "codeEmail": {
+    "subject": "{code} is your {brand} code",
+    "intro": "Here is your code to sign in to {brand}:",
+    "expiry": "Type it on the sign-in page. It works once, for a short time. Never share it with anyone: we will not ask for it.",
+    "ignore": "If you didn't ask for this code, you can ignore this email."
   }
 }

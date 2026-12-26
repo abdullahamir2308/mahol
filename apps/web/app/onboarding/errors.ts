@@ -15,8 +15,10 @@ export const ONBOARDING_ERROR_CODES = [
   "interests_min",
   "interests_max",
   "language_required",
+  "pakistan_required",
   "terms_required",
   "terms_outdated",
+  "email_not_confirmed",
   "save_failed",
   "network",
 ] as const;
@@ -39,6 +41,7 @@ export function toOnboardingErrors(raw: Partial<Record<string, string>>): Onboar
     cityId: "city_required",
     interestIds: "interests_min",
     locale: "language_required",
+    livesInPakistan: "pakistan_required",
     termsAccepted: "terms_required",
     legalVersion: "terms_outdated",
   };
@@ -64,6 +67,7 @@ const DB_FIELD: Record<string, [keyof OnboardingErrors, OnboardingErrorCode]> = 
 /** Maps a `complete_onboarding` error (code + details) to form errors. */
 export function onboardingErrorsFromDb(code: string, details: string | null): OnboardingErrors {
   if (code === "under_18") return { isAdult: "under_18" };
+  if (code === "email_not_confirmed") return { form: "email_not_confirmed" };
   if (code === "gender_locked") return { gender: "gender_locked" };
   // A newer version of the terms was published while the form was open: show it and ask again.
   if (code === "legal_version_outdated") return { termsAccepted: "terms_outdated" };

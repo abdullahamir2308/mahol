@@ -13,6 +13,7 @@ import {
   DEFAULT_PHONE_COUNTRIES,
   findPhoneCountry,
   formatPhone,
+  EMAIL_OTP_LENGTH,
   isOtpCode,
   isValidNationalNumber,
   nationalToE164,
@@ -100,6 +101,9 @@ describe("zod-free sign-in helpers", () => {
     }
     expect(isOtpCode("123456")).toBe(true);
     expect(isOtpCode("12345")).toBe(false);
+    expect(isOtpCode("12345678", EMAIL_OTP_LENGTH)).toBe(true);
+    for (const bad of ["123456", "1234 5678", "123456789", "1234567a"])
+      expect(isOtpCode(bad, EMAIL_OTP_LENGTH), bad).toBe(false);
   });
 
   it("builds and formats numbers for the configured country", () => {

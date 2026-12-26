@@ -186,6 +186,29 @@ export const OTP_RATE_LIMITS = {
 } as const satisfies Record<string, RateLimitRule>;
 
 /**
+ * The same for POST /auth/email-code (Phase 2.6, R8), per address and per connection. The day's limit per
+ * connection is half of what the whole project may send in a day (app_settings.email_sends_per_day, 90).
+ */
+export const EMAIL_CODE_RATE_LIMITS = {
+  emailHour: { name: "email_code", limit: 5, windowSeconds: 3600 },
+  emailDay: { name: "email_code_day", limit: 10, windowSeconds: 86_400 },
+  ipHour: { name: "email_code_ip", limit: 30, windowSeconds: 3600 },
+  ipDay: { name: "email_code_ip_day", limit: 45, windowSeconds: 86_400 },
+} as const satisfies Record<string, RateLimitRule>;
+
+/**
+ * What the limit per address counts: Gmail ignores dots and everything after a "+", so all spellings of one
+ * mailbox share a budget. Only a key for the limiter: the code goes to the address as typed.
+ */
+export function emailLimitSubject(email: string): string {
+  const value = email.trim().toLowerCase();
+  const at = value.lastIndexOf("@");
+  const domain = value.slice(at + 1);
+  if (at < 1 || (domain !== "gmail.com" && domain !== "googlemail.com")) return value;
+  return `${value.slice(0, at).replace(/\+.*$/, "").replaceAll(".", "")}@gmail.com`;
+}
+
+/**
  * Instead of the three above for the staging smoke run (apps/web/lib/auth-smoke.ts), per phone: each
  * deploy signs one demo user in several times, so two deploys in an hour would use up `otp_phone`.
  */

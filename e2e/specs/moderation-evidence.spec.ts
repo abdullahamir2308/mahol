@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "../fixtures/axe";
 import {
+  openPhoneForm,
   claimFreshSignupPhone,
   completeOnboardingViaUi,
   deleteUserByPhone,
@@ -152,6 +153,7 @@ test.describe.serial("a banned number, and the admin who can lift the block", ()
     const alert = page.locator('#main form [role="alert"]');
     const code = page.locator('input[name="code"]');
     for (let attempt = 0; attempt < 5; attempt++) {
+      await openPhoneForm(page);
       await page.locator('input[name="phone"]').fill(national);
       await page.locator('#main form button[type="submit"]').click();
       await expect(code.or(alert)).toBeVisible({ timeout: 15_000 });
@@ -178,6 +180,7 @@ test.describe.serial("a banned number, and the admin who can lift the block", ()
     try {
       // A real new account signs up with the reserved test number and finishes onboarding ...
       await openSignIn(page);
+      await openPhoneForm(page);
       await page.locator('input[name="phone"]').fill(national);
       await page.locator('#main form button[type="submit"]').click();
       await enterCodeViaUi(page);

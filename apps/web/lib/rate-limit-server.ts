@@ -14,7 +14,13 @@
  * without a deploy.
  */
 import "server-only";
-import { createOtpSendAllowance, isPhoneBlockedForSignup, type Database } from "@mahol/db";
+import {
+  createOtpSendAllowance,
+  isPhoneBlockedForSignup,
+  requestEmailCode,
+  type Database,
+  type EmailCodePermission,
+} from "@mahol/db";
 import type { RateLimitRule } from "@mahol/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHmac } from "node:crypto";
@@ -126,6 +132,28 @@ export function defaultSignupBlockCheck(
 ): ((phone: string) => Promise<boolean>) | null {
   const client = serviceRoleClient("limiter", env);
   return client ? (phone) => isPhoneBlockedForSignup(client, phone) : null;
+}
+
+/**
+ * Asks for the permission to send one sign-in code by e-mail (packages/db, `request_email_code`), or null
+ * when no service-role key is configured. Throws when the database can't answer; send nothing then.
+ */
+export function defaultEmailCodePermission(
+  env: Env = process.env,
+):
+  | ((args: {
+      email: string;
+      ip: string | null;
+      locale: "en" | "ur";
+      permitHash: string;
+    }) => Promise<EmailCodePermission>)
+  | null {
+  const client = serviceRoleClient("limiter", env);
+  // The limiter's "…::/64" becomes a plain address, which the database cuts to its network itself.
+  return client
+    ? ({ ip, ...request }) =>
+        requestEmailCode(client, { ...request, ip: ip?.replace(/\/64$/, "") ?? null })
+    : null;
 }
 
 /** A positive integer override (capped like the database's), else the rule's own limit. */

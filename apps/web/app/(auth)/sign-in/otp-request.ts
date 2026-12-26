@@ -1,5 +1,5 @@
 import { AUTH_ERROR_CODES, type AuthErrorCode } from "../../../lib/auth-errors";
-import { OTP_REQUEST_PATH } from "../../../lib/auth-paths";
+import { EMAIL_CODE_PATH, OTP_REQUEST_PATH } from "../../../lib/auth-paths";
 
 /** What the sign-in form can show: the Auth errors plus a failed Turnstile check. */
 export type SignInErrorCode = AuthErrorCode | "captcha_failed";
@@ -19,23 +19,19 @@ export function toSignInError(code: unknown, status: number): SignInErrorCode {
   return "unknown";
 }
 
-/**
- * POST /auth/otp (Turnstile + limits on the server, then Supabase Auth). Throws only when the
- * request itself fails (offline); every answer from the server becomes a result. A null token (no
- * widget, or it failed) is left out of the body: the server answers captcha_failed unless it
- * accepted the staging smoke bypass.
- */
-export async function postOtpRequest(
-  body: { phone: string; turnstileToken: string | null; locale: string },
-  fetchImpl: typeof fetch = fetch,
+async function postCodeRequest(
+  path: string,
+  address: { phone: string } | { email: string },
+  options: { turnstileToken: string | null; locale: string },
+  fetchImpl: typeof fetch,
 ): Promise<OtpRequestResult> {
-  const response = await fetchImpl(OTP_REQUEST_PATH, {
+  const response = await fetchImpl(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      phone: body.phone,
-      ...(body.turnstileToken ? { turnstileToken: body.turnstileToken } : {}),
-      locale: body.locale === "ur" ? "ur" : "en",
+      ...address,
+      ...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}),
+      locale: options.locale === "ur" ? "ur" : "en",
     }),
     credentials: "same-origin",
     cache: "no-store",
@@ -48,4 +44,25 @@ export async function postOtpRequest(
     code = undefined;
   }
   return { ok: false, error: toSignInError(code, response.status) };
+}
+
+/**
+ * POST /auth/otp (Turnstile + limits on the server, then Supabase Auth). Throws only when the
+ * request itself fails (offline); every answer from the server becomes a result. A null token (no
+ * widget, or it failed) is left out of the body: the server answers captcha_failed unless it
+ * accepted the staging smoke bypass.
+ */
+export function postOtpRequest(
+  { phone, ...options }: { phone: string; turnstileToken: string | null; locale: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<OtpRequestResult> {
+  return postCodeRequest(OTP_REQUEST_PATH, { phone }, options, fetchImpl);
+}
+
+/** POST /auth/email-code: the same for a code by e-mail. */
+export function postEmailCodeRequest(
+  { email, ...options }: { email: string; turnstileToken: string | null; locale: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<OtpRequestResult> {
+  return postCodeRequest(EMAIL_CODE_PATH, { email }, options, fetchImpl);
 }

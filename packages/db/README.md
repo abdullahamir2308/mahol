@@ -324,6 +324,19 @@ audited, only an HMAC.
   A ban then writes the audit row `phone_block.failed`, reinstating someone `phone_block.release_failed`: their
   blocks stay until the key is back and they are banned and reinstated again, or an admin lifts them.
 
+### Codes by e-mail (Phase 2.6, migration 20261227100000)
+
+| RPC | Who | Result |
+|---|---|---|
+| `request_email_code(p_email, p_connection, p_permit_hash, p_locale)` → `requestEmailCode` | service role: `POST /auth/email-code`, right before `signInWithOtp({ email })`. It calls `reserve_email_signup` itself | the same answer, plus `daily_limit` and `monthly_limit`, which are checked first |
+| `consume_email_send_allowance(p_user, p_action, p_webhook_id, p_sender, p_permit_hash)` → `consumeEmailSendAllowance` | service role: the `send-email` function | whether this one code may go out; the same webhook id gets the same answer again |
+| `return_email_send(p_webhook_id, p_reason)` | service role: `send-email`, when the sender refused | gives the place back; at the sender's own limit it also pauses until the next UTC day |
+| `get_sign_in_options()` → `getSignInOptions` | anyone | `{ email_codes }` |
+
+`p_permit_hash` is the SHA-256 of a random value that travels with the one request to Auth, so a stranger's call uses nothing up. The sign-up hook no longer ends the reservation of a new account; `consume_email_send_allowance` does.
+
+Every count is made under the lock `email_send_cap`, so parallel calls can't pass the limit. Settings and SQL: docs/runbooks/deploy.md, "Send Email hook".
+
 ### Evidence, notices and consent (migrations 20261226110000 to 110300, 20261226150100 to 150300)
 
 | RPC | Who | Result |

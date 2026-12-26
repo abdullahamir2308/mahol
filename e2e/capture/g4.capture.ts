@@ -13,6 +13,7 @@ import {
   type Page,
 } from "@playwright/test";
 import {
+  openPhoneForm,
   claimFreshSignupPhone,
   completeOnboardingViaUi,
   createFreshUser,
@@ -293,6 +294,7 @@ test("sign-in says a blocked number can't be used (en and ur)", async ({ browser
     const first = await browser.newContext({ ...MOBILE, baseURL: BASE });
     const page = await first.newPage();
     await openSignIn(page);
+    await openPhoneForm(page);
     await page.locator('input[name="phone"]').fill(national);
     await page.locator('#main form button[type="submit"]').click();
     await enterCodeViaUi(page);
@@ -324,6 +326,7 @@ test("sign-in says a blocked number can't be used (en and ur)", async ({ browser
       await openSignIn(signIn);
       const alert = signIn.locator('#main form [role="alert"]');
       for (let attempt = 0; attempt < 5; attempt++) {
+        await openPhoneForm(signIn);
         await signIn.locator('input[name="phone"]').fill(national);
         await signIn.locator('#main form button[type="submit"]').click();
         await expect(alert).toBeVisible({ timeout: 15_000 });
