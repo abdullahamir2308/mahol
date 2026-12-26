@@ -197,9 +197,12 @@ describe("the reported version of a plan", () => {
       const host = await createUser("Host");
       const people = await Promise.all(["A", "B", "C", "D"].map((n) => createUser(`Person ${n}`)));
       const plan = await createPlan(host);
-      const file = (by: string) => sql`
+      // One report per transaction, as report_content does. Both in one would lock the plan before the host's
+      // profile, the opposite of the deletion's order, and Postgres would sometimes abort one of them.
+      const one = (by: string, type: string, id: string) => sql`
         insert into public.reports (reporter_id, target_type, target_id, reason)
-        values (${by}, 'plan', ${plan}, 'spam'), (${by}, 'user', ${host}, 'spam')`;
+        values (${by}, ${type}::public.report_target, ${id}, 'spam')`;
+      const file = (by: string) => Promise.all([one(by, "plan", plan), one(by, "user", host)]);
       await file(people[0]!);
       const results = await Promise.allSettled([
         ...people.slice(1).map(file),
