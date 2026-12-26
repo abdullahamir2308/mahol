@@ -18,6 +18,7 @@ export const ADMIN_SECTIONS = [
   "audit",
   "verifications",
   "users",
+  "invites",
   "plans",
   "settings",
   "ambassador",
@@ -31,6 +32,8 @@ const ACCESS: Record<AdminSection, readonly UserRoleName[]> = {
   audit: ["moderator", "admin"],
   verifications: ["moderator", "admin"],
   users: ["moderator", "admin"],
+  // Who may join by e-mail while sign-up is by invite.
+  invites: ["admin"],
   plans: ["moderator", "admin"],
   // Cities and categories (admin-only RLS), rate limits and role assignment.
   settings: ["admin"],

@@ -12,6 +12,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
+import { LinkedAccounts } from "../../_components/linked-accounts";
 import { NoticePreview } from "../../_components/notice-preview";
 import { moderateReportAction, viewEvidenceAction } from "../actions";
 import { EvidenceViewer } from "./evidence-viewer";
@@ -31,6 +32,7 @@ type EvidenceState =
 export function ReportActions({
   reportId,
   targetType,
+  offenderId,
   offenderName,
   planTitle,
   targetGone,
@@ -41,6 +43,8 @@ export function ReportActions({
 }: {
   reportId: string;
   targetType: ReportTargetType;
+  /** The person an account action hits; null when nobody is left. */
+  offenderId: string | null;
   offenderName: string | null;
   /** The plan the report is about or was posted in, for `{plan}` in the notices. */
   planTitle: string | null;
@@ -63,6 +67,7 @@ export function ReportActions({
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<ReportAction | null>(null);
   const [note, setNote] = useState("");
+  const [linkedIds, setLinkedIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [evidence, setEvidence] = useState<EvidenceState>({ kind: "closed" });
@@ -79,9 +84,13 @@ export function ReportActions({
     canBan: copy?.canBan ?? false,
   });
 
+  // A deleted account has its own rule: the setting "also ban the account that uses it now".
+  const linkedTo = action === "ban" && !gone ? offenderId : null;
+
   function reset() {
     setAction(null);
     setNote("");
+    setLinkedIds([]);
     setError(null);
   }
 
@@ -112,7 +121,12 @@ export function ReportActions({
     startTransition(async () => {
       let result;
       try {
-        result = await moderateReportAction({ reportId, action, note });
+        result = await moderateReportAction({
+          reportId,
+          action,
+          note,
+          ...(linkedTo && linkedIds.length > 0 ? { linked: { userId: linkedTo, linkedIds } } : {}),
+        });
       } catch {
         setError(te("network"));
         return;
@@ -213,6 +227,9 @@ export function ReportActions({
                 />
               ) : null}
             </div>
+            {linkedTo ? (
+              <LinkedAccounts userId={linkedTo} selected={linkedIds} onChange={setLinkedIds} />
+            ) : null}
             <TextareaField
               label={tc("noteLabel")}
               hint={tc("noteHint")}

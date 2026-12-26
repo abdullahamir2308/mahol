@@ -34,6 +34,7 @@ const SECTION_PATHS = [
   "/admin/audit",
   "/admin/verifications",
   "/admin/users",
+  "/admin/invites",
   "/admin/plans",
   "/admin/settings",
   "/admin/ambassador",
@@ -136,7 +137,12 @@ test.describe("access", () => {
         const response = await page.goto(path);
         expect(response?.status(), path).toBe(200);
       }
-      for (const path of ["/admin/settings", "/admin/ambassador", "/admin/ambassador/bulk"]) {
+      for (const path of [
+        "/admin/invites",
+        "/admin/settings",
+        "/admin/ambassador",
+        "/admin/ambassador/bulk",
+      ]) {
         await expectNotFound(page, path);
       }
     } finally {
@@ -847,7 +853,7 @@ test.describe("ambassador tools", () => {
       const list = page.getByTestId("bulk-rows");
       await expect(list.locator('[data-ok="true"]')).toHaveCount(2);
       await expect(list.locator('[data-row="4"]')).toContainText(
-        "No verified, active host has that number.",
+        "No verified, active host has that number or address.",
       );
       await expect(list.locator('[data-row="5"]')).toContainText("That city isn't live");
       await expect(list.locator('[data-row="6"]')).toContainText("Choose a time in the future.");

@@ -1,8 +1,9 @@
 import type { MaholClient } from "./client";
+import type { Database } from "./database.types";
 import { MaholDbError, toMaholDbError } from "./errors";
 
 /**
- * Accounts without a phone (Phase 2.6, R2; supabase/migrations/20261226160*_p26_*.sql): new e-mail
+ * Accounts without a phone (Phase 2.6, R2; supabase/migrations/202612261[67]*_p26_*.sql): new e-mail
  * accounts, invites by e-mail, lifting a block, and whether a host needs a checked ID.
  */
 
@@ -45,7 +46,7 @@ export type EmailSignupReason =
   | "signup_closed"
   /** The project's new accounts for this hour are used up. */
   | "signup_limit"
-  /** The e-mail accounts for this hour are used up; Google may still work. */
+  /** The e-mail accounts for this hour, or for this mailbox today (3), are used up; Google may still work. */
   | "email_limit"
   /** Too many new accounts from this connection in the last hour. */
   | "connection_limit"
@@ -146,6 +147,46 @@ export async function adminLiftEmailBlock(
       ...(text ? { p_reason: text } : {}),
     }),
   ).lifted;
+}
+
+export interface LinkedAccount {
+  id: string;
+  first_name: string | null;
+  last_initial: string | null;
+  role: Database["public"]["Enums"]["user_role"];
+  status: Database["public"]["Enums"]["account_status"];
+  created_at: string;
+  /** "a***n@gmail.com", as in the user search. */
+  email_hint: string | null;
+}
+
+/**
+ * Moderators and admins: the other live accounts on this person's mailbox (Gmail dots, "+" parts and equal
+ * domains such as me.com and icloud.com ignored). At most 50, newest first.
+ */
+export async function adminLinkedAccounts(
+  client: MaholClient,
+  userId: string,
+): Promise<LinkedAccount[]> {
+  return unwrap<LinkedAccount[]>(await client.rpc("admin_linked_accounts", { p_user_id: userId }));
+}
+
+/**
+ * Moderators and admins (audited): bans a person and the chosen accounts on the same mailbox, all or
+ * nothing. With `reportId` it also closes that report as a ban. Returns how many of the others it banned.
+ */
+export async function adminBanWithLinked(
+  client: MaholClient,
+  args: { userId: string; linkedIds: string[]; reason?: string | null; reportId?: string | null },
+): Promise<number> {
+  return unwrap<{ banned_linked: number }>(
+    await client.rpc("admin_ban_with_linked", {
+      p_user_id: args.userId,
+      p_linked_ids: args.linkedIds,
+      ...(args.reason ? { p_reason: args.reason } : {}),
+      ...(args.reportId ? { p_report_id: args.reportId } : {}),
+    }),
+  ).banned_linked;
 }
 
 export interface HostingStatus {

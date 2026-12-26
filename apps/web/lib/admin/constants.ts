@@ -18,5 +18,8 @@ export const AUDIT_GROUPS = [
   "categories",
   "app_settings",
   "profiles",
+  "email_invite",
+  "email_block",
+  "phone_block",
 ] as const;
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];

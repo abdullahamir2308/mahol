@@ -16,8 +16,9 @@ import { Card } from "../_components/card";
 import { contactInfo } from "@/app/(auth)/account-status/_lib/contact";
 import type { Locale } from "@mahol/i18n";
 import { UserActions } from "./_components/user-actions";
+import { findPeopleByEmailAction } from "./actions";
 
-/** People search: by name, the last 4 digits of the phone, or an id; filter by role and status. */
+/** People search: by name, e-mail address, the last 4 digits of the phone, or an id; filter by role and status. */
 export default async function UsersPage({
   searchParams,
 }: {
@@ -27,6 +28,7 @@ export default async function UsersPage({
   const raw = await searchParams;
   const search = userSearchSchema.parse({
     q: typeof raw.q === "string" ? raw.q : undefined,
+    ids: typeof raw.ids === "string" ? raw.ids : undefined,
     role: typeof raw.role === "string" && raw.role !== "" ? raw.role : undefined,
     status: typeof raw.status === "string" && raw.status !== "" ? raw.status : undefined,
   });
@@ -39,6 +41,7 @@ export default async function UsersPage({
     searchUsers(ctx.client, {
       limit: 50,
       ...(search.q ? { query: search.q } : {}),
+      ...(search.ids ? { ids: search.ids } : {}),
       ...(search.role ? { role: search.role } : {}),
       ...(search.status ? { status: search.status } : {}),
     }),
@@ -53,6 +56,8 @@ export default async function UsersPage({
         action="/admin/users"
         submitLabel={tc("search")}
         resetLabel={tc("reset")}
+        findByEmail={findPeopleByEmailAction}
+        emailEmpty={t("emailEmpty")}
         fields={[
           {
             kind: "text",
@@ -60,7 +65,7 @@ export default async function UsersPage({
             label: t("searchLabel"),
             value: search.q ?? "",
             hint: t("hint"),
-            maxLength: 60,
+            maxLength: 254,
           },
           {
             kind: "select",
@@ -116,6 +121,12 @@ export default async function UsersPage({
                       <span>{t("phoneEnding", { last4: row.phone_last4 })}</span>
                     ) : null}
                     {row.phone_last4 ? " · " : null}
+                    {row.email_hint ? (
+                      <>
+                        <bdi dir="ltr">{row.email_hint}</bdi>
+                        {" · "}
+                      </>
+                    ) : null}
                     {t("joined", {
                       date: format.dateTime(new Date(row.created_at), { dateStyle: "medium" }),
                     })}

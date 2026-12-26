@@ -10,6 +10,7 @@ import {
   type PlanSkillLevel,
 } from "../plans";
 import type { Gender } from "../schemas/profile-basics";
+import { adminEmailSchema } from "./accounts";
 import { BULK_COLUMNS, bulkRawRowSchema, type BulkColumn, type BulkRawRow } from "./bulk-columns";
 import { validatePlanForHost } from "./host-plan";
 
@@ -50,6 +51,8 @@ export interface BulkHost {
   nameHidden: boolean;
   /** Last 4 digits of the phone, so a hidden host can still be recognised from the file. */
   phoneLast4: string | null;
+  /** The address partly hidden ("a***n@gmail.com"), for a host without a phone. */
+  emailHint: string | null;
 }
 export interface BulkRef {
   id: string;
@@ -64,6 +67,8 @@ export interface BulkContext {
   categories: ReadonlyMap<string, BulkRef>;
   /** Verified, active hosts by phone digits as `normalizeHostPhone` writes them (923XXXXXXXXX). */
   hostsByPhone: ReadonlyMap<string, BulkHost>;
+  /** The same by e-mail address, as `normalizeHostEmail` writes it. */
+  hostsByEmail: ReadonlyMap<string, BulkHost>;
 }
 
 /** What `create_plan_for_host` needs, validated and normalised. */
@@ -112,6 +117,12 @@ export function normalizeHostPhone(value: string): string | null {
   else if (digits.startsWith("0")) national = digits.slice(1);
   else national = digits;
   return /^3\d{9}$/.test(national) ? `92${national}` : null;
+}
+
+/** An address in small letters, or null. A host is looked up by the exact address of their account. */
+export function normalizeHostEmail(value: string): string | null {
+  const parsed = adminEmailSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /** Pakistan time has no daylight saving, so a local wall time is the instant at +05:00. */
@@ -230,10 +241,12 @@ export function validateBulkRow(input: unknown, ctx: BulkContext): BulkRowResult
   let host: BulkHost | null = null;
   if (values.host === "") add("host", "host_required");
   else {
+    const email = values.host.includes("@") ? normalizeHostEmail(values.host) : null;
     const phone = normalizeHostPhone(values.host);
-    if (phone === null) add("host", "host_invalid");
+    if (email === null && phone === null) add("host", "host_invalid");
     else {
-      host = ctx.hostsByPhone.get(phone) ?? null;
+      host =
+        (email !== null ? ctx.hostsByEmail.get(email) : ctx.hostsByPhone.get(phone ?? "")) ?? null;
       if (host === null) add("host", "host_not_found");
     }
   }
@@ -337,6 +350,14 @@ export function hostPhonesOf(rows: readonly BulkRawRow[]): string[] {
     if (phone !== null) phones.add(phone);
   }
   return [...phones];
+}
+
+/** The same for hosts given by e-mail address. */
+export function hostEmailsOf(rows: readonly BulkRawRow[]): string[] {
+  const emails = rows.map((row) =>
+    row.values.host.includes("@") ? normalizeHostEmail(row.values.host) : null,
+  );
+  return [...new Set(emails.filter((email) => email !== null))];
 }
 
 /**

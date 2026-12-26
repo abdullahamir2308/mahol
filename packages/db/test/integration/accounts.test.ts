@@ -73,7 +73,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await sql`delete from private.signup_attempts`;
   await sql`update public.app_settings set public_signup = true, signups_per_hour = 100,
-              signups_per_connection_per_hour = 100, email_signups_per_hour = 100`;
+              signups_per_connection_per_hour = 100, email_signups_per_hour = 99`;
 });
 afterAll(async () => {
   await sql`delete from auth.users where email like ${"%" + run + "%"}`;
@@ -88,7 +88,7 @@ describe("limits on new accounts", () => {
     const pool = postgres(dbUrl, { max: 50, onnotice: () => {} });
     try {
       await Promise.all(Array.from({ length: 50 }, () => pool`select pg_sleep(0.05)`));
-      await sql`update public.app_settings set signups_per_hour = 12`;
+      await sql`update public.app_settings set signups_per_hour = 12, email_signups_per_hour = 11`;
       for (let round = 0; round < 3; round++) {
         await sql`delete from private.signup_attempts`;
         const answers = await Promise.all(
@@ -119,6 +119,17 @@ describe("limits on new accounts", () => {
     expect(reserved.filter((r) => r.allowed)).toHaveLength(8);
     expect(reserved.filter((r) => r.reason === "email_limit")).toHaveLength(42);
     expect(await hook(sql, googleEvent(`${run}-after`, `after@${DOMAIN}`))).toBe("ok");
+  });
+
+  it("40 spellings of one mailbox at once get three places, and only those three later", async () => {
+    const spellings = Array.from({ length: 40 }, (_, i) => `mail.box${run}+${i}@gmail.com`);
+    const ask = () =>
+      Promise.all(spellings.map((m, i) => reserveEmailSignup(service, m, `198.51.100.${i}`)));
+    const first = await ask();
+    expect(first.filter((r) => r.allowed)).toHaveLength(3);
+    expect(first.filter((r) => r.reason === "email_limit")).toHaveLength(37);
+    expect((await ask()).map((r) => r.allowed)).toEqual(first.map((r) => r.allowed));
+    expect((await reserveEmailSignup(service, `free@${DOMAIN}`, "198.51.100.1")).reason).toBe("ok");
   });
 
   it("one connection keeps to its own limit, Google and e-mail together", async () => {
@@ -284,6 +295,40 @@ describe("through Supabase Auth", () => {
 });
 
 describe("two bans on one mailbox at the same moment", () => {
+  it("two moderators banning each other's choice both finish, and every account is banned", async () => {
+    const pool = postgres(dbUrl, { max: 2, onnotice: () => {} });
+    const staff = [randomUUID(), randomUUID()];
+    try {
+      for (const [i, id] of staff.entries()) {
+        await sql`insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_user_meta_data,
+                    raw_app_meta_data, created_at, updated_at)
+                  values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated',
+                    ${`mod${i}@${DOMAIN}`}, now(), '{}', '{"provider":"email","providers":["email"]}', now(), now())`;
+        await sql`update public.profiles set role = 'moderator', gender = 'male', is_18_confirmed = true where id = ${id}`;
+      }
+      const ban = (moderator: string, user: string, linked: string) =>
+        pool.begin(async (tx) => {
+          await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: moderator, role: "authenticated" })}, true)`;
+          await tx`set local role authenticated`;
+          await tx`select public.admin_ban_with_linked(${user}, array[${linked}]::uuid[])`;
+        });
+      for (let round = 0; round < 10; round++) {
+        const local = `cro.ss.${round}.${run}`;
+        const a = await googleAccount(`${run}-xa${round}`, `${local}@gmail.com`);
+        const b = await googleAccount(
+          `${run}-xb${round}`,
+          `${local.replaceAll(".", "")}@gmail.com`,
+        );
+        await Promise.all([ban(staff[0]!, a, b), ban(staff[1]!, b, a)]);
+        const rows =
+          await sql`select 1 from public.profiles where id in (${a}, ${b}) and status = 'banned'`;
+        expect(rows).toHaveLength(2);
+      }
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+
   it("unbanning one while the other is banned keeps the address blocked", async () => {
     for (let round = 0; round < 10; round++) {
       const local = `sh.ared.${round}.${run}`;

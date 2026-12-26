@@ -11,11 +11,18 @@ type Fns = Database["public"]["Functions"];
 /**
  * A host from `ambassador_find_hosts`. The generated type marks every column of a table function as
  * non-null; these can be null: the name and gender when the host hides from men (`name_hidden`), and
- * `matched_phone` unless the lookup was by phone.
+ * `matched_phone` / `matched_email` unless the lookup was by phone / address.
  */
 export type HostRow = Omit<
   Fns["ambassador_find_hosts"]["Returns"][number],
-  "first_name" | "last_initial" | "gender" | "city_id" | "phone_last4" | "matched_phone"
+  | "first_name"
+  | "last_initial"
+  | "gender"
+  | "city_id"
+  | "phone_last4"
+  | "matched_phone"
+  | "email_hint"
+  | "matched_email"
 > & {
   first_name: string | null;
   last_initial: string | null;
@@ -23,6 +30,8 @@ export type HostRow = Omit<
   city_id: string | null;
   phone_last4: string | null;
   matched_phone: string | null;
+  email_hint: string | null;
+  matched_email: string | null;
 };
 export type UserSearchRow = Fns["admin_search_users"]["Returns"][number];
 export type PlanSearchRow = Fns["admin_search_plans"]["Returns"][number];
@@ -68,14 +77,15 @@ export async function createPlanForHost(
 }
 
 /**
- * One call for everything asked: by name, by phones (at most 200; each distinct number counts against the
- * caller's daily lookup limit) and/or by ids.
+ * One call for everything asked: by name, by phones and e-mail addresses (at most 200 each; each distinct
+ * one counts against the caller's daily lookup limit) and/or by ids.
  */
 export async function findHosts(
   client: MaholClient,
   args: {
     query?: string;
     phones?: readonly string[];
+    emails?: readonly string[];
     ids?: readonly string[];
     limit?: number;
   } = {},
@@ -85,6 +95,7 @@ export async function findHosts(
       p_limit: args.limit ?? 50,
       ...(args.query ? { p_query: args.query } : {}),
       ...(args.phones ? { p_phones: [...args.phones] } : {}),
+      ...(args.emails ? { p_emails: [...args.emails] } : {}),
       ...(args.ids ? { p_ids: [...args.ids] } : {}),
     }),
   );

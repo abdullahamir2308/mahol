@@ -8,7 +8,9 @@ import { withActionContext } from "@/lib/log";
 import {
   bulkCreateSubmissionSchema,
   bulkSubmissionSchema,
+  hostEmailsOf,
   hostPhonesOf,
+  normalizeHostEmail,
   normalizeHostPhone,
   uuidSchema,
   validateBulkRows,
@@ -37,14 +39,16 @@ export interface HostOption {
   nameHidden: boolean;
   cityId: string | null;
   phoneLast4: string | null;
+  /** The address partly hidden, for a host without a phone. */
+  emailHint: string | null;
 }
 
-const hostSearchSchema = z.object({ query: z.string().trim().min(1).max(60) }).strict();
+const hostSearchSchema = z.object({ query: z.string().trim().min(1).max(254) }).strict();
 
 /**
- * Verified, active hosts whose first name starts with the query, or the one whose phone number the
- * query is. A host who hides from men is never found by name (a typed name cannot be confirmed), but a
- * phone number finds them, with no name and no gender for a man (the database decides, not this code).
+ * Verified, active hosts whose first name starts with the query, or the one whose phone number or e-mail
+ * address the query is. A host who hides from men is never found by name (a typed name cannot be confirmed), but a
+ * phone number or address finds them, with no name and no gender for a man (the database decides, not this code).
  */
 export const findHostsAction = withActionContext(
   "admin.findHosts",
@@ -55,10 +59,16 @@ export const findHostsAction = withActionContext(
     if (!actor.ok) return refused(actor.code);
     try {
       const phone = normalizeHostPhone(parsed.data.query);
-      const rows = await findHosts(
-        actor.ctx.client,
-        phone ? { phones: [phone], limit: 20 } : { query: parsed.data.query, limit: 20 },
-      );
+      const email = normalizeHostEmail(parsed.data.query);
+      if (!phone && !email && parsed.data.query.length > 60) return { ok: false, code: "invalid" };
+      const rows = await findHosts(actor.ctx.client, {
+        ...(phone
+          ? { phones: [phone] }
+          : email
+            ? { emails: [email] }
+            : { query: parsed.data.query }),
+        limit: 20,
+      });
       return {
         ok: true,
         hosts: rows.map((r) => ({
@@ -68,6 +78,7 @@ export const findHostsAction = withActionContext(
           nameHidden: r.name_hidden,
           cityId: r.city_id,
           phoneLast4: r.phone_last4,
+          emailHint: r.email_hint,
         })),
       };
     } catch (error) {
@@ -166,23 +177,31 @@ async function bulkContext(
   if (cities.error) throw toMaholDbError(cities.error);
   if (categories.error) throw toMaholDbError(categories.error);
 
-  // ONE database call for every number in the file (at most 200). Only verified, active hosts come back,
-  // each with the number it matched and the last 4 digits; the database also counts each number against
+  // ONE database call for every number and address in the file (at most 200 rows). Only verified, active hosts come back,
+  // each with the number or address it matched; the database also counts each of them against
   // the caller's daily lookup limit and leaves out the name and gender of hosts who hide from men.
   const phones = hostPhonesOf(rows);
+  const emails = hostEmailsOf(rows);
   const hostsByPhone = new Map<string, BulkHost>();
-  if (phones.length > 0) {
-    const found = await findHosts(client, { phones, limit: 200 });
+  const hostsByEmail = new Map<string, BulkHost>();
+  if (phones.length + emails.length > 0) {
+    const found = await findHosts(client, {
+      ...(phones.length > 0 ? { phones } : {}),
+      ...(emails.length > 0 ? { emails } : {}),
+      limit: 200,
+    });
     for (const host of found) {
-      if (host.matched_phone === null) continue;
-      hostsByPhone.set(host.matched_phone, {
+      const entry: BulkHost = {
         id: host.id,
         firstName: host.first_name,
         lastInitial: host.last_initial,
         gender: host.gender,
         nameHidden: host.name_hidden,
         phoneLast4: host.phone_last4,
-      });
+        emailHint: host.email_hint,
+      };
+      if (host.matched_phone !== null) hostsByPhone.set(host.matched_phone, entry);
+      if (host.matched_email !== null) hostsByEmail.set(host.matched_email, entry);
     }
   }
   return {
@@ -192,6 +211,7 @@ async function bulkContext(
       categories.data.map((c) => [c.slug.toLowerCase(), { id: c.id, slug: c.slug }]),
     ),
     hostsByPhone,
+    hostsByEmail,
   };
 }
 
@@ -204,6 +224,8 @@ export interface BulkRowReport {
   host: string | null;
   /** Set for a host with a private profile: the last 4 digits of their phone, to recognise them by. */
   hostPrivateLast4: string | null;
+  /** The same for one without a phone: their address, partly hidden. */
+  hostPrivateEmail: string | null;
   title: string | null;
   startsAt: string | null;
   /** Set after a create: the plan id, or the reason this row was not created. */
@@ -222,7 +244,9 @@ function report(result: BulkRowResult): BulkRowReport {
               first_name: result.host.firstName,
               last_initial: result.host.lastInitial,
             }),
-        hostPrivateLast4: result.host.nameHidden ? (result.host.phoneLast4 ?? "") : null,
+        hostPrivateLast4: result.host.nameHidden ? result.host.phoneLast4 : null,
+        hostPrivateEmail:
+          result.host.nameHidden && !result.host.phoneLast4 ? result.host.emailHint : null,
         title: result.plan.title,
         startsAt: result.plan.startsAt,
       }
@@ -232,6 +256,7 @@ function report(result: BulkRowResult): BulkRowReport {
         errors: result.errors.map((e) => ({ column: e.column, code: e.code })),
         host: null,
         hostPrivateLast4: null,
+        hostPrivateEmail: null,
         title: null,
         startsAt: null,
       };

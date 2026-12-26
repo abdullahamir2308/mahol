@@ -274,13 +274,15 @@ audited, only an HMAC.
 - `mahol-phone-gate-cleanup` (every 15 minutes) deletes expired allowances, day-old webhook ids and
   expired blocks. `private.hook_send_sms` stays the Postgres hook for local and CI.
 
-### Accounts without a phone (Phase 2.6, migrations 20261226160000 to 160400)
+### Accounts without a phone (Phase 2.6, migrations 20261226160000 to 170100)
 
 | RPC | Who | Result |
 |---|---|---|
-| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (Google may still work), `connection_limit`, `unavailable` |
+| `reserve_email_signup(p_email text, p_connection text)` → `reserveEmailSignup(service, email, ip)` | service role: the web server, after Turnstile and its request limits, right before `signInWithOtp({ email })` | `{ allowed, new_account, reason }`. `existing_account` (send, nothing counted), `ok` (one new account for this address within 2 minutes), or refused: `invalid_email`, `email_not_accepted` (throw-away), `blocked`, `signup_closed`, `signup_limit`, `email_limit` (this hour, or 3 today for this mailbox; Google may still work), `connection_limit`, `unavailable` |
 | `admin_add_email_invites(p_emails text[])`, `admin_list_email_invites(p_email?, p_limit?, p_before?, p_before_id?)`, `admin_remove_email_invite(p_invite_id)` → `adminAddEmailInvites`, … | admin's own session | Invites by address, for Google and e-mail codes. Listed partly hidden; audited without addresses. Phone invites stay in `signup_invites` |
 | `admin_lift_email_block(p_email, p_reason?)` → `adminLiftEmailBlock` | admin's own session | Frees the address and the Google account listed with it. A phone stays blocked |
+| `admin_linked_accounts(p_user_id uuid)` → `adminLinkedAccounts` | moderator's own session | The other live accounts on this person's mailbox (at most 50), address partly hidden |
+| `admin_ban_with_linked(p_user_id, p_linked_ids uuid[], p_reason?, p_report_id?)` → `adminBanWithLinked` | moderator's own session | `{ banned_linked }`. Bans the person and the chosen accounts on the same mailbox, all or nothing; with a report it closes that report as a ban. `invalid_state`: a chosen account isn't on this mailbox any more. Each one is audited (`user.linked_ban`, source `same_mailbox`) |
 | `get_my_hosting_status()` → `getMyHostingStatus` | signed-in | `{ needs_checked_id, checked }` for the create page |
 
 - **Sign-up hook** (`private.hook_before_user_created`), by `app_metadata.provider`. Its messages are public and
@@ -291,10 +293,15 @@ audited, only an HMAC.
   per connection by the IP address Supabase Auth sees. From our server everybody would share one connection.
 - **Limits:** `app_settings.signups_per_hour` (100; 0 stops new accounts) and
   `signups_per_connection_per_hour` (20), for Google and e-mail together;
-  at most `email_signups_per_hour` (40) of them by e-mail, so Google always keeps places. Counted under a lock; the same address
+  at most `email_signups_per_hour` (40) of them by e-mail, so Google always keeps places. A check constraint keeps it
+  below the total (unless that is 0). One mailbox gets at most 3 new e-mail accounts in 24 hours, whatever the
+  spelling (`private.signups_per_mailbox_per_day()`); the answer is the same `email_limit`. Counted under a lock; the same address
   or Google account counts once an hour. Phone accounts are limited by `sms_sends_per_hour`.
 - **Ban list:** `private.phone_blocks` also holds hashed addresses and Google numbers (`kind`), with the same
   periods. Addresses are compared without the "+" part at the big services that ignore it, Gmail also without dots.
+  Domains of one mailbox are equal: gmail/googlemail, icloud/me/mac.com, proton.me/protonmail.com/pm.me/protonmail.ch
+  (`private.mailbox_domains`). Older hashes are not rewritten: `private.email_blocked(address)` asks for every
+  form that may be stored (`private.email_forms`). Always use it, not `phone_hash_blocked`, for an address.
   `private.phone_block_sources` says which accounts need a block, so unbanning one never frees another's. Only proved identities are
   listed. Later links, confirmations and changes of address are checked by triggers on `auth.users` and
   `auth.identities`; Auth reports those refusals as a general database error.
@@ -306,6 +313,8 @@ audited, only an HMAC.
   the migration where the seed's first user exists (staging). Publishing then fails with `host_check_required`.
 - **Hash key:** the one below for phones is used for all of this. Without it no Google or e-mail account can be
   made, confirmed or linked (`signup_check_unavailable`, reservation `unavailable`). Existing people still sign in.
+  A ban then writes the audit row `phone_block.failed`, reinstating someone `phone_block.release_failed`: their
+  blocks stay until the key is back and they are banned and reinstated again, or an admin lifts them.
 
 ### Evidence, notices and consent (migrations 20261226110000 to 110300, 20261226150100 to 150300)
 

@@ -20,6 +20,10 @@ export const ADMIN_ERROR_KEYS = [
   "invalid_phone",
   "reason_has_number",
   "phone_check_unavailable",
+  "invalid_email",
+  "reason_has_contact",
+  "email_limit_not_lower",
+  "host_check_required",
   "unknown",
 ] as const;
 export type AdminErrorKey = (typeof ADMIN_ERROR_KEYS)[number];
@@ -44,11 +48,19 @@ const BY_MESSAGE: Record<string, AdminErrorKey> = {
   verified_host_required: "verified_host_required",
   // Phase 2.5: the phone gate cannot work out the number's hash (the server secret is missing).
   phone_check_unavailable: "phone_check_unavailable",
+  // Phase 2.6: publishing needs a host whose ID was checked (app_settings.hosts_need_checked_id).
+  host_check_required: "host_check_required",
   // The kept number can't be banned any more: it was hashed with a key that is gone.
   phone_hash_outdated: "phone_check_unavailable",
 };
 
+/** The database refuses it with a check constraint, so its name is inside a longer message. */
+const EMAIL_LIMIT_CONSTRAINT = "app_settings_email_signups_below_total";
+
 export function adminErrorKey(error: unknown): AdminErrorKey {
+  if (error instanceof Object && "message" in error) {
+    if (String(error.message).includes(EMAIL_LIMIT_CONSTRAINT)) return "email_limit_not_lower";
+  }
   if (error instanceof MaholDbError) return BY_MESSAGE[error.message] ?? "unknown";
   if (error && typeof error === "object" && "message" in error) {
     const message = String((error as { message: unknown }).message).trim();
