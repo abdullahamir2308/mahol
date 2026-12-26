@@ -241,6 +241,7 @@ describeWithBash("release.yml: Send SMS hook", () => {
     inOrder(deployJob, [
       "Decide whether this release turns the Send SMS hook on",
       "Check the Send SMS hook settings",
+      "Check that nobody can sign up past our rules",
       "Create the tag",
       "Apply migrations and deploy Edge Functions",
       "Check the send-sms function answers",
@@ -251,6 +252,12 @@ describeWithBash("release.yml: Send SMS hook", () => {
       hookOff,
       webBack,
     ]);
+  });
+
+  it("checks production's sign-up settings in every release", () => {
+    const text = step(deployJob, "Check that nobody can sign up past our rules");
+    expect(text).toContain("run: node scripts/supabase/check-production-auth.mjs\n");
+    expect(text).not.toContain("if:");
   });
 
   it("skips every hook step unless SEND_SMS_HOOK is exactly `on`, with a notice", () => {

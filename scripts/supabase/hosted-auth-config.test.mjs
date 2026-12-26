@@ -284,6 +284,7 @@ describe("apply", () => {
       "https://mahol-staging.vercel.app/**,http://localhost:3000/**",
     );
     assert.equal(body.external_phone_enabled, true);
+    assert.equal(body.sms_autoconfirm, false);
     assert.equal(body.sms_provider, "twilio");
     assert.equal(body.sms_twilio_account_sid, PLACEHOLDER_TWILIO.sms_twilio_account_sid);
     assert.deepEqual(Object.keys(parseTestOtp(body.sms_test_otp)).sort(), EXPECTED_NUMBERS);
@@ -325,6 +326,7 @@ describe("desiredPatch", () => {
     site_url: "https://s.test",
     uri_allow_list: "https://s.test/**,http://localhost:3000/**",
     external_phone_enabled: true,
+    sms_autoconfirm: false,
     ...PLACEHOLDER_TWILIO,
     sms_test_otp: formatTestOtp(testOtp),
     sms_test_otp_valid_until: new Date(NOW + 60 * DAY).toISOString(),

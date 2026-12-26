@@ -102,9 +102,9 @@ variable "twilio_verify" {
 }
 
 variable "disable_signup" {
-  description = "Block new sign-ups at the Auth layer. Phone OTP sign-up is also blocked by this, so prefer the PostHog `public_signup` flag for invite-only (docs/ops.md §10.5)."
+  description = "Block every new account at the Auth layer, phone sign-up and invited people included. Keep true until before_user_created_hook is true, then false: from there the hook decides (invite-only, legal lock, ban list). release.yml refuses to run with both off (infra/MANUAL.md)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 # --- Web --------------------------------------------------------------------------------------

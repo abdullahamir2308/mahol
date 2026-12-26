@@ -242,6 +242,8 @@ export function desiredPatch(current, { siteUrl, testOtp, now, sendSmsHook }) {
   if (missing.length > 0) patch.uri_allow_list = [...existing, ...missing].join(",");
 
   set("external_phone_enabled", true);
+  // Otherwise a phone and password sign-up would count as confirmed without any code.
+  set("sms_autoconfirm", false);
   // Hosted Auth only enables phone sign-in with an SMS provider. Without one, use inert
   // placeholders (as config.jsonc does locally); a real provider configured later is left alone.
   if (!smsProviderConfigured(current)) {
