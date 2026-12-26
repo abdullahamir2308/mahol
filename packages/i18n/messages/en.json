@@ -1420,7 +1420,7 @@
       "linkedBan": {
         "title": "Bans on a number or address",
         "description": "When a person who deleted their account is banned, their number, e-mail address and Google account are blocked. With this on, the account that now uses one of them is banned too. Moderators, admins and you are never banned this way.",
-        "label": "Also ban the account that uses the number now",
+        "label": "Also ban the account that uses one of them now",
         "on": "On",
         "off": "Off",
         "done": "Setting saved."
@@ -1614,10 +1614,10 @@
       "afterSignIn": "Shown when they next sign in.",
       "language": "People read this in the language they use in the app.",
       "accountGone": "Their account is deleted, so there is no one to tell.",
-      "numberBlocked": "Their phone number is blocked from joining again until an admin lifts the block.",
-      "linkedOn": "If they have already joined again with the same number, that account is banned too.",
-      "linkedMaybe": "If they have already joined again with the same number, that account is banned too, unless an admin has switched this off.",
-      "linkedOff": "Linked bans are switched off, so only the number is blocked."
+      "numberBlocked": "Their phone number, e-mail address and Google account are blocked from joining again until an admin lifts the block.",
+      "linkedOn": "If they have already joined again with one of these, that account is banned too.",
+      "linkedMaybe": "If they have already joined again with one of these, that account is banned too, unless an admin has switched this off.",
+      "linkedOff": "Linked bans are switched off, so an account they have now stays."
     },
     "linkedAccounts": {
       "title": "Other accounts with the same mailbox",
