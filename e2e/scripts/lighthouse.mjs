@@ -9,7 +9,7 @@
  *   pnpm --filter @mahol/e2e run lighthouse
  *
  * Env: LH_BASE_URL (default http://localhost:3100), LH_RUNS (3), LH_MIN_PERF (85, exit 1 below it),
- *      LH_PLAN_ID (a published family plan; default: the first public preview of a live city),
+ *      LH_PLAN_ID (a published family plan; default: the soonest one),
  *      CHROME_PATH (default: Playwright's Chromium), NEXT_PUBLIC_SUPABASE_URL / _PUBLISHABLE_KEY
  *      (default: `supabase status`), VERCEL_AUTOMATION_BYPASS_SECRET (staging: sent as
  *      x-vercel-protection-bypass so Vercel Authentication lets Lighthouse through).
@@ -85,6 +85,12 @@ async function signedInCookie({ url, key }) {
   if (sent.error) throw sent.error;
   const verified = await client.auth.verifyOtp({ phone, token: "123456", type: "sms" });
   if (verified.error) throw verified.error;
+  // Without the current terms accepted, Discover answers with the consent page (Phase 2.5, G4).
+  const legal = await client.rpc("get_legal_version");
+  const version = legal.data?.[0]?.version;
+  if (!version) throw legal.error ?? new Error("no legal version");
+  const accepted = await client.rpc("accept_legal_terms", { p_version: version, p_locale: "en" });
+  if (accepted.error) throw accepted.error;
   return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
 }
 
