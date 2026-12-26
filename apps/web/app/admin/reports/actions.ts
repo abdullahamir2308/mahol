@@ -3,9 +3,11 @@
 import { adminErrorKey } from "@/lib/admin/errors";
 import { toEvidenceView, type EvidenceView } from "@/lib/admin/evidence";
 import { getAdminActor } from "@/lib/admin/access";
+import { libraryPhoto, libraryVariantPath, uploadVariantUrl } from "@/lib/covers/resolve";
 import { withActionContext } from "@/lib/log";
+import { supabasePublicEnv } from "@/lib/supabase/env";
 import { evidenceViewInputSchema, moderateReportInputSchema } from "@mahol/core";
-import { adminViewEvidence, moderateReport } from "@mahol/db";
+import { adminViewEvidence, moderateReport, type ModerationEvidence } from "@mahol/db";
 import { revalidatePath } from "next/cache";
 import { refused, type AdminActionResult } from "../_lib/result";
 
@@ -35,9 +37,17 @@ export const moderateReportAction = withActionContext(
   },
 );
 
+/** The photo a reported plan had. Its files are kept while the copy is (migration 20261226150200). */
+function coverUrl(row: ModerationEvidence): string | null {
+  if (row.plan_cover_path)
+    return uploadVariantUrl(supabasePublicEnv().url, row.plan_cover_path, 800);
+  const photo = libraryPhoto(row.plan_cover_preset);
+  return photo ? libraryVariantPath(photo.slug, photo.n, 800) : null;
+}
+
 /**
- * Opens the kept copy of what one report is about (the original is gone: the person deleted their
- * account, the plan or the message). One report at a time, only when a moderator asks: the database
+ * Opens the kept copy of what one report is about: a plan or profile as it was when it was reported, or
+ * something that is gone since (the person deleted their account, the plan or the message). One report at a time, only when a moderator asks: the database
  * writes an `evidence.view` audit row for every copy it returns, so this is never called for a whole
  * list. `evidence: null` means there is no copy (or it was already deleted).
  */
@@ -51,7 +61,7 @@ export const viewEvidenceAction = withActionContext(
     try {
       const rows = await adminViewEvidence(actor.ctx.client, [parsed.data.reportId]);
       const row = rows.find((r) => r.report_id === parsed.data.reportId);
-      return { ok: true, evidence: row ? toEvidenceView(row) : null };
+      return { ok: true, evidence: row ? toEvidenceView(row, coverUrl(row)) : null };
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

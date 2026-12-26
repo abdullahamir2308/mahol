@@ -137,7 +137,7 @@ select is((public.moderate_report(pg_temp.report('m_other'), 'ban')).status::tex
 select tests.authenticate_as('ev_admin');
 select is((public.moderate_report(pg_temp.report('m_staff'), 'ban')).status::text, 'actioned', 'ban: an admin can ban a deleted staff account');
 select tests.clear_authentication();
-select is(private.hook_before_user_created('{"user":{"phone":"923000000091"}}') -> 'error' ->> 'message', 'phone_blocked',
+select is(private.hook_before_user_created('{"user":{"phone":"923000000091"}}') -> 'error' ->> 'message', 'sms_refused: no_allowance',
   'ban: the deleted person can''t sign up again');
 select is((select reason from private.phone_blocks where phone_hash = private.phone_hash('923000000093')), 'banned', 'ban: the staff number is listed');
 select is((select status::text from public.profiles where id = tests.user_id('ev_other')), 'banned', 'ban: the living account is banned');
@@ -153,6 +153,8 @@ select throws_ok($$ update private.moderation_evidence set expires_at = captured
   'evidence can''t be extended past 30 days');
 update private.moderation_evidence set captured_at = captured_at - interval '31 days', expires_at = expires_at - interval '31 days'
  where target_type = 'plan';
+-- The snapshot made when the report was filed (290_review_fixes) is older still.
+update private.report_snapshots set captured_at = captured_at - interval '31 days', expires_at = expires_at - interval '31 days';
 select tests.authenticate_as('ev_mod');
 select is((select count(*)::int from public.admin_view_evidence(array[pg_temp.report('p_plan')])), 0,
   'an expired copy is not readable, even before the job runs');

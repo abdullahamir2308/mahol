@@ -75,6 +75,23 @@ export async function consumeOtpSendAllowance(
   return { ...decision, allowed: decision.allowed === true && decision.replayed === false };
 }
 
+/**
+ * SERVICE ROLE, server only: may this number not create an account (ban list)? POST /auth/otp asks after
+ * Turnstile and the rate limits, to tell the person; the Before User Created hook refuses such a number
+ * in any case, without saying why. False for a number that still has an account that isn't deleted.
+ */
+export async function isPhoneBlockedForSignup(
+  serviceClient: MaholClient,
+  phone: string,
+): Promise<boolean> {
+  const result = unwrap(
+    await serviceClient.rpc("check_phone_signup_block", { p_phone: phone }),
+  ) as { blocked?: unknown };
+  if (typeof result.blocked !== "boolean")
+    throw new MaholDbError("unknown", "Unexpected RPC response", null, null);
+  return result.blocked;
+}
+
 /** Admins only (own session, audited): lets a blocked number join again. False = wasn't blocked. */
 export async function adminLiftPhoneBlock(
   client: MaholClient,

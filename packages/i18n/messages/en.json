@@ -1258,7 +1258,17 @@
         "planStarts": "Plan starts {date}",
         "saved": "Copy saved {date}",
         "deletedOn": "Account deleted {date}",
-        "deleteBy": "Deleted by {date} at the latest"
+        "deleteBy": "Deleted by {date} at the latest",
+        "openHintReported": "This may have been edited since the report. A copy of what was reported is kept until this report is closed, and for 30 days at most. Opening it is saved in the audit log.",
+        "asReported": "This is what it looked like when it was reported.",
+        "changed": "Edited after the report",
+        "changedHint": "This is what it looked like when it was reported. It was edited later.",
+        "created": "Created {date}",
+        "planArea": "Area",
+        "planCostNote": "Cost note",
+        "planPhoto": "Photo",
+        "planPhotoAlt": "The plan's photo when it was reported",
+        "bio": "About them"
       }
     },
     "audit": {

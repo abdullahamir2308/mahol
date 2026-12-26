@@ -153,6 +153,13 @@ describe("viewEvidenceAction (the kept copy, audited per report)", () => {
     expires_at: "2027-01-20T10:00:00Z",
     account_deleted: true,
     can_ban: true,
+    reported_at: null,
+    changed_since_report: false,
+    profile_bio: null,
+    plan_area_name: null,
+    plan_cost_note: null,
+    plan_cover_path: null,
+    plan_cover_preset: null,
   };
 
   it.each(refusals)("refuses when %s, and opens nothing", async (_label, actor) => {
@@ -186,6 +193,26 @@ describe("viewEvidenceAction (the kept copy, audited per report)", () => {
       evidence: { messageBody: "kept text", accountDeleted: true, canBan: true },
     });
     expect(JSON.stringify(result)).not.toContain(evidenceRow.offender_id);
+  });
+
+  it("gives a reported plan's photo as a URL: the uploaded file, else the library photo", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://x.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "pk");
+    signInAs("moderator");
+    const plan = { ...evidenceRow, target_type: "plan", reported_at: "2026-12-21T10:00:00Z" };
+    mocks.adminViewEvidence
+      .mockResolvedValueOnce([{ ...plan, plan_cover_path: `${UUID2}/abcdefgh.jpg` }])
+      .mockResolvedValueOnce([{ ...plan, plan_cover_preset: "travel-trips/2" }]);
+    expect(await viewEvidenceAction({ reportId: UUID })).toMatchObject({
+      evidence: {
+        asReported: true,
+        planCoverUrl: `https://x.supabase.co/storage/v1/object/public/plan-covers/${UUID2}/abcdefgh-800.jpg`,
+      },
+    });
+    expect(await viewEvidenceAction({ reportId: UUID })).toMatchObject({
+      evidence: { planCoverUrl: "/covers/travel-trips/2-800.webp" },
+    });
+    vi.unstubAllEnvs();
   });
 
   it("says there is no copy when the database returns none", async () => {

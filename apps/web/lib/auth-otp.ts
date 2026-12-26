@@ -6,10 +6,15 @@
  *      (skipped only for the staging smoke bypass, lib/auth-smoke.ts)
  *   3. phone from an enabled country (database)   400 invalid_phone
  *   4. per-IP, then per-phone limits (Postgres)   429 rate_limited + Retry-After
- *   5. one-time send allowance (Postgres)         503 when it can't be written: nothing is sent
- *   6. Supabase Auth signInWithOtp                200 / mapped Auth error
+ *   5. ban list, for a number without an account  403 phone_blocked
+ *   6. one-time send allowance (Postgres)         503 when it can't be written: nothing is sent
+ *   7. Supabase Auth signInWithOtp                200 / mapped Auth error
  *
- * Step 5 is what tells our request apart from a direct call to Supabase's own /auth/v1/otp: the Send
+ * Step 5 only tells the person. Auth's Before User Created hook refuses a blocked number by itself, with
+ * the answer any other number gets, because everyone can read that one. So if the check fails, the request
+ * goes on and still no code is sent.
+ *
+ * Step 6 is what tells our request apart from a direct call to Supabase's own /auth/v1/otp: the Send
  * SMS hook (supabase/functions/send-sms) delivers a code only when it finds, and uses up, an allowance
  * for that number. So unlike the limiter it fails closed.
  *
@@ -53,6 +58,11 @@ export interface OtpDeps {
     required: boolean;
   };
   /**
+   * May this number not create an account (check_phone_signup_block)? null when no service-role key is
+   * configured (local): the hook still refuses it.
+   */
+  isBlocked: ((phone: string) => Promise<boolean>) | null;
+  /**
    * Writes the one-time send allowance (create_otp_send_allowance). null when no service-role key is
    * configured: fatal where the limiter is `required`, skipped locally (the local stack's Postgres hook
    * doesn't ask for one).
@@ -86,6 +96,7 @@ function statusFor(code: AuthErrorCode): 400 | 403 | 429 | 500 | 502 {
     case "invalid_phone":
       return 400;
     case "signup_closed":
+    case "phone_blocked":
       return 403;
     case "rate_limited":
       return 429;
@@ -153,6 +164,20 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
   } else if (deps.limits.required) {
     deps.log("auth.otp.limiter_unconfigured", {});
     return fail(503, "unavailable");
+  }
+
+  if (deps.isBlocked) {
+    let blocked = false;
+    try {
+      blocked = await deps.isBlocked(phone);
+    } catch {
+      // Not the error text: a database message may quote the phone.
+      deps.log("auth.otp.block_check_error", {});
+    }
+    if (blocked) {
+      deps.log("auth.otp.phone_blocked", {});
+      return fail(403, "phone_blocked");
+    }
   }
 
   // Server-side, so the sign-up gate can't be flipped by the browser (the DB hook is still the gate).

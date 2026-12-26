@@ -1,7 +1,7 @@
 -- Phase 2.5 G1 part B (20261226110200): legal versions, acceptances, account status, onboarding with
 -- a version, the export, and the lock on public sign-up while the text is a placeholder.
 begin;
-select plan(56);
+select plan(66);
 
 select tests.create_user('lc_user', 'female');
 select tests.create_user('lc_other', 'female');
@@ -31,6 +31,22 @@ select is_empty($$ select p.oid::regprocedure::text from pg_proc p
     'accept_legal_terms', 'get_legal_version', 'get_my_account_status', 'complete_onboarding', 'export_my_data')
     and not (p.prosecdef and 'search_path=""' = any (p.proconfig)) $$, 'definer with an empty search_path');
 select is((select count(*)::int from pg_proc where proname = 'complete_onboarding'), 1, 'complete_onboarding has one signature (no ambiguous overload)');
+
+-- Everyone reads every version straight from the table (policy legal_document_sets_select_all), nobody writes.
+insert into public.legal_document_sets (version, is_placeholder) values ('2026-old', false);
+create function pg_temp.sets() returns text language sql as $$
+  select string_agg(version || ':' || is_placeholder, ',' order by version) from public.legal_document_sets where version in ('draft-1', '2026-old') $$;
+select tests.authenticate_as_anon();
+select is(pg_temp.sets(), '2026-old:false,draft-1:true', 'legal_document_sets: anon reads every version directly');
+select throws_ok($$ update public.legal_document_sets set is_placeholder = false $$, '42501', null, 'legal_document_sets: anon can''t change one');
+select tests.authenticate_as('lc_user');
+select is(pg_temp.sets(), '2026-old:false,draft-1:true', 'legal_document_sets: so does a signed-in person');
+select tests.authenticate_as('lc_ban');
+select is(pg_temp.sets(), '2026-old:false,draft-1:true', 'legal_document_sets: and a banned one, who must be able to read the terms');
+select tests.authenticate_as('lc_admin');
+select throws_ok($$ insert into public.legal_document_sets (version) values ('2028-01') $$, '42501', null, 'legal_document_sets: not even an admin adds one through the API');
+select tests.clear_authentication();
+select policies_are('public', 'legal_document_sets', array['legal_document_sets_select_all'], 'legal_document_sets: one policy, read only');
 
 -- ======================================== accepting ============================================
 select tests.authenticate_as_anon();
@@ -95,6 +111,13 @@ select lives_ok($$ delete from auth.users where id = tests.user_id('lc_new') $$,
 -- ======================================== the sign-up lock =====================================
 update public.app_settings set public_signup = false;
 update public.app_settings set allow_placeholder_legal = false;
+-- A draft can't be passed off as reviewed text to get past the lock.
+select throws_ok($$ select private.publish_legal_version('draft-2027', p_is_placeholder => false) $$, '22023', 'legal_draft_version',
+  'a version named draft... is never reviewed text');
+select throws_ok($$ select private.publish_legal_version('draft-1', false) $$, '22023', 'legal_draft_version', 'nor is the current draft');
+select throws_ok($$ update public.legal_document_sets set is_placeholder = false where version = 'draft-1' $$, '23514', null, 'nor by a direct update');
+select is((select legal_version || ':' || (select is_placeholder from public.legal_document_sets where version = legal_version) from public.app_settings),
+  'draft-1:true', 'after the refusals the current text is still the placeholder');
 select tests.authenticate_as('lc_admin');
 select throws_ok($$ update public.app_settings set public_signup = true $$, '23514', 'legal_placeholder', 'an admin can''t open sign-up on placeholder text');
 select throws_ok($$ update public.app_settings set allow_placeholder_legal = true $$, '42501', null, 'nor switch the exception on through the API');

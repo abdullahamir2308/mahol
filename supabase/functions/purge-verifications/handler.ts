@@ -1,9 +1,10 @@
 /**
- * purge-verifications: deletes host-verification files (CNIC photos, selfies) from Storage once the
- * database has queued them (private.storage_deletions, filled by private.purge_verification_files
- * 30 days after a decision and for abandoned uploads).
+ * purge-verifications: deletes files from Storage once the database has queued them
+ * (private.storage_deletions): host-verification files (CNIC photos, selfies; private.purge_verification_files,
+ * 30 days after a decision and for abandoned uploads), and cover photos that were kept only because their
+ * plan was reported (private.purge_report_snapshots).
  *
- * pg_cron runs the SQL job hourly; when something is due it POSTs here through pg_net with the
+ * pg_cron runs both SQL jobs hourly; when something is due it POSTs here through pg_net with the
  * header `x-purge-secret` (Vault `purge_secret`, the function secret PURGE_SECRET). This function
  * then claims a batch of queue rows through claim_storage_deletions (service role only), removes the
  * objects with the Storage API using the service key from ITS OWN environment (the database never
@@ -19,10 +20,11 @@
 import { createLogger, describeError, type Logger } from "../_shared/log.ts";
 import { timingSafeEqual } from "../_shared/timing-safe.ts";
 
-export const BUCKET = "host-verifications";
+/** The buckets the database queues files of, most sensitive first. */
+export const BUCKETS = ["host-verifications", "plan-covers"] as const;
 /** Objects per Storage request. */
 export const BATCH_SIZE = 100;
-/** Batches per invocation, so one call stays well inside the function's time limit (1000 objects). */
+/** Batches per invocation, all buckets together, so one call stays well inside the function's time limit (1000 objects). */
 export const MAX_BATCHES = 10;
 
 export interface QueuedDeletion {
@@ -61,25 +63,28 @@ export async function runPurge(deps: PurgeDeps): Promise<PurgeResult> {
   const log = deps.log ?? createLogger("purge-verifications");
   const result: PurgeResult = { batches: 0, claimed: 0, removed: 0, failed: 0 };
 
-  for (let batch = 0; batch < MAX_BATCHES; batch++) {
-    const rows = await deps.store.claim(BUCKET, BATCH_SIZE);
-    if (rows.length === 0) break;
+  // Moves on to the next bucket when a batch isn't full.
+  const buckets = [...BUCKETS];
+  while (buckets[0] && result.batches < MAX_BATCHES) {
+    const bucket = buckets[0];
+    const rows = await deps.store.claim(bucket, BATCH_SIZE);
+    if (rows.length < BATCH_SIZE) buckets.shift();
+    if (rows.length === 0) continue;
     result.batches++;
     result.claimed += rows.length;
 
     try {
       await deps.storage.remove(
-        BUCKET,
+        bucket,
         rows.map((row) => row.name),
       );
     } catch (error) {
       result.failed += rows.length;
-      log.error("purge.failed", { batch: batch + 1, objects: rows.length, error: describeError(error) });
+      log.error("purge.failed", { bucket, batch: result.batches, objects: rows.length, error: describeError(error) });
       // Storage is struggling: do not claim more (that would burn attempts). The next run retries.
       break;
     }
     result.removed += await deps.store.complete(rows.map((row) => row.id));
-    if (rows.length < BATCH_SIZE) break;
   }
 
   const level = result.failed > 0 ? "warn" : "info";

@@ -32,6 +32,8 @@ export const RPC_ERROR_CODES = [
   "verification_pending",
   // Phase 2.5: the phone hash key is missing from Vault (packages/db/README.md).
   "phone_check_unavailable",
+  // Phase 2.5: the kept number was hashed with a key that no longer exists, so it can't be banned.
+  "phone_hash_outdated",
   // Phase 2.5: accepting a version that is no longer current; opening sign-up on placeholder text.
   "legal_version_outdated",
   "legal_placeholder",

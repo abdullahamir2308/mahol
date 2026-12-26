@@ -22,8 +22,8 @@ type EvidenceState =
 
 /**
  * "Take action" on one open report: choose warn, hide, suspend, ban or dismiss, see what the person will
- * be told, add a note, save. When the reported thing is gone (the person deleted their account, the plan
- * or the message) there is also "Open kept copy": it shows the copy that was kept, saves that the
+ * be told, add a note, save. For a plan or a person, and when the reported thing is gone (the person
+ * deleted their account, the plan or the message), there is also "Open kept copy": it shows the copy that was kept, saves that the
  * moderator opened it in the audit log, and narrows the actions to what still makes sense.
  */
 export function ReportActions({
@@ -41,7 +41,7 @@ export function ReportActions({
   offenderName: string | null;
   /** The plan the report is about or was posted in, for `{plan}` in the notices. */
   planTitle: string | null;
-  /** A kept copy may exist: show "Open kept copy". */
+  /** The original is gone. A copy of a plan or person exists either way, as it was when reported. */
   targetGone: boolean;
   /** Known from the report itself (the reported person is a soft-deleted account). */
   accountDeleted: boolean;
@@ -121,7 +121,7 @@ export function ReportActions({
 
   return (
     <div className="flex flex-col gap-3">
-      {targetGone && evidence.kind !== "open" ? (
+      {(targetGone || targetType !== "message") && evidence.kind !== "open" ? (
         <div className="flex flex-col items-start gap-1">
           <Button
             variant="secondary"
@@ -131,7 +131,9 @@ export function ReportActions({
           >
             {t("evidence.open")}
           </Button>
-          <p className="text-meta text-muted">{t("evidence.openHint")}</p>
+          <p className="text-meta text-muted">
+            {t(targetGone ? "evidence.openHint" : "evidence.openHintReported")}
+          </p>
           {evidence.kind === "none" ? (
             <p role="status" className="text-meta">
               {t("evidence.none")}
@@ -189,7 +191,7 @@ export function ReportActions({
                   action={action}
                   targetType={targetType}
                   accountDeleted={gone}
-                  planTitle={copy?.planTitle ?? planTitle}
+                  planTitle={planTitle ?? copy?.planTitle ?? null}
                   personName={offenderName ?? copy?.firstName ?? null}
                   contact={contact}
                   linkedBan={linkedBan}

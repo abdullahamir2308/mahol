@@ -44,6 +44,8 @@ const BY_MESSAGE: Record<string, AdminErrorKey> = {
   verified_host_required: "verified_host_required",
   // Phase 2.5: the phone gate cannot work out the number's hash (the server secret is missing).
   phone_check_unavailable: "phone_check_unavailable",
+  // The kept number can't be banned any more: it was hashed with a key that is gone.
+  phone_hash_outdated: "phone_check_unavailable",
 };
 
 export function adminErrorKey(error: unknown): AdminErrorKey {

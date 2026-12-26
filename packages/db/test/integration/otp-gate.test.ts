@@ -12,6 +12,7 @@ import {
   adminLiftPhoneBlock,
   consumeOtpSendAllowance,
   createOtpSendAllowance,
+  isPhoneBlockedForSignup,
 } from "../../src/phone-gate";
 
 const { apiUrl, anonKey, dbUrl, serviceRoleKey } = inject("supabase");
@@ -148,10 +149,17 @@ describe("phone ban list through Supabase Auth", () => {
     const first = await signIn(BANNED);
     expect(first.error).toBeNull();
     await sql`update public.profiles set status = 'banned' where id = ${first.userId}`;
+    // The account is still there: they can sign in, to read why.
+    expect(await isPhoneBlockedForSignup(service, `+${BANNED}`)).toBe(false);
     expect((await service.auth.admin.deleteUser(first.userId as string)).error).toBeNull();
 
     const refused = await signIn(BANNED);
-    expect(refused.error?.message).toContain("phone_blocked");
+    // Not "phone_blocked": anyone can make this call (the message is that of the Send SMS hook).
+    expect(refused.error).toMatchObject({ status: 403, message: "sms_refused: no_allowance" });
+    expect(await isPhoneBlockedForSignup(service, `+${BANNED}`)).toBe(true);
+    expect((await anon().rpc("check_phone_signup_block", { p_phone: BANNED })).error?.code).toBe(
+      "42501",
+    );
     expect(await sql`select 1 from auth.users where phone = ${BANNED}`).toHaveLength(0);
 
     const admin = await signIn(ADMIN);
@@ -167,7 +175,8 @@ describe("phone ban list through Supabase Auth", () => {
     expect(user.error).toBeNull();
     await sql`update public.profiles set status = 'suspended' where id = ${user.userId}`;
     expect((await service.auth.admin.deleteUser(user.userId as string)).error).toBeNull();
-    expect((await signIn(SUSPENDED)).error?.message).toContain("phone_blocked");
+    expect((await signIn(SUSPENDED)).error?.message).toBe("sms_refused: no_allowance");
+    expect(await isPhoneBlockedForSignup(service, `+${SUSPENDED}`)).toBe(true);
     const [block] = await sql<{ days: number }[]>`
       select round(extract(epoch from expires_at - now()) / 86400)::int as days
         from private.phone_blocks where phone_hash = private.phone_hash(${SUSPENDED})`;

@@ -17,6 +17,13 @@ const row: ModerationEvidence = {
   expires_at: "2027-01-20T10:00:00Z",
   account_deleted: true,
   can_ban: true,
+  reported_at: null,
+  changed_since_report: false,
+  profile_bio: null,
+  plan_area_name: null,
+  plan_cost_note: null,
+  plan_cover_path: null,
+  plan_cover_preset: null,
 };
 
 describe("toEvidenceView", () => {
@@ -26,12 +33,38 @@ describe("toEvidenceView", () => {
       messageBody: "the kept text",
       planTitle: null,
       planDescription: null,
+      planAreaName: null,
+      planCostNote: null,
+      planCoverUrl: null,
+      profileBio: null,
       contentCreatedAt: "2026-12-20T10:00:00Z",
       planStartsAt: null,
+      asReported: false,
+      changedSinceReport: false,
       capturedAt: "2026-12-21T10:00:00Z",
       expiresAt: "2027-01-20T10:00:00Z",
       accountDeleted: true,
       canBan: true,
+    });
+  });
+
+  it("says when the copy is the reported version, and that it was edited afterwards", () => {
+    const plan: ModerationEvidence = {
+      ...row,
+      target_type: "plan",
+      message_body: null,
+      plan_title: "As reported",
+      plan_cost_note: "cash only",
+      reported_at: "2026-12-21T10:00:00Z",
+      changed_since_report: true,
+      account_deleted: false,
+    };
+    expect(toEvidenceView(plan, "https://x.test/cover.webp")).toMatchObject({
+      planTitle: "As reported",
+      planCostNote: "cash only",
+      planCoverUrl: "https://x.test/cover.webp",
+      asReported: true,
+      changedSinceReport: true,
     });
   });
 
