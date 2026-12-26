@@ -7,15 +7,8 @@ import {
   type OnboardingSubmitField,
   type ProfileLocale,
 } from "@mahol/core";
-import {
-  Button,
-  CategoryIconCircle,
-  ChipGroup,
-  Input,
-  Select,
-  type ChipOption,
-  type SelectOption,
-} from "@mahol/ui";
+import { Button, CategoryIconCircle, ChipGroup, Input, type ChipOption } from "@mahol/ui";
+import { CityField } from "@/components/cities/city-field";
 import { CircleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -82,7 +75,7 @@ function ChoiceField({
 export function OnboardingForm({
   next,
   legalVersion,
-  cities,
+  cityName: initialCityName,
   interestGroups,
   lockedGender,
   initial,
@@ -90,7 +83,8 @@ export function OnboardingForm({
   next: string;
   /** The version of the terms and guidelines the box is ticked for (`get_legal_version`). */
   legalVersion: string;
-  cities: SelectOption[];
+  /** Name of `initial.cityId` in the viewer's language, or "". */
+  cityName: string;
   interestGroups: InterestGroup[];
   lockedGender: Gender | null;
   initial: OnboardingValues;
@@ -99,6 +93,7 @@ export function OnboardingForm({
   const tLocale = useTranslations("locale");
   const brand = useTranslations("brand")("name");
   const [values, setValues] = useState<OnboardingValues>(initial);
+  const [cityName, setCityName] = useState(initialCityName);
   const router = useRouter();
   const [livesInPakistan, setLivesInPakistan] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -228,16 +223,18 @@ export function OnboardingForm({
               />
             </div>
           </ChoiceField>
-          <Select
+          <CityField
             id="onb-cityId"
-            name="cityId"
             label={t("city")}
             placeholder={t("cityPlaceholder")}
-            options={cities}
             value={values.cityId}
-            onValueChange={(v) => set("cityId", v)}
+            valueName={cityName}
+            onChange={(cityId, name) => {
+              set("cityId", cityId);
+              setCityName(name);
+            }}
             error={message(errors.cityId)}
-            required
+            allowRequest
           />
           <RequiredCheckbox
             id="onb-livesInPakistan"

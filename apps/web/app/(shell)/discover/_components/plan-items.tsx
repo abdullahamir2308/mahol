@@ -15,7 +15,12 @@ export interface PlanItemsContext {
 export function discoverCardProps(
   plan: DiscoverPlan,
   { hosts, city, categories }: PlanItemsContext,
-  options: { priority?: boolean; sizes?: string } = {},
+  options: {
+    priority?: boolean;
+    sizes?: string;
+    /** Written on the card, where a list mixes cities. */
+    cityName?: string;
+  } = {},
 ) {
   const category = categories.find((c) => c.id === plan.category_id);
   const { cover, color } = planCover(
@@ -36,7 +41,8 @@ export function discoverCardProps(
     title: plan.title,
     startsAt: plan.starts_at,
     // The page heading already names the city; fall back to it when the host left the area empty.
-    area: plan.area_name ?? city?.name ?? "",
+    area: plan.area_name ?? options.cityName ?? city?.name ?? "",
+    city: plan.area_name ? options.cityName : undefined,
     categoryLabel: category?.name,
     categorySlug: category?.slug,
     audience: toCardAudience(plan.audience),

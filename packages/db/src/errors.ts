@@ -43,6 +43,8 @@ export const RPC_ERROR_CODES = [
   "attendance_closed",
   "not_eligible",
   "endpoint_taken",
+  // Phase 2.6 (R7): admin_add_city with a name that is on the list already.
+  "city_exists",
   "too_many_subscriptions",
 ] as const;
 
@@ -70,6 +72,8 @@ export const GUARD_ERROR_CODES = [
   "host_check_required",
   // Phase 2.6: an account whose address isn't confirmed can't get a profile.
   "email_not_confirmed",
+  // Phase 2.6 (R7): moving to a city that is switched off.
+  "city_closed",
 ] as const;
 
 export type GuardErrorCode = (typeof GUARD_ERROR_CODES)[number];

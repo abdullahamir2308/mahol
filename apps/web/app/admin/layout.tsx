@@ -109,7 +109,14 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         className="mx-auto w-full max-w-[75rem] flex-1 px-4 py-6 pb-16 outline-none lg:px-8"
       >
         <NextIntlClientProvider
-          messages={pickMessages(messages, ["ui", "admin", "brand", "notify", "accountStatus"])}
+          messages={pickMessages(messages, [
+            "ui",
+            "admin",
+            "brand",
+            "notify",
+            "accountStatus",
+            "cities",
+          ])}
         >
           <ToastProvider>{children}</ToastProvider>
         </NextIntlClientProvider>

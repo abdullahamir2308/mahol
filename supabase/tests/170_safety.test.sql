@@ -150,7 +150,7 @@ select throws_ok(format($$ select public.set_user_role(%L, 'user') $$, tests.use
 -- Direct admin writes through the Data API are audited.
 select lives_ok(format($$ update public.profiles set is_verified_host = true where id = %L $$, tests.user_id('sf_wait')),
   'admin: direct profile update');
-select lives_ok($$ update public.cities set is_live = true where slug = 'rawalpindi' $$, 'admin: city toggle');
+select lives_ok($$ update public.cities set is_live = false where slug = 'rawalpindi' $$, 'admin: city toggle');
 select lives_ok($$ update public.app_settings set public_signup = false $$, 'admin: settings change');
 select lives_ok(format($$ update public.plans set status = 'cancelled' where id = %L $$, tests.plan_id('RP 11')), 'admin: cancel a plan');
 select lives_ok(format($$ update public.profiles set bio = 'me' where id = %L $$, tests.user_id('sf_admin')), 'admin: edit own profile');

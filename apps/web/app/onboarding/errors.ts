@@ -12,6 +12,7 @@ export const ONBOARDING_ERROR_CODES = [
   "age_required",
   "under_18",
   "city_required",
+  "city_closed",
   "interests_min",
   "interests_max",
   "language_required",
@@ -59,7 +60,8 @@ const DB_FIELD: Record<string, [keyof OnboardingErrors, OnboardingErrorCode]> = 
   first_name: ["firstName", "first_name_invalid"],
   last_initial: ["lastInitial", "last_initial_invalid"],
   gender: ["gender", "gender_required"],
-  city: ["cityId", "city_required"],
+  // The form always sends a city from the list, so this one was closed (or removed) meanwhile.
+  city: ["cityId", "city_closed"],
   interests: ["interestIds", "interests_min"],
   locale: ["locale", "language_required"],
 };

@@ -57,7 +57,7 @@ with names as (
           'Omar','Faisal','Haris','Danish','Junaid','Shoaib','Waqas','Yasir','Arslan','Talha'] as male,
     array['Ayesha','Fatima','Zainab','Maryam','Hira','Sana','Mahnoor','Iqra','Amna','Rabia',
           'Sidra','Noor','Hina','Kinza','Areeba','Laiba','Mehwish','Saba','Anam','Zara'] as female,
-    array(select id from public.cities where is_live order by slug) as cities
+    array(select id from public.cities where slug in ('islamabad', 'lahore', 'peshawar') order by slug) as cities
 ),
 spec as (
   select
@@ -130,7 +130,7 @@ where p.id::text like '00000000-0000-4000-8000-%';
 do $$
 declare
   v_categories public.categories[] := array(select c from public.categories c order by c.sort);
-  v_cities uuid[] := array(select id from public.cities where is_live order by slug);
+  v_cities uuid[] := array(select id from public.cities where slug in ('islamabad', 'lahore', 'peshawar') order by slug);
   v_female_hosts uuid[] := array(
     select id from public.profiles
     where gender = 'female' and id::text like '00000000-0000-4000-8000-%' and not hide_from_men

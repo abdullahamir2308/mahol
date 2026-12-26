@@ -26,7 +26,7 @@ function signIn(respond: (call: RecordedCall) => FakeResult | undefined) {
 }
 
 const happy = (call: RecordedCall): FakeResult | undefined =>
-  call.table === "cities" ? { data: { id: CITY } } : { data: { id: ME } };
+  call.table === "profiles" ? { data: { id: ME } } : undefined;
 
 beforeEach(() => {
   mocks.actor = { ok: false, code: "not_authenticated" };
@@ -80,13 +80,13 @@ describe("updateProfileAction", () => {
     expect(mocks.cookieSet).not.toHaveBeenCalled();
   });
 
-  it("refuses a city that is not live", async () => {
-    const db = signIn((call) => (call.table === "cities" ? { data: null } : happy(call)));
+  it("says so at the city when the database refuses to move someone to a closed one", async () => {
+    signIn(() => ({ error: { message: "city_closed", code: "22023" } }));
     expect(await updateProfileAction(valid)).toEqual({
       status: "invalid",
-      errors: { cityId: "city_required" },
+      errors: { cityId: "city_closed" },
     });
-    expect(db.calls.some((c) => c.table === "profiles")).toBe(false);
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
   });
 
   it("asks a signed-out caller to sign in", async () => {
@@ -108,7 +108,7 @@ describe("updateProfileAction", () => {
     );
     await expect(updateProfileAction(valid)).rejects.toMatchObject({ code: "gender_locked" });
 
-    signIn((call) => (call.table === "cities" ? { error: { message: "boom" } } : undefined));
+    signIn(() => ({ error: { message: "boom" } }));
     await expect(updateProfileAction(valid)).rejects.toMatchObject({ name: "MaholDbError" });
   });
 });

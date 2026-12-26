@@ -31,6 +31,7 @@ export const PROFILE_ERROR_CODES = [
   "last_initial_required",
   "last_initial_invalid",
   "city_required",
+  "city_closed",
   "language_required",
   "bio_too_long",
   "save_failed",

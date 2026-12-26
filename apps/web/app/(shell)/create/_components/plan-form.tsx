@@ -17,7 +17,7 @@ import {
   type PlanStep,
 } from "@mahol/core";
 import { TIME_ZONE } from "@mahol/i18n";
-import { Button, ProgressDots, useToast, type SelectOption } from "@mahol/ui";
+import { Button, ProgressDots, useToast } from "@mahol/ui";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import {
@@ -54,7 +54,8 @@ export interface PlanFormProps {
   existing: ExistingPlan | null;
   initial: PlanFormValues;
   hostGender: Gender;
-  cities: SelectOption[];
+  /** Name of `initial.cityId` in the viewer's language, or "". */
+  cityName: string;
   categories: CategoryOption[];
   /** Server time, so the earliest start is the same on the server and in the browser. */
   nowIso: string;
@@ -91,6 +92,7 @@ export function PlanForm(props: PlanFormProps) {
   const { toast } = useToast();
 
   const [values, setValues] = useState<PlanFormValues>(initial);
+  const [cityName, setCityName] = useState(props.cityName);
   const [errors, setErrors] = useState<PlanErrors>({});
   const [formError, setFormError] = useState<PlanFormErrorCode | null>(null);
   const [step, setStep] = useState<PlanStep>("what");
@@ -279,7 +281,11 @@ export function PlanForm(props: PlanFormProps) {
     set,
     setCategory,
     hostGender,
-    cities: props.cities,
+    cityName,
+    setCity: (cityId, name) => {
+      set("cityId", cityId);
+      setCityName(name);
+    },
     categories,
     nowIso: props.nowIso,
     slug,
@@ -299,12 +305,11 @@ export function PlanForm(props: PlanFormProps) {
     },
   };
 
-  const city = props.cities.find((c) => c.value === values.cityId)?.label ?? "";
   const previewInput: PreviewInput = {
     title: values.title,
     startsAt: values.startsAt,
     area: values.areaName,
-    city,
+    city: cityName,
     categoryName: categories.find((c) => c.id === values.categoryId)?.name,
     categorySlug: slug,
     audience: values.audience,
@@ -357,7 +362,7 @@ export function PlanForm(props: PlanFormProps) {
             <ReviewStep
               values={values}
               categories={categories}
-              cities={props.cities}
+              city={cityName}
               live={live}
               format={{
                 when: (iso) =>

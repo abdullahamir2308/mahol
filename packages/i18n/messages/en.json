@@ -218,7 +218,8 @@
       "plan_not_found": "We couldn't find this plan.",
       "save_failed": "We couldn't save your plan. Please try again.",
       "network": "No connection. Check your internet and try again.",
-      "not_authenticated": "Please sign in again to continue."
+      "not_authenticated": "Please sign in again to continue.",
+      "city_closed": "This city is closed for new plans at the moment. Choose another one."
     },
     "cover": {
       "failedSaved": "Your plan is saved, but the photo didn't upload.",
@@ -257,18 +258,18 @@
       "retry": "Try again"
     },
     "empty": {
-      "title": "No plans here yet",
-      "description": "Nothing is open in {city} right now. Be the first to host a plan.",
+      "title": "No plans in {city} yet",
+      "description": "Someone has to go first. Host a plan and people in {city} will find it.",
       "filteredTitle": "No plans match these filters",
       "filteredDescription": "Try another day or category, or host a plan yourself.",
       "host": "Host a plan",
-      "clear": "Clear filters"
+      "clear": "Clear filters",
+      "hostFirst": "Host the first plan in {city}"
     },
     "headingWeekend": "This weekend in <picker>{city}</picker>",
     "headingNextWeek": "Next week in <picker>{city}</picker>",
     "headingDate": "{date} in <picker>{city}</picker>",
     "cityPicker": {
-      "title": "Choose a city",
       "hint": "Change city"
     },
     "fillingFast": {
@@ -278,6 +279,14 @@
     "day": {
       "today": "Today · {weekday}",
       "tomorrow": "Tomorrow · {weekday}"
+    },
+    "closed": {
+      "title": "{city} is closed for now",
+      "description": "New plans can't start here at the moment. Your account stays as it is, and plans that are already published go ahead."
+    },
+    "elsewhere": {
+      "title": "Plans in other cities",
+      "description": "The next ones, nearest region first"
     }
   },
   "landing": {
@@ -467,7 +476,8 @@
       "save_failed": "We could not save your profile. Please try again.",
       "network": "No connection. Check your internet and try again.",
       "pakistan_required": "Tick the box if you live in Pakistan. {brand} isn't available elsewhere yet.",
-      "email_not_confirmed": "Your email address isn't confirmed yet. Sign out, then sign in again with a code."
+      "email_not_confirmed": "Your email address isn't confirmed yet. Sign out, then sign in again with a code.",
+      "city_closed": "This city is closed at the moment. Choose another one."
     },
     "livesInPakistan": "I live in Pakistan",
     "livesInPakistanHint": "{brand} is only for people who live in Pakistan for now."
@@ -1169,7 +1179,8 @@
       "reason_has_contact": "The reason can't hold an e-mail address, a phone number or a date (8 or more digits in a row).",
       "email_limit_not_lower": "The e-mail limit must be lower than the total, so that places are left for Google.",
       "host_check_required": "This host's ID hasn't been checked yet, so their plans can't be published.",
-      "linked_account_gone": "One of the other accounts you ticked was deleted meanwhile, so nobody was banned. Reload the page and try again."
+      "linked_account_gone": "One of the other accounts you ticked was deleted meanwhile, so nobody was banned. Reload the page and try again.",
+      "city_exists": "This city is on the list already."
     },
     "planErrors": {
       "category_required": "Choose what kind of plan this is.",
@@ -1205,7 +1216,8 @@
       "audience_must_be_women_only": "Women's circles are always women only.",
       "audience_locked": "Who can join can't change after you publish.",
       "join_mode_required": "Choose how people join.",
-      "skill_required": "Choose a skill level."
+      "skill_required": "Choose a skill level.",
+      "city_closed": "This city is closed for new plans. Choose another one."
     },
     "overview": {
       "title": "Moderation overview",
@@ -1429,7 +1441,7 @@
     "settings": {
       "title": "Settings",
       "cities": "Cities",
-      "citiesHint": "Only live cities appear in the app and can be chosen when creating a plan.",
+      "citiesHint": "An open city can be chosen at sign-up and for new plans. A closed one keeps its name, its people and the plans that are already published. Focus cities come first in the city list and are the ones on the ambassador screens.",
       "categories": "Categories",
       "categoriesHint": "Only live categories can be chosen when creating a plan.",
       "live": "Live",
@@ -1515,6 +1527,44 @@
         "submit": "Lift e-mail block",
         "lifted": "Block lifted. This address can join again.",
         "notBlocked": "That address wasn't blocked."
+      },
+      "cityList": {
+        "search": "Search the cities",
+        "count": "{count, plural, =0 {No city found} one {# city} other {# cities}}, {open, number} open, {focus, number} in focus",
+        "focus": "Focus",
+        "focusOn": "Make {name} a focus city",
+        "focusOff": "Take {name} out of the focus cities",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "cityRequests": {
+        "title": "Cities people asked for",
+        "description": "Typed at sign-up under \"My city isn't listed\". Each person counts once.",
+        "empty": "No one is missing a city.",
+        "people": "{count, plural, one {# person} other {# people}}",
+        "near": "near {city}",
+        "add": "Add",
+        "addNamed": "Add {name}",
+        "dismiss": "Remove",
+        "dismissNamed": "Remove the requests for {name}",
+        "dismissed": "Removed."
+      },
+      "addCity": {
+        "title": "Add a city",
+        "nameEn": "Name in English",
+        "nameUr": "Name in Urdu",
+        "region": "Province or region",
+        "aliases": "Other spellings",
+        "aliasesHint": "For the search. Commas between them.",
+        "submit": "Add city",
+        "cancel": "Cancel",
+        "done": "{name} is on the list.",
+        "errors": {
+          "name_en": "Write the name with English letters.",
+          "name_ur": "Write the name in Urdu.",
+          "region": "Choose a province or region.",
+          "aliases": "At most 12 spellings, 400 characters in all."
+        }
       }
     },
     "ambassador": {
@@ -1572,7 +1622,8 @@
         "success": "Plan published for {host}.",
         "viewPlan": "Open the plan page",
         "another": "Create another",
-        "fixErrors": "Fix the highlighted fields and try again."
+        "fixErrors": "Fix the highlighted fields and try again.",
+        "cityHint": "Only focus cities. For another city, use bulk upload."
       },
       "bulk": {
         "title": "Bulk upload plans",
@@ -1628,7 +1679,7 @@
       },
       "weekend": {
         "title": "Seed weekend",
-        "intro": "Live plans starting on the coming weekend, for every audience, against the target of {min} to {max} per city and category.",
+        "intro": "Live plans starting on the coming weekend, for every audience, against the target of {min} to {max} per focus city and category.",
         "window": "Weekend of {saturday} and {sunday} (Pakistan time)",
         "target": "Target: {min} to {max} plans",
         "count": "{count} {count, plural, one {plan} other {plans}}",
@@ -1646,7 +1697,7 @@
           "over_target": "Above target"
         },
         "add": "Add plans",
-        "emptyCities": "No live cities."
+        "emptyCities": "No open focus cities. An admin chooses them in Settings."
       }
     },
     "notice": {
@@ -2163,5 +2214,36 @@
     "intro": "Here is your code to sign in to {brand}:",
     "expiry": "Type it on the sign-in page. It works once, for a short time. Never share it with anyone: we will not ask for it.",
     "ignore": "If you didn't ask for this code, you can ignore this email."
+  },
+  "cities": {
+    "title": "Choose a city",
+    "search": "Search for a city",
+    "searchPlaceholder": "Type a city, for example Pindi",
+    "list": "Cities",
+    "count": "{count, plural, =0 {No city found} one {# city} other {# cities}}",
+    "loadFailed": "We couldn't load the cities. Check your connection and try again.",
+    "retry": "Try again",
+    "focus": "Where we're starting",
+    "other": "Other places",
+    "regions": {
+      "islamabad": "Islamabad",
+      "punjab": "Punjab",
+      "sindh": "Sindh",
+      "khyber-pakhtunkhwa": "Khyber Pakhtunkhwa",
+      "balochistan": "Balochistan",
+      "azad-kashmir": "Azad Kashmir",
+      "gilgit-baltistan": "Gilgit-Baltistan"
+    },
+    "notListed": "My city isn't listed",
+    "request": {
+      "intro": "Tell us its name and pick the nearest city for now. You don't have to wait for us.",
+      "name": "Name of your city or town",
+      "nameError": "Write only the name of the place, 2 to 60 characters.",
+      "next": "Next",
+      "back": "Back",
+      "nearest": "Which city on the list is nearest to {name}?",
+      "sent": "Thanks, we've noted {name}. Until it's on the list, you'll see plans in {city}.",
+      "failed": "We couldn't save your note about {name}. You can still go on with {city}."
+    }
   }
 }

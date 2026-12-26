@@ -109,3 +109,18 @@ export async function listPublicPlanPreviews(
   if (error) throw toMaholDbError(error);
   return asPublicPlans(data).filter((p): p is PublicPlanFull => !p.restricted);
 }
+
+/**
+ * The next public family plans of all open cities, soonest first, for the logged-out landing page. One query,
+ * however many cities there are.
+ */
+export async function listPublicPlansSoon(
+  client: MaholClient,
+  limit: number = PUBLIC_PREVIEW_DEFAULT_LIMIT,
+): Promise<PublicPlanFull[]> {
+  const { data, error } = await client.rpc("list_public_plans_soon", {
+    p_limit: Math.min(Math.max(Math.trunc(limit), 1), PUBLIC_PREVIEW_MAX_LIMIT),
+  });
+  if (error) throw toMaholDbError(error);
+  return asPublicPlans(data).filter((p): p is PublicPlanFull => !p.restricted);
+}

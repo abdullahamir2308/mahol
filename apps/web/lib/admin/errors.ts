@@ -25,6 +25,7 @@ export const ADMIN_ERROR_KEYS = [
   "email_limit_not_lower",
   "host_check_required",
   "linked_account_gone",
+  "city_exists",
   "unknown",
 ] as const;
 export type AdminErrorKey = (typeof ADMIN_ERROR_KEYS)[number];
@@ -54,6 +55,7 @@ const BY_MESSAGE: Record<string, AdminErrorKey> = {
   // A ticked account on the same mailbox was deleted meanwhile: the whole ban was undone.
   linked_account_gone: "linked_account_gone",
   // The kept number can't be banned any more: it was hashed with a key that is gone.
+  city_exists: "city_exists",
   phone_hash_outdated: "phone_check_unavailable",
 };
 

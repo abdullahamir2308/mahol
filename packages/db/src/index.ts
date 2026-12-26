@@ -6,6 +6,7 @@ export * from "./errors";
 export * from "./phone-countries";
 export * from "./plan-detail";
 export * from "./public-plans";
+export * from "./cities";
 export * from "./rpc";
 export * from "./phase2-rpc";
 export * from "./phone-gate";

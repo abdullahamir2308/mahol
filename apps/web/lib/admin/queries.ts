@@ -1,5 +1,7 @@
 import {
   computeSlaSummary,
+  isCityRegion,
+  type CityRegion,
   type ReportStatusFilter,
   type ReportTargetType,
   type ReportTiming,
@@ -396,10 +398,17 @@ export interface LiveRow {
   isLive: boolean;
 }
 
-export async function loadCities(client: MaholClient): Promise<LiveRow[]> {
+/** A city as admins see it: every city, open or closed. */
+export interface AdminCityRow extends LiveRow {
+  region: CityRegion | null;
+  aliases: string[];
+  isFocus: boolean;
+}
+
+export async function loadCities(client: MaholClient): Promise<AdminCityRow[]> {
   const { data, error } = await client
     .from("cities")
-    .select("id, slug, name_en, name_ur, is_live")
+    .select("id, slug, name_en, name_ur, is_live, region, aliases, is_focus")
     .order("name_en");
   if (error) fail(error);
   return data.map((r) => ({
@@ -408,6 +417,9 @@ export async function loadCities(client: MaholClient): Promise<LiveRow[]> {
     nameEn: r.name_en,
     nameUr: r.name_ur,
     isLive: r.is_live,
+    region: isCityRegion(r.region) ? r.region : null,
+    aliases: r.aliases,
+    isFocus: r.is_focus,
   }));
 }
 

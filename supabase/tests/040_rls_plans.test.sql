@@ -2,6 +2,7 @@
 -- Roles: owner (host), other male user, other female user, unknown-gender user, anon, admin.
 begin;
 select plan(55);
+update public.cities set is_live = false where slug = 'rawalpindi';
 
 select tests.create_user('host_f', 'female');
 select tests.create_user('host_m', 'male');

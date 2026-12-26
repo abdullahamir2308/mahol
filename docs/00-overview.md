@@ -163,7 +163,8 @@ All tables: `id uuid pk default gen_random_uuid()`, `created_at`, `updated_at` (
 
 | Table | Key columns | Phase |
 |---|---|---|
-| `cities` | slug, name_en, name_ur, timezone, is_live | P1 |
+| `cities` | slug, name_en, name_ur, region, aliases (search only), timezone, is_live (open for sign-ups and new plans), is_focus (ground work only, no limit in the app) | P1, P2.6 |
+| `city_requests` | user_id (one per person), name, nearest_city_id; admins only, deleted with the account | P2.6 |
 | `categories` | slug, name_en, name_ur, icon, color, sort, is_live | P1 |
 | `interests` | category_id, slug, names | P1 |
 | `profiles` | id = auth.users.id, first_name, last_initial, gender (`male`,`female`), birth_year, is_18_confirmed, city_id, bio, avatar_path, photo_visibility (`everyone`,`members`,`women`,`nobody`), hide_from_men bool, locale, reliability_score numeric, is_verified_host, role (`user`,`ambassador`,`moderator`,`admin`), status (`active`,`suspended`,`banned`), deleted_at | P1 |

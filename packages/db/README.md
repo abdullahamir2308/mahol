@@ -102,6 +102,12 @@ a reinstated host's plans come back.
   `{ id, audience, restricted: true }`, every other field `null` (no city, category, time, title,
   area or host); render "A plan for women/men. Sign in to see it." Signed in with a gender: normal
   audience rules, a non-matching audience → `null`. Hosts and admins are never restricted.
+- `list_public_plans_soon(p_limit = 6)` → `listPublicPlansSoon(client, limit?)`: the landing page's one query,
+  the soonest family plans of all open cities. Safe for signed-out visitors.
+- `list_plans_elsewhere(p_city_id, p_limit)` → `listPlansElsewhere(client, cityId, limit?)`: signed-in only, with
+  the caller's own rights (audience, blocks, `hide_from_men`). Same region first, then focus cities, then the rest.
+- `request_city`, `admin_list_city_requests`, `admin_dismiss_city_requests`, `admin_add_city` →
+  `packages/db/src/cities.ts`: "My city isn't listed". One request per person; only admins read them.
 - `list_public_plan_previews(p_city_id, p_limit = 3)` → `listPublicPlanPreviews(client, cityId, limit?)`
   (S1 landing). Upcoming `published` `family` plans in a live city, soonest first, limit 1..10.
 - The `PublicPlan` type is a union narrowed on `restricted`. Generated RPC types mark every column

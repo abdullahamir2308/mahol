@@ -1,9 +1,11 @@
 import {
   discoverPlans,
   getPublicProfiles,
+  listPlansElsewhere,
   toMaholDbError,
   type DiscoverPlan,
   type MaholClient,
+  type PlanElsewhere,
   type PublicProfile,
 } from "@mahol/db";
 import type { Locale } from "@mahol/i18n";
@@ -23,15 +25,52 @@ function localName(row: { name_en: string; name_ur: string }, locale: Locale): s
   return locale === "ur" ? row.name_ur : row.name_en;
 }
 
-/** Live cities (reference data, readable by everyone). */
-export async function loadCities(client: MaholClient, locale: Locale): Promise<RefItem[]> {
+/** A city, with whether it is open: a closed one keeps its name and its plans, but nothing new starts there. */
+export interface CityItem extends RefItem {
+  isOpen: boolean;
+}
+
+const CITY_COLUMNS = "id, slug, name_en, name_ur, is_live";
+interface CityRow {
+  id: string;
+  slug: string;
+  name_en: string;
+  name_ur: string;
+  is_live: boolean;
+}
+
+function cityItem(row: CityRow | null | undefined, locale: Locale): CityItem | null {
+  return row
+    ? { id: row.id, slug: row.slug, name: localName(row, locale), isOpen: row.is_live }
+    : null;
+}
+
+/** One city by its slug or id, open or closed. */
+export async function loadCity(
+  client: MaholClient,
+  locale: Locale,
+  by: { slug: string } | { id: string },
+): Promise<CityItem | null> {
+  const query = client.from("cities").select(CITY_COLUMNS);
+  const { data, error } = await (
+    "slug" in by ? query.eq("slug", by.slug) : query.eq("id", by.id)
+  ).maybeSingle();
+  if (error) throw toMaholDbError(error);
+  return cityItem(data, locale);
+}
+
+/** The first open city, focus cities first: for the rare account without a city. */
+async function loadDefaultCity(client: MaholClient, locale: Locale): Promise<CityItem | null> {
   const { data, error } = await client
     .from("cities")
-    .select("id, slug, name_en, name_ur")
+    .select(CITY_COLUMNS)
     .eq("is_live", true)
-    .order("name_en");
+    .order("is_focus", { ascending: false })
+    .order("name_en")
+    .limit(1)
+    .maybeSingle();
   if (error) throw toMaholDbError(error);
-  return (data ?? []).map((c) => ({ id: c.id, slug: c.slug, name: localName(c, locale) }));
+  return cityItem(data, locale);
 }
 
 /** Live categories in display order. */
@@ -46,39 +85,39 @@ export async function loadCategories(client: MaholClient, locale: Locale): Promi
   return (data ?? []).map((c) => ({ id: c.id, slug: c.slug, name: localName(c, locale) }));
 }
 
-/** The signed-in user's own profile city (the raw `profiles` row is readable by its owner). */
-export async function loadProfileCityId(
+/** The signed-in user's own city (the raw `profiles` row is readable by its owner). */
+async function loadProfileCity(
   client: MaholClient,
   userId: string,
-): Promise<string | null> {
+  locale: Locale,
+): Promise<CityItem | null> {
   const { data, error } = await client
     .from("profiles")
-    .select("city_id")
+    .select(`city:cities(${CITY_COLUMNS})`)
     .eq("id", userId)
     .maybeSingle();
   if (error) throw toMaholDbError(error);
-  return data?.city_id ?? null;
+  return cityItem(data?.city, locale);
 }
 
-/** `?city=` wins, then the profile city, then the first live city. */
-export function pickCity(
-  cities: readonly RefItem[],
-  requestedSlug: string | null,
-  profileCityId: string | null,
-): RefItem | null {
+/** `?city=` wins, then the profile city, then a focus city. */
+async function loadBrowsedCity(
+  client: MaholClient,
+  userId: string,
+  locale: Locale,
+  slug: string | null,
+): Promise<CityItem | null> {
   return (
-    findBySlug(cities, requestedSlug) ??
-    cities.find((c) => c.id === profileCityId) ??
-    cities[0] ??
-    null
+    (slug ? await loadCity(client, locale, { slug }) : null) ??
+    (await loadProfileCity(client, userId, locale)) ??
+    (await loadDefaultCity(client, locale))
   );
 }
 
 export interface DiscoverContext {
-  cities: RefItem[];
   categories: RefItem[];
-  /** The city being browsed; null only when no city is live. */
-  city: RefItem | null;
+  /** The city being browsed; null only when no city is open. */
+  city: CityItem | null;
 }
 
 export async function loadDiscoverContext(
@@ -87,13 +126,24 @@ export async function loadDiscoverContext(
   locale: Locale,
   filters: DiscoverFilters,
 ): Promise<DiscoverContext> {
-  const [cities, categories, profileCityId] = await Promise.all([
-    loadCities(client, locale),
+  const [categories, city] = await Promise.all([
     loadCategories(client, locale),
-    // The profile is only needed when the URL doesn't name a city.
-    filters.city ? Promise.resolve(null) : loadProfileCityId(client, userId),
+    loadBrowsedCity(client, userId, locale, filters.city),
   ]);
-  return { cities, categories, city: pickCity(cities, filters.city, profileCityId) };
+  return { categories, city };
+}
+
+/** Plans in other cities, for an empty or closed one, and the hosts the viewer may see. */
+export async function loadElsewhere(
+  client: MaholClient,
+  cityId: string,
+): Promise<{ plans: PlanElsewhere[]; hosts: Map<string, PublicProfile> }> {
+  const plans = await listPlansElsewhere(client, cityId, 6);
+  const hosts = await getPublicProfiles(
+    client,
+    plans.map((p) => p.host_id),
+  );
+  return { plans, hosts };
 }
 
 export interface PlansPage {
