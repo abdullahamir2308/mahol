@@ -81,7 +81,7 @@ GitHub Environments `staging` and `production` (Settings, Environments). For pro
 | `PURGE_SECRET` (secret) | | optional | required | Verification-photo purge: function secret and Vault `purge_url`/`purge_secret` set by `deploy-staging.yml` and `release.yml`; skipped with a notice when unset, so queued photos wait in Storage until it is set (`purge-verifications.md`) |
 | `RATE_LIMIT_PEPPER` | secret | optional | required | key of the limiter's hashes, passed to the web app at deploy time |
 | `SEND_EMAIL_HOOK` (var), `SEND_EMAIL_HOOK_SECRET` (secret) | | optional; `on` needs the function and the secret | required, `on` | Auth's Send Email hook (`deploy.md`, "Send Email hook") |
-| `EMAIL_PROVIDER`, `EMAIL_FROM` (vars), `RESEND_API_KEY` (secret) | | optional, `disabled` when unset | required | who sends the codes, from which address |
+| `EMAIL_PROVIDER`, `EMAIL_FROM` (vars), `RESEND_API_KEY` (secret), `BREVO_API_KEY` (secret, only with `EMAIL_PROVIDER=brevo`) | | optional, `disabled` when unset | required | who sends the codes, from which address |
 | `GOOGLE_CLIENT_ID` | var | optional | no (Terraform sets it in Auth and Vercel) | Google sign-in on staging |
 | `SEND_SMS_HOOK_SECRET` | secret | yes; without it the hook steps are skipped with a notice | only when `SEND_SMS_HOOK` is `on` | signs Auth's calls to the `send-sms` function; copied to the function and to Auth (`deploy.md`, "Send SMS hook") |
 | `SMS_HOOK_PROBE_PHONE` | secret | no | recommended when `SEND_SMS_HOOK` is `on`; without it Auth's hourly SMS limit stays 30 | the number of a production account of our own, for the direct call that proves the hook (`deploy.md`, "Hourly message limit") |

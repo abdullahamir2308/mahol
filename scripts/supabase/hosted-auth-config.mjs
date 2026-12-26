@@ -60,6 +60,11 @@ export const AUTH_PER_IP_RATE_LIMITS = { rate_limit_otp: 1000, rate_limit_verify
  * refuses too, so a low limit would let anyone block real codes; the limit that counts is ours.
  */
 export const EMAIL_RATE_LIMIT_BEHIND_HOOK = 1_000_000;
+/**
+ * A code by e-mail. Auth counts no wrong tries per code, so its length and short life are what limit guessing.
+ * Same in Terraform. Phone codes have settings of their own (sms_otp_length, sms_otp_exp) and keep 6 digits.
+ */
+export const EMAIL_CODE = { digits: 8, seconds: 600 };
 /** Test OTPs expire; CI keeps pushing the date out, so they lapse if staging deploys stop. */
 export const TEST_OTP_VALID_DAYS = 90;
 export const TEST_OTP_REFRESH_DAYS = 30;
@@ -295,7 +300,8 @@ export function desiredPatch(
     Object.assign(patch, hookPatch("hook_send_email", current, sendEmailHook));
     set("external_email_enabled", true);
     set("mailer_autoconfirm", false);
-    set("mailer_otp_length", 6);
+    set("mailer_otp_length", EMAIL_CODE.digits);
+    set("mailer_otp_exp", EMAIL_CODE.seconds);
     set("rate_limit_email_sent", EMAIL_RATE_LIMIT_BEHIND_HOOK);
   }
   if (googleClientId) {

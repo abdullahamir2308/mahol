@@ -22,6 +22,8 @@ const SIGN_IN = {
   external_email_enabled: true,
   external_phone_enabled: false,
   mailer_autoconfirm: false,
+  mailer_otp_exp: 600,
+  mailer_otp_length: 8,
   rate_limit_email_sent: 1_000_000,
   hook_send_email_enabled: true,
   hook_send_email_uri: `https://${REF}.supabase.co/functions/v1/send-email`,
@@ -149,6 +151,24 @@ describe("check-production-auth.mjs", () => {
     assert.equal(code, 1);
     assert.match(out, /E-mail addresses could be confirmed without a code/);
     assert.equal((await check({ auth: { ...auth, mailer_autoconfirm: undefined } })).code, 1);
+  });
+
+  it("refuses e-mail codes that live longer than 10 minutes or don't have 8 digits", async () => {
+    const auth = { ...HOOK, sms_autoconfirm: false };
+    for (const seconds of [601, 3600, 0, undefined, "600"]) {
+      const { code, out } = await check({ auth: { ...auth, mailer_otp_exp: seconds } });
+      assert.equal(code, 1, String(seconds));
+      assert.match(out, /must expire after 600 seconds at most/);
+    }
+    for (const digits of [6, 7, 10, undefined]) {
+      const { code, out } = await check({ auth: { ...auth, mailer_otp_length: digits } });
+      assert.equal(code, 1, String(digits));
+      assert.match(out, /must have 8 digits/);
+    }
+    assert.equal((await check({ auth: { ...auth, mailer_otp_exp: 300 } })).code, 0);
+    // With e-mail sign-in off that is the finding, not the codes.
+    const off = await check({ auth: { ...auth, external_email_enabled: false, mailer_otp_exp: 3600 } });
+    assert.doesNotMatch(off.out, /must expire/);
   });
 
   it("only warns about Auth's copy of the hook secret, because the API's format isn't known", async () => {

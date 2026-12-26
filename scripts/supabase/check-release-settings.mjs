@@ -60,6 +60,8 @@ export const REQUIRED_IN_VERCEL = [
   "TURNSTILE_SECRET_KEY",
   "LOG_HASH_SALT",
 ];
+/** The adapters of send-email that really send (supabase/functions/send-email/provider.ts). */
+const EMAIL_SENDERS = ["resend", "brevo"];
 export const FORBIDDEN = ["SMOKE_BYPASS_SECRET", "FLAG_OVERRIDES", "ENABLE_DEBUG_ROUTES"];
 /** Public values that only the Vercel project holds in production: its name there -> staging's in GitHub. */
 export const VERCEL_VS_STAGING = {
@@ -87,6 +89,7 @@ export const NEVER_STAGINGS = {
   VAPID_PRIVATE_KEY: "VAPID_PRIVATE_KEY",
   SEND_EMAIL_HOOK_SECRET: "SEND_EMAIL_HOOK_SECRET",
   RESEND_API_KEY: "RESEND_API_KEY",
+  BREVO_API_KEY: "BREVO_API_KEY",
 };
 /** Without these staging can't be compared at all: an empty list would look like "nothing is equal". */
 const ALWAYS_ON_STAGING = ["SUPABASE_PROJECT_REF", "SUPABASE_SECRET_KEY"];
@@ -112,6 +115,8 @@ export function githubProblems(vars, secrets, staging, exists) {
     ...REQUIRED_VARS.filter((name) => !clean(vars[name])).map((name) => `variable ${name}`),
     ...REQUIRED_SECRETS.filter((name) => !clean(secrets[name])).map((name) => `secret ${name}`),
   ];
+  // The fallback sender's key: the workflow passes it only when that sender is chosen.
+  if (vars.EMAIL_PROVIDER === "brevo" && !clean(secrets.BREVO_API_KEY)) missing.push("secret BREVO_API_KEY");
   for (const name of missing) problems.push(`missing: ${name}`);
   for (const name of FORBIDDEN) {
     if (exists(name)) problems.push(`forbidden in production: ${name}`);
@@ -121,8 +126,9 @@ export function githubProblems(vars, secrets, staging, exists) {
   if (clean(vars.SEND_EMAIL_HOOK) && vars.SEND_EMAIL_HOOK !== "on") {
     problems.push("SEND_EMAIL_HOOK must be exactly `on`: without the hook Supabase sends e-mail past our limits");
   }
-  if (["disabled", "test"].includes(clean(vars.EMAIL_PROVIDER))) {
-    problems.push("EMAIL_PROVIDER must be a real adapter, such as resend");
+  // Exactly: with a misspelt name the function would refuse every code, found only after the migrations.
+  if (clean(vars.EMAIL_PROVIDER) && !EMAIL_SENDERS.includes(vars.EMAIL_PROVIDER)) {
+    problems.push(`EMAIL_PROVIDER must be exactly ${EMAIL_SENDERS.join(" or ")}`);
   }
   if (clean(vars.SUPABASE_PLAN) && !["free", "pro"].includes(vars.SUPABASE_PLAN)) {
     problems.push("SUPABASE_PLAN must be free or pro");
@@ -228,7 +234,7 @@ export async function run({
   stderr = console.error,
   writeOutput = (line) => appendFileSync(env.GITHUB_OUTPUT, line),
 } = {}) {
-  const secretNames = [...REQUIRED_SECRETS, "VERCEL_AUTOMATION_BYPASS_SECRET"];
+  const secretNames = [...REQUIRED_SECRETS, "BREVO_API_KEY", "VERCEL_AUTOMATION_BYPASS_SECRET"];
   const secrets = Object.fromEntries(secretNames.map((name) => [name, env[name] ?? ""]));
   const scrub = scrubber(...Object.values(secrets));
   const stop = (text) => {

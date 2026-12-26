@@ -1,5 +1,6 @@
 // Unit tests for check-release-settings.mjs. fetch is mocked: no network. Every value is made up.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { REQUIRED_IN_VERCEL, REQUIRED_SECRETS, REQUIRED_VARS, run } from "./check-release-settings.mjs";
 
@@ -147,6 +148,19 @@ describe("check-release-settings.mjs --production", () => {
     assert.match(url.out, /the same as staging's STAGING_URL: PRODUCTION_URL/);
   });
 
+  it("wants the fallback sender's key only when that sender is chosen, and not staging's", async () => {
+    const vars = { EMAIL_PROVIDER: "brevo" };
+    const without = await production({ vars });
+    assert.equal(without.code, 1);
+    assert.match(without.out, /missing: secret BREVO_API_KEY/);
+    const own = { BREVO_API_KEY: "production-value-of-BREVO_API_KEY" };
+    assert.equal((await production({ vars, secrets: own })).code, 0);
+    const shared = "staging-value-of-BREVO_API_KEY";
+    const staging = (await fingerprints(STAGING_VARS, { ...STAGING_SECRETS, BREVO_API_KEY: shared })).value;
+    const { out } = await production({ vars, secrets: { BREVO_API_KEY: shared }, staging });
+    assert.match(out, /the same as staging's BREVO_API_KEY/);
+  });
+
   it("allows the account's own tokens to be the same", async () => {
     const { SUPABASE_ACCESS_TOKEN, VERCEL_TOKEN } = STAGING_SECRETS;
     assert.equal((await production({ secrets: { SUPABASE_ACCESS_TOKEN, VERCEL_TOKEN } })).code, 0);
@@ -166,6 +180,20 @@ describe("check-release-settings.mjs --production", () => {
     for (const vars of [{ SEND_EMAIL_HOOK: "off" }, { SEND_EMAIL_HOOK: "ON" }, { SEND_EMAIL_HOOK: "" }, { EMAIL_PROVIDER: "disabled" }, { EMAIL_PROVIDER: "test" }]) {
       assert.equal((await production({ vars })).code, 1, JSON.stringify(vars));
     }
+  });
+
+  it("takes exactly resend or brevo as the sender, so a typo stops the release here", async () => {
+    for (const EMAIL_PROVIDER of ["resnd", "Resend", "BREVO", "resend ", "sendgrid"]) {
+      const { code, out } = await production({ vars: { EMAIL_PROVIDER } });
+      assert.equal(code, 1, EMAIL_PROVIDER);
+      assert.match(out, /EMAIL_PROVIDER must be exactly resend or brevo/);
+    }
+  });
+
+  it("the workflow always fingerprints staging's key of the fallback sender, whichever sender staging uses", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
+    const step = workflow.split("- name: Fingerprint staging's settings")[1].split("--fingerprints")[0];
+    assert.match(step, /^ +BREVO_API_KEY: \$\{\{ secrets\.BREVO_API_KEY \}\}\r?$/m);
   });
 
   it("checks Vercel: missing names, staging's address, a staging project, protected deployments", async () => {
