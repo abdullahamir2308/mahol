@@ -162,7 +162,8 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          BREVO_API_KEY: ${{ vars.EMAIL_PROVIDER == 'brevo' && secrets.BREVO_API_KEY || '' }}
+          # Whichever sender staging uses, so that production can't get this key unnoticed.
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
         run: node scripts/supabase/check-release-settings.mjs --fingerprints
 
   deploy:

@@ -60,6 +60,8 @@ export const REQUIRED_IN_VERCEL = [
   "TURNSTILE_SECRET_KEY",
   "LOG_HASH_SALT",
 ];
+/** The adapters of send-email that really send (supabase/functions/send-email/provider.ts). */
+const EMAIL_SENDERS = ["resend", "brevo"];
 export const FORBIDDEN = ["SMOKE_BYPASS_SECRET", "FLAG_OVERRIDES", "ENABLE_DEBUG_ROUTES"];
 /** Public values that only the Vercel project holds in production: its name there -> staging's in GitHub. */
 export const VERCEL_VS_STAGING = {
@@ -124,8 +126,9 @@ export function githubProblems(vars, secrets, staging, exists) {
   if (clean(vars.SEND_EMAIL_HOOK) && vars.SEND_EMAIL_HOOK !== "on") {
     problems.push("SEND_EMAIL_HOOK must be exactly `on`: without the hook Supabase sends e-mail past our limits");
   }
-  if (["disabled", "test"].includes(clean(vars.EMAIL_PROVIDER))) {
-    problems.push("EMAIL_PROVIDER must be a real adapter, such as resend");
+  // Exactly: with a misspelt name the function would refuse every code, found only after the migrations.
+  if (clean(vars.EMAIL_PROVIDER) && !EMAIL_SENDERS.includes(vars.EMAIL_PROVIDER)) {
+    problems.push(`EMAIL_PROVIDER must be exactly ${EMAIL_SENDERS.join(" or ")}`);
   }
   if (clean(vars.SUPABASE_PLAN) && !["free", "pro"].includes(vars.SUPABASE_PLAN)) {
     problems.push("SUPABASE_PLAN must be free or pro");
