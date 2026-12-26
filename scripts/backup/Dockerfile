@@ -5,7 +5,7 @@
 # Everything is pinned: the base image by digest (Dependabot), age and rclone by version and the checksum of the
 # official release (by hand: take the new version's sha256 from GitHub's release / downloads.rclone.org
 # SHA256SUMS). Heartbeats use BusyBox's wget, which is part of the base image, so nothing is installed with apk.
-FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+FROM postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
 ADD --checksum=sha256:63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd \
   https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz /tmp/age.tar.gz
 ADD --checksum=sha256:76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31 \
