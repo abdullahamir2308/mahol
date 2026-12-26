@@ -346,7 +346,7 @@ test.describe("each decision tells the right person the right thing", () => {
     const item = preview.locator('[data-notice="banned"][data-audience="person"]');
     await expect(item).toContainText("Your account is closed.");
     await expect(preview).toContainText(
-      "Their phone number is blocked from joining again until an admin lifts the block.",
+      "Their phone number, e-mail address and Google account are blocked from joining again until an admin lifts the block.",
     );
     await saveDecision(page, dialog, SECRET_NOTE);
 

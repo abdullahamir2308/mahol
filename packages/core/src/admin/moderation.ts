@@ -36,13 +36,20 @@ export function actionsForTarget(targetType: ReportTargetType): ReportAction[] {
   return REPORT_ACTIONS.filter((action) => action !== "hide_content" || targetType !== "user");
 }
 
+export const LINKED_BAN_MAX = 50;
+const linkedIdsSchema = z.array(uuidSchema).min(1).max(LINKED_BAN_MAX);
+/** With a ban: the person it hits, and the other accounts on the same mailbox to ban too. */
+const linkedBanSchema = z.object({ userId: uuidSchema, linkedIds: linkedIdsSchema }).strict();
+
 export const moderateReportInputSchema = z
   .object({
     reportId: uuidSchema,
     action: z.enum(REPORT_ACTIONS),
     note: optionalNote(REPORT_NOTE_MAX),
+    linked: linkedBanSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !value.linked || value.action === "ban", { path: ["linked"] });
 export type ModerateReportInput = z.output<typeof moderateReportInputSchema>;
 
 export const verificationDecisionInputSchema = z
@@ -66,14 +73,26 @@ export const userStatusInputSchema = z
     userId: uuidSchema,
     status: z.enum(ACCOUNT_STATUSES),
     reason: optionalNote(REPORT_NOTE_MAX),
+    /** Only with a ban: other accounts on the same mailbox to ban too. */
+    linkedIds: linkedIdsSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !value.linkedIds || value.status === "banned", { path: ["linkedIds"] });
+/** Whose linked accounts to show. */
+export const linkedAccountsInputSchema = z.object({ userId: uuidSchema }).strict();
 export type UserStatusInput = z.output<typeof userStatusInputSchema>;
 
 export const userRoleInputSchema = z
   .object({ userId: uuidSchema, role: z.enum(ASSIGNABLE_ROLES) })
   .strict();
 export type UserRoleInput = z.output<typeof userRoleInputSchema>;
+
+/** The people an e-mail search found, as ids: the address itself never goes into a web address or a log. */
+const idListSchema = z
+  .string()
+  .max(1000)
+  .transform((value) => value.split(","))
+  .pipe(z.array(uuidSchema).min(1).max(20));
 
 /** Query-string filters of the users search page. Unknown or empty values are dropped, never an error. */
 export const userSearchSchema = z.object({
@@ -84,6 +103,7 @@ export const userSearchSchema = z.object({
     .optional()
     .catch(undefined)
     .transform((v) => (v ? v : undefined)),
+  ids: idListSchema.optional().catch(undefined),
   role: z.enum(["user", "ambassador", "moderator", "admin"]).optional().catch(undefined),
   status: z.enum(ACCOUNT_STATUSES).optional().catch(undefined),
 });

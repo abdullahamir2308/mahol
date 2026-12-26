@@ -41,6 +41,8 @@ export const BULK_REQUIRED_COLUMNS = [
 const ALIASES: Record<string, BulkColumn> = {
   host_phone: "host",
   phone: "host",
+  host_email: "host",
+  email: "host",
   start: "starts_at",
   starts: "starts_at",
   end: "ends_at",

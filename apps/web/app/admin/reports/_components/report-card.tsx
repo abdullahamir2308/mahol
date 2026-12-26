@@ -160,6 +160,7 @@ export async function ReportCard({
           <ReportActions
             reportId={report.id}
             targetType={report.targetType}
+            offenderId={report.offender?.id ?? null}
             offenderName={offenderName}
             planTitle={plan?.title ?? null}
             targetGone={report.targetGone}

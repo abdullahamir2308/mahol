@@ -354,7 +354,11 @@ export function BulkUpload({ exampleStart }: { exampleStart: string }) {
                         row.host ??
                           (row.hostPrivateLast4 !== null
                             ? t("hiddenHost", { last4: row.hostPrivateLast4 })
-                            : null),
+                            : row.hostPrivateEmail !== null
+                              ? t("hiddenHostEmail", {
+                                  email: `\u2066${row.hostPrivateEmail}\u2069`,
+                                })
+                              : null),
                       ]
                         .filter(Boolean)
                         .join(" · ")}

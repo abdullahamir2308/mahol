@@ -334,7 +334,7 @@ With the hook off, direct calls are no longer refused by us. Never leave it off 
 
 **Staging holds demo data only, never real personal data.** The test OTP code (123456) and the test numbers are public (they are in this repository), and the staging anon key ships in the staging web bundle, so anyone can sign in on staging as any test number, including the admin (`+923000000003`; kept because e2e covers admin flows) and the fresh-signup numbers 91 to 93. This is accepted for staging (docs/00-overview.md §3.6) because nothing real is there. Consequences: never copy production data to staging, never invite real users to staging, and treat everything on staging as public. Production never gets test numbers (the script and Terraform refuse it).
 
-Changes to `seed.sql` therefore do not reach staging automatically. Demo plan dates are relative to the seed run, so they age. To re-seed staging (Abdullah, or a session with his OK; never production): in the dashboard SQL editor delete the seed users, `delete from auth.users where raw_user_meta_data ->> 'seed' = 'true';` (profiles, interests links, plans and memberships cascade), and the 13 demo interests listed under "Demo interests" in `seed.sql` (`delete from public.interests where slug in (...)`; their slugs are unique, so the seed fails while they exist), then run Deploy staging.
+Changes to `seed.sql` therefore do not reach staging automatically. Demo plan dates are relative to the seed run, so they age. To re-seed staging (Abdullah, or a session with his OK; never production): in the dashboard SQL editor delete the seed users, `delete from auth.users where raw_user_meta_data ->> 'seed' = 'true';` (profiles, interests links, plans and memberships cascade), then run Deploy staging. Leave the interests: they come from a migration (`20261226170200`), and the seed skips the ones that exist.
 
 ## Terms: publishing a new version
 
@@ -389,6 +389,6 @@ Opening only the flag gives "invite-only" errors from the hook. Opening only the
 | "Apply staging Auth config" fails with `HTTP 4xx` | token lacks access, or the API rejected a key (the message names it) | fix the token or the key in `scripts/supabase/hosted-auth-config.mjs`, add a test, rerun |
 | "... did not take effect: <key>" | the API accepted the PATCH but ignored a key | check the key name against the Management API reference; set it in the dashboard meanwhile |
 | Test number sign-in fails on staging with "invite-only" | not seeded yet, or `public_signup` was turned off | check the seed step's notice; `select public_signup from public.app_settings;` |
-| Seed step fails with a duplicate key | partial manual re-seed (demo interests still there) | follow the re-seed steps in "Staging demo data" |
+| Seed step fails with a duplicate key | partial manual re-seed (some seed users still there) | follow the re-seed steps in "Staging demo data" |
 
 Unverified until the first production release: the `--skip-domain` plus `promote` flow, `vercel rollback`, and filtering deployments by `meta-release`. Fix the workflow if the CLI behaves differently.

@@ -121,6 +121,9 @@ describe("catalogs", () => {
       "admin.ambassador.bulk.columnsHint",
       "admin.ambassador.bulk.errors.city_unknown",
       "admin.ambassador.bulk.errors.category_unknown",
+      // An example e-mail address.
+      "admin.errors.invalid_email",
+      "admin.settings.emailBlock.valueHint",
     ]);
     const offenders: string[] = [];
     for (const [key, value] of Object.entries(urFlat)) {

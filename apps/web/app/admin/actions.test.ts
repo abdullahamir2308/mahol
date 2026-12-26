@@ -12,6 +12,12 @@ const mocks = vi.hoisted(() => ({
   moderateReport: vi.fn(),
   adminViewEvidence: vi.fn(),
   adminLiftPhoneBlock: vi.fn(),
+  adminLiftEmailBlock: vi.fn(),
+  adminAddEmailInvites: vi.fn(),
+  adminListEmailInvites: vi.fn(),
+  adminRemoveEmailInvite: vi.fn(),
+  adminLinkedAccounts: vi.fn(),
+  adminBanWithLinked: vi.fn(),
   decideHostVerification: vi.fn(),
   setUserStatus: vi.fn(),
   setUserRole: vi.fn(),
@@ -43,6 +49,12 @@ vi.mock("@mahol/db", async (importOriginal) => ({
   moderateReport: mocks.moderateReport,
   adminViewEvidence: mocks.adminViewEvidence,
   adminLiftPhoneBlock: mocks.adminLiftPhoneBlock,
+  adminLiftEmailBlock: mocks.adminLiftEmailBlock,
+  adminAddEmailInvites: mocks.adminAddEmailInvites,
+  adminListEmailInvites: mocks.adminListEmailInvites,
+  adminRemoveEmailInvite: mocks.adminRemoveEmailInvite,
+  adminLinkedAccounts: mocks.adminLinkedAccounts,
+  adminBanWithLinked: mocks.adminBanWithLinked,
   decideHostVerification: mocks.decideHostVerification,
   setUserStatus: mocks.setUserStatus,
   setUserRole: mocks.setUserRole,
@@ -1081,5 +1093,270 @@ describe("bulk plans", () => {
       expect.anything(),
       expect.objectContaining({ hostId: HOST_HIDDEN.id, audience: "family" }),
     );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Phase 2.6: accounts without a phone
+// ---------------------------------------------------------------------------------------------
+const users = await import("./users/actions");
+const settings = await import("./settings/actions");
+const invites = await import("./invites/actions");
+
+describe("bans with other accounts on the same mailbox", () => {
+  it("takes the ticked accounts along in one call, from the people page and from a report", async () => {
+    const { client } = signInAs("moderator");
+    mocks.adminBanWithLinked.mockResolvedValue(1);
+    expect(
+      await users.setUserStatusAction({
+        userId: UUID,
+        status: "banned",
+        reason: "spam",
+        linkedIds: [UUID2],
+      }),
+    ).toEqual({ ok: true });
+    expect(mocks.adminBanWithLinked).toHaveBeenLastCalledWith(client, {
+      userId: UUID,
+      linkedIds: [UUID2],
+      reason: "spam",
+    });
+    expect(
+      await moderateReportAction({
+        reportId: UUID2,
+        action: "ban",
+        note: "",
+        linked: { userId: UUID, linkedIds: [UUID2] },
+      }),
+    ).toEqual({ ok: true });
+    expect(mocks.adminBanWithLinked).toHaveBeenLastCalledWith(client, {
+      userId: UUID,
+      linkedIds: [UUID2],
+      reason: null,
+      reportId: UUID2,
+    });
+    expect(mocks.setUserStatus).not.toHaveBeenCalled();
+    expect(mocks.moderateReport).not.toHaveBeenCalled();
+  });
+
+  it("says that nobody was banned when a ticked account was deleted meanwhile", async () => {
+    signInAs("moderator");
+    mocks.adminBanWithLinked.mockRejectedValue(
+      new MaholDbError("linked_account_gone", "linked_account_gone", null, null),
+    );
+    const gone = { ok: false, code: "linked_account_gone" };
+    expect(
+      await users.setUserStatusAction({ userId: UUID, status: "banned", linkedIds: [UUID2] }),
+    ).toEqual(gone);
+    expect(
+      await moderateReportAction({
+        reportId: UUID2,
+        action: "ban",
+        note: "",
+        linked: { userId: UUID, linkedIds: [UUID2] },
+      }),
+    ).toEqual(gone);
+  });
+
+  it("lists them, and says which ones this person may ban", async () => {
+    signInAs("moderator");
+    const row = (id: string, role: string, status: string) => ({
+      id,
+      first_name: "Ali",
+      last_initial: "K",
+      role,
+      status,
+      created_at: "2026-12-01T00:00:00Z",
+      email_hint: "a***i@gmail.com",
+    });
+    mocks.adminLinkedAccounts.mockResolvedValue([
+      row(UUID2, "user", "active"),
+      row(CITY.id, "user", "banned"),
+      row(CATEGORY.id, "moderator", "active"),
+      row(UUID, "user", "active"),
+    ]);
+    const result = await users.linkedAccountsAction({ userId: HOST_HIDDEN.id });
+    expect(result.ok && result.accounts.map((a) => a.canBan)).toEqual([true, false, false, false]);
+    expect(result.ok && result.accounts[0]).toEqual({
+      id: UUID2,
+      name: "Ali K.",
+      status: "active",
+      joinedAt: "2026-12-01T00:00:00Z",
+      emailHint: "a***i@gmail.com",
+      canBan: true,
+    });
+  });
+});
+
+describe("people search by e-mail address", () => {
+  it("answers with ids only", async () => {
+    const { client } = signInAs("moderator");
+    expect(await users.findPeopleByEmailAction({ email: " Ali@Gmail.com " })).toEqual({
+      ok: true,
+      ids: [UUID2],
+    });
+    expect(mocks.searchUsers).toHaveBeenCalledWith(client, { query: "ali@gmail.com", limit: 20 });
+    expect(await users.findPeopleByEmailAction({ email: "ali@" })).toEqual({
+      ok: false,
+      code: "invalid_email",
+    });
+  });
+});
+
+describe("account settings", () => {
+  it("saves the host check and the three limits as the signed-in admin", async () => {
+    const updates: unknown[] = [];
+    signInAs("admin", (c) => {
+      updates.push(c.chain.find(([m]) => m === "update")?.[1]);
+      return { data: [{ id: true }] };
+    });
+    expect(await settings.setHostCheckAction({ enabled: false })).toEqual({ ok: true });
+    expect(await settings.saveSignupLimitsAction({ total: 50, email: 10, connection: 5 })).toEqual({
+      ok: true,
+    });
+    expect(updates).toEqual([
+      [{ hosts_need_checked_id: false }],
+      [
+        {
+          signups_per_hour: 50,
+          email_signups_per_hour: 10,
+          signups_per_connection_per_hour: 5,
+        },
+      ],
+    ]);
+  });
+
+  it("refuses an e-mail limit that isn't lower, here and when the database says so", async () => {
+    const refusal = { ok: false, code: "email_limit_not_lower" };
+    const db = signInAs("admin", () => ({
+      error: {
+        message:
+          'new row for relation "app_settings" violates check constraint "app_settings_email_signups_below_total"',
+      },
+    }));
+    expect(
+      await settings.saveSignupLimitsAction({ total: 40, email: 40, connection: 5 }),
+    ).toMatchObject(refusal);
+    expect(db.calls).toHaveLength(0);
+    expect(
+      await settings.saveSignupLimitsAction({ total: 41, email: 40, connection: 5 }),
+    ).toMatchObject(refusal);
+  });
+
+  it("lifts an e-mail block without echoing the address", async () => {
+    const { client } = signInAs("admin");
+    mocks.adminLiftEmailBlock.mockResolvedValue(true);
+    expect(await settings.liftEmailBlockAction({ email: "Ali@gmail.com", reason: "" })).toEqual({
+      ok: true,
+      lifted: true,
+    });
+    expect(mocks.adminLiftEmailBlock).toHaveBeenCalledWith(client, "ali@gmail.com", null);
+    expect(await settings.liftEmailBlockAction({ email: "ali" })).toMatchObject({
+      code: "invalid_email",
+    });
+    expect(
+      await settings.liftEmailBlockAction({ email: "a@b.pk", reason: "for a@b.pk" }),
+    ).toMatchObject({ code: "reason_has_contact" });
+  });
+});
+
+describe("invites by e-mail", () => {
+  const INVITE = {
+    id: UUID2,
+    email_hint: "a***i@gmail.com",
+    invited_by: UUID,
+    created_at: "2026-12-01T00:00:00Z",
+    joined: false,
+  };
+
+  it("adds several, finds one, removes one", async () => {
+    signInAs("admin");
+    mocks.adminAddEmailInvites.mockResolvedValue(["added", "invalid"]);
+    mocks.adminListEmailInvites.mockResolvedValue([INVITE]);
+    mocks.adminRemoveEmailInvite.mockResolvedValue(true);
+    expect(await invites.addEmailInvitesAction({ emails: ["a@b.pk", "x"] })).toEqual({
+      ok: true,
+      results: ["added", "invalid"],
+    });
+    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/invites");
+    expect(await invites.findEmailInviteAction({ email: "a@b.pk" })).toEqual({
+      ok: true,
+      invite: INVITE,
+    });
+    expect(await invites.removeEmailInviteAction({ inviteId: UUID2 })).toEqual({ ok: true });
+    mocks.adminRemoveEmailInvite.mockResolvedValue(false);
+    expect(await invites.removeEmailInviteAction({ inviteId: UUID2 })).toMatchObject({
+      code: "not_found",
+    });
+  });
+});
+
+it("every new action refuses someone without the section, before anything is asked of the database", async () => {
+  mocks.actor = { ok: false, code: "forbidden" };
+  const answers = await Promise.all([
+    users.linkedAccountsAction({ userId: UUID }),
+    users.findPeopleByEmailAction({ email: "a@b.pk" }),
+    settings.setHostCheckAction({ enabled: true }),
+    settings.saveSignupLimitsAction({ total: 5, email: 1, connection: 1 }),
+    settings.liftEmailBlockAction({ email: "a@b.pk" }),
+    invites.addEmailInvitesAction({ emails: ["a@b.pk"] }),
+    invites.findEmailInviteAction({ email: "a@b.pk" }),
+    invites.removeEmailInviteAction({ inviteId: UUID }),
+  ]);
+  expect(answers).toEqual(answers.map(() => ({ ok: false, code: "forbidden" })));
+  for (const name of [
+    "adminLinkedAccounts",
+    "searchUsers",
+    "adminLiftEmailBlock",
+    "adminAddEmailInvites",
+    "adminListEmailInvites",
+    "adminRemoveEmailInvite",
+  ] as const)
+    expect(mocks[name]).not.toHaveBeenCalled();
+});
+
+it("finds hosts by e-mail address, in the picker and in a file, in one lookup", async () => {
+  signInAs("ambassador", reference);
+  const host = {
+    ...HOST_F,
+    phone_last4: null,
+    matched_phone: null,
+    matched_email: "hina@gmail.com",
+    email_hint: "h***a@gmail.com",
+  };
+  mocks.findHosts.mockResolvedValue([host]);
+  expect(await findHostsAction({ query: "Hina@gmail.com" })).toMatchObject({
+    hosts: [{ id: UUID2, phoneLast4: null, emailHint: "h***a@gmail.com" }],
+  });
+  expect(mocks.findHosts).toHaveBeenLastCalledWith(expect.anything(), {
+    emails: ["hina@gmail.com"],
+    limit: 20,
+  });
+  const values = {
+    host: "hina@gmail.com",
+    city: "lahore",
+    category: "sports",
+    title: "Sunday cricket",
+    starts_at: FUTURE,
+    ends_at: "",
+    area: "Gulberg",
+    meeting_point: "Gate 2",
+    maps_url: "",
+    capacity: "8",
+    cost_pkr: "",
+    cost_note: "",
+    audience: "family",
+    join_mode: "",
+    skill_level: "",
+    description: "",
+  };
+  mocks.findHosts.mockClear();
+  expect(await validateBulkPlansAction({ rows: [{ row: 2, values }] })).toMatchObject({
+    ok: true,
+    okCount: 1,
+    rows: [{ host: "Hina S." }],
+  });
+  expect(mocks.findHosts).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    emails: ["hina@gmail.com"],
+    limit: 200,
   });
 });

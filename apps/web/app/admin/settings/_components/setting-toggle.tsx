@@ -5,14 +5,25 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
-import { setBanLinkedAction } from "../actions";
+import { setBanLinkedAction, setHostCheckAction } from "../actions";
 
-/**
- * "Also ban the account that uses the number now": a switch (native checkbox with role="switch", like
- * the live toggles) for `app_settings.ban_linked_accounts`. On by default; admins only.
- */
-export function LinkedBanToggle({ initial }: { initial: boolean }) {
-  const t = useTranslations("admin.settings.linkedBan");
+const SETTINGS = {
+  /** `app_settings.ban_linked_accounts`: "Also ban the account that uses the number now". */
+  linkedBan: { save: setBanLinkedAction, testId: "ban-linked" },
+  /** `app_settings.hosts_need_checked_id`: only hosts whose ID was checked can publish. */
+  hostCheck: { save: setHostCheckAction, testId: "host-check" },
+} as const;
+
+/** One on/off setting: a switch (native checkbox with role="switch", like the live toggles). Admins only. */
+export function SettingToggle({
+  setting,
+  initial,
+}: {
+  setting: keyof typeof SETTINGS;
+  initial: boolean;
+}) {
+  const { save, testId } = SETTINGS[setting];
+  const t = useTranslations(`admin.settings.${setting}`);
   const te = useTranslations("admin.errors");
   const { toast } = useToast();
   const router = useRouter();
@@ -26,7 +37,7 @@ export function LinkedBanToggle({ initial }: { initial: boolean }) {
     startTransition(async () => {
       let result;
       try {
-        result = await setBanLinkedAction({ enabled: next });
+        result = await save({ enabled: next });
       } catch {
         setOn(!next);
         setError(te("network"));
@@ -46,11 +57,11 @@ export function LinkedBanToggle({ initial }: { initial: boolean }) {
     <div className="flex flex-col gap-1">
       <label
         className="flex min-h-11 cursor-pointer items-center justify-between gap-3"
-        data-testid="ban-linked-toggle"
+        data-testid={`${testId}-toggle`}
       >
         <span className="text-body">{t("label")}</span>
         <span className="flex shrink-0 items-center gap-3">
-          <span className="text-meta text-muted" data-testid="ban-linked-state">
+          <span className="text-meta text-muted" data-testid={`${testId}-state`}>
             {on ? t("on") : t("off")}
           </span>
           <span className="relative inline-flex">

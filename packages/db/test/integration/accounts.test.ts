@@ -73,7 +73,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await sql`delete from private.signup_attempts`;
   await sql`update public.app_settings set public_signup = true, signups_per_hour = 100,
-              signups_per_connection_per_hour = 100, email_signups_per_hour = 100`;
+              signups_per_connection_per_hour = 100, email_signups_per_hour = 99`;
 });
 afterAll(async () => {
   await sql`delete from auth.users where email like ${"%" + run + "%"}`;
@@ -88,7 +88,7 @@ describe("limits on new accounts", () => {
     const pool = postgres(dbUrl, { max: 50, onnotice: () => {} });
     try {
       await Promise.all(Array.from({ length: 50 }, () => pool`select pg_sleep(0.05)`));
-      await sql`update public.app_settings set signups_per_hour = 12`;
+      await sql`update public.app_settings set signups_per_hour = 12, email_signups_per_hour = 11`;
       for (let round = 0; round < 3; round++) {
         await sql`delete from private.signup_attempts`;
         const answers = await Promise.all(
@@ -119,6 +119,70 @@ describe("limits on new accounts", () => {
     expect(reserved.filter((r) => r.allowed)).toHaveLength(8);
     expect(reserved.filter((r) => r.reason === "email_limit")).toHaveLength(42);
     expect(await hook(sql, googleEvent(`${run}-after`, `after@${DOMAIN}`))).toBe("ok");
+  });
+
+  it("40 spellings of one mailbox at once: three accounts, and the owner is never kept out", async () => {
+    const pool = postgres(dbUrl, { max: 40, onnotice: () => {} });
+    const owner = `mailbox${run}@gmail.com`;
+    try {
+      const spellings = Array.from({ length: 40 }, (_, i) => `mail.box${run}+${i}@gmail.com`);
+      const reserve = (emails: string[]) =>
+        Promise.all(emails.map((m, i) => reserveEmailSignup(service, m, `198.51.100.${i}`)));
+      // A stranger asks for codes, at the same moment as the owner.
+      const first = await reserve([...spellings, owner]);
+      expect(first.map((r) => r.reason)).toEqual(Array(41).fill("ok"));
+
+      // Someone who can read the mailbox types all the codes at the same moment.
+      const accounts = spellings.map((email) => ({ id: randomUUID(), email }));
+      for (const { id, email } of accounts)
+        await sql`insert into auth.users (instance_id, id, aud, role, email, raw_user_meta_data, raw_app_meta_data, created_at, updated_at)
+                  values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated', ${email},
+                    '{}', '{"provider":"email","providers":["email"]}', now(), now())`;
+      const confirmed = await Promise.all(
+        accounts.map(({ id }) =>
+          pool`update auth.users set email_confirmed_at = now() where id = ${id}`.then(
+            () => "ok",
+            (error: Error) => error.message,
+          ),
+        ),
+      );
+      expect(confirmed.filter((c) => c === "ok")).toHaveLength(3);
+      expect(confirmed.filter((c) => c === "mailbox_limit")).toHaveLength(37);
+      const [row] = await sql`
+        select count(*)::int as n from auth.users where email like ${`mail.box${run}+%`} and email_confirmed_at is not null`;
+      expect(row?.n).toBe(3);
+
+      // From then on no code is sent for a new spelling; the three sign in as before.
+      const again = await reserve(spellings);
+      expect(again.filter((r) => r.reason === "existing_account")).toHaveLength(3);
+      expect(again.filter((r) => r.reason === "email_limit")).toHaveLength(37);
+      expect((await reserveEmailSignup(service, `free@${DOMAIN}`, "198.51.100.1")).reason).toBe(
+        "ok",
+      );
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+
+  it("through Auth: with ten codes of a stranger open, the owner joins; a fourth account is refused", async () => {
+    const at = (part: string) => `real${run}${part}@icloud.com`;
+    const join = async (email: string) => {
+      const reserved = await reserveEmailSignup(service, email, "203.0.113.9");
+      if (!reserved.allowed) return reserved.reason;
+      const client = anon();
+      expect((await client.auth.signInWithOtp({ email })).error).toBeNull();
+      const [user] = await sql<{ token: string }[]>`
+        select confirmation_token as token from auth.users where email = ${email}`;
+      const verified = await client.auth.verifyOtp({ token_hash: user!.token, type: "email" });
+      return verified.error ? verified.error.message : "ok";
+    };
+    for (let i = 0; i < 10; i++) await reserveEmailSignup(service, at(`+s${i}`), "198.51.100.7");
+    expect([
+      await join(at("")),
+      await join(at("+a")),
+      await join(at("+b")),
+      await join(at("+c")),
+    ]).toEqual(["ok", "ok", "ok", "email_limit"]);
   });
 
   it("one connection keeps to its own limit, Google and e-mail together", async () => {
@@ -284,6 +348,40 @@ describe("through Supabase Auth", () => {
 });
 
 describe("two bans on one mailbox at the same moment", () => {
+  it("two moderators banning each other's choice both finish, and every account is banned", async () => {
+    const pool = postgres(dbUrl, { max: 2, onnotice: () => {} });
+    const staff = [randomUUID(), randomUUID()];
+    try {
+      for (const [i, id] of staff.entries()) {
+        await sql`insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_user_meta_data,
+                    raw_app_meta_data, created_at, updated_at)
+                  values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated',
+                    ${`mod${i}@${DOMAIN}`}, now(), '{}', '{"provider":"email","providers":["email"]}', now(), now())`;
+        await sql`update public.profiles set role = 'moderator', gender = 'male', is_18_confirmed = true where id = ${id}`;
+      }
+      const ban = (moderator: string, user: string, linked: string) =>
+        pool.begin(async (tx) => {
+          await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: moderator, role: "authenticated" })}, true)`;
+          await tx`set local role authenticated`;
+          await tx`select public.admin_ban_with_linked(${user}, array[${linked}]::uuid[])`;
+        });
+      for (let round = 0; round < 10; round++) {
+        const local = `cro.ss.${round}.${run}`;
+        const a = await googleAccount(`${run}-xa${round}`, `${local}@gmail.com`);
+        const b = await googleAccount(
+          `${run}-xb${round}`,
+          `${local.replaceAll(".", "")}@gmail.com`,
+        );
+        await Promise.all([ban(staff[0]!, a, b), ban(staff[1]!, b, a)]);
+        const rows =
+          await sql`select 1 from public.profiles where id in (${a}, ${b}) and status = 'banned'`;
+        expect(rows).toHaveLength(2);
+      }
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+
   it("unbanning one while the other is banned keeps the address blocked", async () => {
     for (let round = 0; round < 10; round++) {
       const local = `sh.ared.${round}.${run}`;

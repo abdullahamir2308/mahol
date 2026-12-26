@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseBulkCsv, type BulkRawRow } from "./bulk-columns";
 import {
+  hostEmailsOf,
   hostPhonesOf,
   normalizeHostPhone,
   parseSheetInstant,
@@ -18,6 +19,7 @@ const WOMAN: BulkHost = {
   gender: "female",
   nameHidden: false,
   phoneLast4: "1111",
+  emailHint: null,
 };
 // A woman who hides from men, as a man sees her: no name, no gender, only the last 4 digits.
 const HIDDEN: BulkHost = {
@@ -27,6 +29,7 @@ const HIDDEN: BulkHost = {
   gender: null,
   nameHidden: true,
   phoneLast4: "3333",
+  emailHint: null,
 };
 const MAN: BulkHost = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -35,6 +38,17 @@ const MAN: BulkHost = {
   gender: "male",
   nameHidden: false,
   phoneLast4: "2222",
+  emailHint: null,
+};
+
+const NO_PHONE: BulkHost = {
+  id: "44444444-4444-4444-8444-444444444444",
+  firstName: "Sara",
+  lastInitial: "M",
+  gender: "female",
+  nameHidden: false,
+  phoneLast4: null,
+  emailHint: "s***a@gmail.com",
 };
 
 const ctx: BulkContext = {
@@ -52,6 +66,7 @@ const ctx: BulkContext = {
     ["923002222222", MAN],
     ["923003333333", HIDDEN],
   ]),
+  hostsByEmail: new Map([["sara@gmail.com", NO_PHONE]]),
 };
 
 function row(over: Partial<Record<string, string>> = {}, n = 2): BulkRawRow {
@@ -394,5 +409,39 @@ describe("validateBulkRows: a file with bad rows", () => {
       [4, false],
       [5, true],
     ]);
+  });
+});
+
+describe("a host given by e-mail address", () => {
+  it("is found by the exact address, whatever the capitals", () => {
+    expect(validateBulkRow(row({ host: " Sara@Gmail.com " }), ctx)).toMatchObject({
+      ok: true,
+      host: { id: NO_PHONE.id },
+      plan: { hostId: NO_PHONE.id },
+    });
+  });
+
+  it("says when nobody has it or it isn't an address", () => {
+    const code = (host: string) => {
+      const result = validateBulkRow(row({ host }), ctx);
+      return result.ok ? null : result.errors[0]?.code;
+    };
+    expect(code("other@gmail.com")).toBe("host_not_found");
+    expect(code("sara@gmail")).toBe("host_invalid");
+  });
+
+  it("collects the addresses of a file once each, apart from the numbers", () => {
+    const rows = ["Sara@gmail.com", "sara@gmail.com", "x@", "+923001111111"].map((host) =>
+      row({ host }),
+    );
+    expect(hostEmailsOf(rows)).toEqual(["sara@gmail.com"]);
+    expect(hostPhonesOf(rows)).toEqual(["923001111111"]);
+  });
+
+  it("may be in a column called e-mail", () => {
+    const parsed = parseBulkCsv(
+      "host_email,city,category,title,starts_at,area,meeting_point,capacity,audience\nsara@gmail.com,lahore,sports,T,2026-12-26 07:00,G,Gate,5,family",
+    );
+    expect(parsed.ok && parsed.rows[0]?.values.host).toBe("sara@gmail.com");
   });
 });

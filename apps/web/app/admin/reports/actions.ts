@@ -7,7 +7,12 @@ import { libraryPhoto, libraryVariantPath, uploadVariantUrl } from "@/lib/covers
 import { withActionContext } from "@/lib/log";
 import { supabasePublicEnv } from "@/lib/supabase/env";
 import { evidenceViewInputSchema, moderateReportInputSchema } from "@mahol/core";
-import { adminViewEvidence, moderateReport, type ModerationEvidence } from "@mahol/db";
+import {
+  adminBanWithLinked,
+  adminViewEvidence,
+  moderateReport,
+  type ModerationEvidence,
+} from "@mahol/db";
 import { revalidatePath } from "next/cache";
 import { refused, type AdminActionResult } from "../_lib/result";
 
@@ -23,12 +28,10 @@ export const moderateReportAction = withActionContext(
     const actor = await getAdminActor("reports");
     if (!actor.ok) return refused(actor.code);
     try {
-      await moderateReport(
-        actor.ctx.client,
-        parsed.data.reportId,
-        parsed.data.action,
-        parsed.data.note,
-      );
+      const { reportId, action, note, linked } = parsed.data;
+      // A ban with other accounts on the same mailbox: the report and every ban in one transaction.
+      if (linked) await adminBanWithLinked(actor.ctx.client, { ...linked, reason: note, reportId });
+      else await moderateReport(actor.ctx.client, reportId, action, note);
     } catch (error) {
       return { ok: false, code: adminErrorKey(error) };
     }

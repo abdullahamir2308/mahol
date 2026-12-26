@@ -16,6 +16,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
+import { LinkedAccounts } from "../../_components/linked-accounts";
 import { NoticePreview } from "../../_components/notice-preview";
 import { setUserRoleAction, setUserStatusAction } from "../actions";
 
@@ -76,6 +77,7 @@ function StatusDialog({
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<AccountStatusName | null>(null);
   const [reason, setReason] = useState("");
+  const [linkedIds, setLinkedIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -85,7 +87,12 @@ function StatusDialog({
     startTransition(async () => {
       let result;
       try {
-        result = await setUserStatusAction({ userId, status, reason });
+        result = await setUserStatusAction({
+          userId,
+          status,
+          reason,
+          ...(status === "banned" && linkedIds.length > 0 ? { linkedIds } : {}),
+        });
       } catch {
         setError(te("network"));
         return;
@@ -95,6 +102,7 @@ function StatusDialog({
         setOpen(false);
         setStatus(null);
         setReason("");
+        setLinkedIds([]);
         router.refresh();
       } else {
         setError(te(result.code));
@@ -110,6 +118,7 @@ function StatusDialog({
         if (!next) {
           setError(null);
           setStatus(null);
+          setLinkedIds([]);
         }
       }}
       trigger={<Button variant="secondary">{t("changeStatus")}</Button>}
@@ -158,6 +167,9 @@ function StatusDialog({
               linkedBan={null}
             />
           </div>
+        ) : null}
+        {status === "banned" ? (
+          <LinkedAccounts userId={userId} selected={linkedIds} onChange={setLinkedIds} />
         ) : null}
         <TextareaField
           label={tc("reasonLabel")}
