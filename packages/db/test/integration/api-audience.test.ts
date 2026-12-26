@@ -39,7 +39,12 @@ beforeAll(async () => {
   // signInWithOtp for a test number "sends" nothing; verifyOtp then accepts the fixed code.
   const anon = createClient<Database>(apiUrl, anonKey, { auth: { persistSession: false } });
   for (const phone of ["+923000000001", "+923000000002"]) {
-    const { error } = await anon.auth.signInWithOtp({ phone });
+    let { error } = await anon.auth.signInWithOtp({ phone });
+    // Auth sends one code per number every 5 seconds, and another test file may just have used this one.
+    for (let i = 0; i < 6 && error?.code === "over_sms_send_rate_limit"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      ({ error } = await anon.auth.signInWithOtp({ phone }));
+    }
     if (error) throw error;
   }
   male = await signIn("+923000000001");

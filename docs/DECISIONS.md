@@ -231,3 +231,10 @@ Context: evidence was copied only when content was deleted, so a reported host c
 - The photo of a reported plan can't be overwritten or deleted by the host while a copy names it. Then its files are deleted, unless a plan still uses them.
 - **What remains:** a host who removes a photo and checks its old address, or calls the Storage API directly, can notice that it is still there and guess that the plan was reported. A host who asked for an overwriting upload link before the report can use it for up to two hours. The exact meeting point is not copied. Reports that were already open got a copy of the content as it was on the day of the migration.
 Owner: Orchestrator. Revisit: when profile photos can be uploaded (they must be copied too), or if reports stay open for weeks.
+
+## 2026-12-26 — Hidden content that is already gone: the author is still told; removed copies are shown as removed
+Context: when a host deletes the account, the plan and its chat go. "Hide content" on a reported message from that chat closed the report, but its sender heard nothing. **An engineering choice by Claude; Abdullah has not decided it and can change it.** Decision:
+- The author gets the usual "removed" notice once per message or plan, if their account is active. It names the plan from the kept copy and has no plan id, so it opens the notifications list (or My plans), not a missing page. Nobody is told if the author's account is gone too, or if the content was already hidden before.
+- A message's kept copy now also holds its plan's title, under the same limit (until the report closes, 30 days at most). The console shows the title only after the copy is opened, because opening is audited; before that it asks the moderator to open the copy first.
+- The report card says when a copy has been removed and stops offering it. With the original gone too, only "Dismiss" is offered.
+Owner: Orchestrator. Revisit: with the evidence rules above.

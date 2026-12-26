@@ -1,6 +1,7 @@
 import en from "@mahol/i18n/messages/en.json";
 import ur from "@mahol/i18n/messages/ur.json";
 import type { ReportTargetType } from "@mahol/core";
+import { UiProvider } from "@mahol/ui";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -15,15 +16,17 @@ function render(
 ) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={locale} messages={locale === "en" ? en : ur}>
-      <ReportActions
-        reportId="r"
-        offenderName={null}
-        planTitle={null}
-        accountDeleted={false}
-        contact={{ address: null, placeholder: "x" }}
-        linkedBan={null}
-        {...state}
-      />
+      <UiProvider dir={locale === "en" ? "ltr" : "rtl"}>
+        <ReportActions
+          reportId="r"
+          offenderName={null}
+          planTitle={null}
+          accountDeleted={false}
+          contact={{ address: null, placeholder: "x" }}
+          linkedBan={null}
+          {...state}
+        />
+      </UiProvider>
     </NextIntlClientProvider>,
   );
 }

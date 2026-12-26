@@ -78,9 +78,9 @@ describe("adminEvidenceStatus", () => {
       ],
     });
     expect([...(await adminEvidenceStatus(client, [...ids, ids[0]!]))]).toEqual([ids[0], ids[200]]);
-    expect(
-      rpcCalls.map((c) => (c.args as { p_report_ids: string[] }).p_report_ids.length),
-    ).toEqual([200, 1]);
+    expect(rpcCalls.map((c) => (c.args as { p_report_ids: string[] }).p_report_ids.length)).toEqual(
+      [200, 1],
+    );
   });
 
   it("asks nothing for an empty list, and types an error", async () => {

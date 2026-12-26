@@ -33,7 +33,12 @@ async function reset() {
 
 async function signIn(phone: string) {
   const client = anon();
-  const sent = await client.auth.signInWithOtp({ phone });
+  let sent = await client.auth.signInWithOtp({ phone });
+  // Auth sends one code per number every 5 seconds, and another test file may just have used this one.
+  for (let i = 0; i < 6 && sent.error?.code === "over_sms_send_rate_limit"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    sent = await client.auth.signInWithOtp({ phone });
+  }
   if (sent.error) return { client, error: sent.error, userId: null };
   const verified = await client.auth.verifyOtp({ phone, token: CODE, type: "sms" });
   return { client, error: verified.error, userId: verified.data.user?.id ?? null };
