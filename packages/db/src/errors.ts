@@ -64,6 +64,10 @@ export const GUARD_ERROR_CODES = [
   // Phase 2: plans.crew_id needs crew membership; multi-day plans need a verified host.
   "crew_not_found",
   "verified_host_required",
+  // Phase 2.6: publishing while "hosts need a checked ID" is on and this host's wasn't checked.
+  "host_check_required",
+  // Phase 2.6: an account whose address isn't confirmed can't get a profile.
+  "email_not_confirmed",
 ] as const;
 
 export type GuardErrorCode = (typeof GUARD_ERROR_CODES)[number];

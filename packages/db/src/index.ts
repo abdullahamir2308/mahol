@@ -11,3 +11,4 @@ export * from "./phase2-rpc";
 export * from "./phone-gate";
 export * from "./moderation-evidence";
 export * from "./legal";
+export * from "./accounts";

@@ -1,0 +1,257 @@
+/**
+ * Phase 2.6 R2: accounts without a phone, under real concurrency and through the real Auth server. No
+ * mail is sent: the direct calls are refused before that, and the local config confirms at sign-up.
+ * Google can't be asked from a test, so its hook event and its identity rows are written as Supabase Auth
+ * writes them; deleting goes through Auth.
+ */
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { reserveEmailSignup, SIGNUP_HOOK_MESSAGES } from "../../src/accounts";
+import type { Database } from "../../src/database.types";
+
+const { apiUrl, anonKey, dbUrl, serviceRoleKey } = inject("supabase");
+const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
+const sql = postgres(dbUrl, { max: 2, onnotice: () => {} });
+const service = createClient<Database>(apiUrl, serviceRoleKey, noSession);
+const anon = () => createClient<Database>(apiUrl, anonKey, noSession);
+
+// Unique per run, so nothing left by another run can get in the way.
+const run = randomUUID().slice(0, 8);
+const DOMAIN = `r2-${run}.example.pk`;
+type Settings = {
+  public_signup: boolean;
+  signups_per_hour: number;
+  signups_per_connection_per_hour: number;
+};
+type Db = postgres.Sql | postgres.TransactionSql;
+let before: Settings;
+
+const googleEvent = (sub: string, email: string, ip = "203.0.113.9") => ({
+  metadata: { ip_address: ip },
+  user: {
+    email: email.toLowerCase(),
+    phone: "",
+    identities: [],
+    app_metadata: { provider: "google", providers: ["google"] },
+    user_metadata: { sub, email, email_verified: true },
+  },
+});
+const emailEvent = (email: string) => ({
+  metadata: { ip_address: "203.0.113.9" },
+  user: { email, phone: "", identities: [], app_metadata: { provider: "email" } },
+});
+async function hook(db: postgres.Sql, event: object): Promise<string> {
+  const [row] = await db<{ answer: { error?: { message: string } } }[]>`
+    select private.hook_before_user_created(${db.json(event as postgres.JSONValue)}) as answer`;
+  return row?.answer.error?.message ?? "ok";
+}
+async function googleAccount(sub: string, email: string): Promise<string> {
+  const id = randomUUID();
+  await sql.begin(async (tx) => {
+    await tx`insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_user_meta_data,
+               raw_app_meta_data, created_at, updated_at, confirmation_token, recovery_token,
+               email_change_token_new, email_change)
+             values ('00000000-0000-0000-0000-000000000000', ${id}, 'authenticated', 'authenticated',
+               ${email.toLowerCase()}, now(), '{}', '{"provider":"google","providers":["google"]}', now(), now(),
+               '', '', '', '')`;
+    await linkGoogle(tx, id, sub, email);
+  });
+  return id;
+}
+const linkGoogle = (db: Db, userId: string, sub: string, email: string) =>
+  db`insert into auth.identities (user_id, provider, provider_id, identity_data, created_at, updated_at)
+     values (${userId}, 'google', ${sub}, ${db.json({ sub, email, email_verified: true })}, now(), now())`;
+
+beforeAll(async () => {
+  const [row] = await sql<Settings[]>`
+    select public_signup, signups_per_hour, signups_per_connection_per_hour from public.app_settings`;
+  before = row!;
+});
+beforeEach(async () => {
+  await sql`delete from private.signup_attempts`;
+  await sql`update public.app_settings set public_signup = true, signups_per_hour = 100,
+              signups_per_connection_per_hour = 100`;
+});
+afterAll(async () => {
+  await sql`delete from auth.users where email like ${"%" + run + "%"}`;
+  await sql`delete from private.phone_blocks where kind <> 'phone'`;
+  await sql`delete from private.signup_attempts`;
+  await sql`update public.app_settings set ${sql(before)}`;
+  await sql.end({ timeout: 5 });
+});
+
+describe("limits on new accounts", () => {
+  it("50 sign-ups at the same moment never pass the limit in total", async () => {
+    const pool = postgres(dbUrl, { max: 50, onnotice: () => {} });
+    try {
+      await Promise.all(Array.from({ length: 50 }, () => pool`select pg_sleep(0.05)`));
+      await sql`update public.app_settings set signups_per_hour = 12`;
+      for (let round = 0; round < 3; round++) {
+        await sql`delete from private.signup_attempts`;
+        const answers = await Promise.all(
+          Array.from({ length: 50 }, (_, i) =>
+            hook(
+              pool,
+              googleEvent(`${run}-${round}-${i}`, `p${i}.${round}@${DOMAIN}`, `198.51.100.${i}`),
+            ),
+          ),
+        );
+        expect(answers.filter((a) => a === "ok")).toHaveLength(12);
+        expect(answers.filter((a) => a === SIGNUP_HOOK_MESSAGES.limit)).toHaveLength(38);
+        const [row] = await sql`select count(*)::int as n from private.signup_attempts`;
+        expect(row?.n).toBe(12);
+      }
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+
+  it("one connection keeps to its own limit, Google and e-mail together", async () => {
+    await sql`update public.app_settings set signups_per_connection_per_hour = 7`;
+    const pool = postgres(dbUrl, { max: 10, onnotice: () => {} });
+    try {
+      const [google, email, elsewhere] = await Promise.all([
+        Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            hook(pool, googleEvent(`${run}-c${i}`, `c${i}@${DOMAIN}`)),
+          ),
+        ),
+        Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            reserveEmailSignup(service, `d${i}@${DOMAIN}`, "203.0.113.9"),
+          ),
+        ),
+        reserveEmailSignup(service, `other@${DOMAIN}`, "198.51.100.200"),
+      ]);
+      const allowed =
+        google.filter((a) => a === "ok").length + email.filter((r) => r.allowed).length;
+      expect(allowed).toBe(7);
+      expect(elsewhere.reason).toBe("ok");
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+
+  it("one permit makes one account", async () => {
+    const pool = postgres(dbUrl, { max: 20, onnotice: () => {} });
+    try {
+      const email = `once@${DOMAIN}`;
+      expect((await reserveEmailSignup(service, email, "203.0.113.9")).reason).toBe("ok");
+      const answers = await Promise.all(
+        Array.from({ length: 20 }, () => hook(pool, emailEvent(email))),
+      );
+      expect(answers.filter((a) => a === "ok")).toHaveLength(1);
+      expect(answers.filter((a) => a === SIGNUP_HOOK_MESSAGES.emailRefused)).toHaveLength(19);
+    } finally {
+      await pool.end({ timeout: 5 });
+    }
+  });
+});
+
+describe("through Supabase Auth", () => {
+  it("refuses direct e-mail sign-ups, creates nothing and uses up nothing", async () => {
+    const email = `direct@${DOMAIN}`;
+    const byCode = await anon().auth.signInWithOtp({ email });
+    expect(byCode.error).toMatchObject({
+      status: 403,
+      message: SIGNUP_HOOK_MESSAGES.emailRefused,
+    });
+    const byPassword = await anon().auth.signUp({ email, password: "correct horse battery" });
+    expect(byPassword.error?.message).toBe(SIGNUP_HOOK_MESSAGES.emailRefused);
+    expect(await sql`select 1 from auth.users where email = ${email}`).toHaveLength(0);
+    expect(await sql`select 1 from private.signup_attempts`).toHaveLength(0);
+    expect(
+      (await anon().rpc("reserve_email_signup", { p_email: email, p_connection: "" })).error?.code,
+    ).toBe("42501");
+  });
+
+  it("with a permit the account is created, but no password works on it", async () => {
+    const email = `new@${DOMAIN}`;
+    const password = "correct horse battery";
+    expect((await reserveEmailSignup(service, email, "203.0.113.9")).allowed).toBe(true);
+    const created = await anon().auth.signUp({ email, password });
+    expect(created.error).toBeNull();
+    const [user] = await sql<{ encrypted_password: string | null }[]>`
+      select encrypted_password from auth.users where email = ${email}`;
+    expect(user?.encrypted_password).toBe("");
+    expect((await anon().auth.signInWithPassword({ email, password })).error?.code).toBe(
+      "invalid_credentials",
+    );
+    expect(await reserveEmailSignup(service, email, "203.0.113.9")).toEqual({
+      allowed: true,
+      new_account: false,
+      reason: "existing_account",
+    });
+  });
+
+  it("a banned person who deletes the account can't come back by any way", async () => {
+    const sub = `${run}-banned`;
+    const local = `ba.nned.${run}`;
+    const id = await googleAccount(sub, `${local}@gmail.com`);
+    await sql`update public.profiles set status = 'banned' where id = ${id}`;
+    expect((await service.auth.admin.deleteUser(id)).error).toBeNull();
+
+    // The same number, the same address, a dotted or "+" version of it, and e-mail instead of Google.
+    for (const [s, email] of [
+      [sub, `someone.else.${run}@gmail.com`],
+      [`${run}-new`, `${local}@gmail.com`],
+      [`${run}-new`, `banned${run}+again@googlemail.com`],
+    ] as const) {
+      expect(await hook(sql, googleEvent(s, email))).toBe(SIGNUP_HOOK_MESSAGES.limit);
+    }
+    for (const email of [`${local}@gmail.com`, `banned${run}+x@gmail.com`]) {
+      expect((await reserveEmailSignup(service, email, "203.0.113.9")).reason).toBe("blocked");
+      expect((await anon().auth.signInWithOtp({ email })).error?.message).toBe(
+        SIGNUP_HOOK_MESSAGES.emailRefused,
+      );
+    }
+    const [row] = await sql`select count(*)::int as n from private.signup_attempts`;
+    expect(row?.n).toBe(0);
+  });
+
+  it("a suspended person who deletes the account stays out for 90 days", async () => {
+    const sub = `${run}-suspended`;
+    const id = await googleAccount(sub, `suspended.${run}@gmail.com`);
+    await sql`update public.profiles set status = 'suspended' where id = ${id}`;
+    expect((await service.auth.admin.deleteUser(id)).error).toBeNull();
+    const rows = await sql`
+      select kind, round(extract(epoch from expires_at - now()) / 86400)::int as days from private.phone_blocks
+       where phone_hash in (private.identity_hash('google', ${sub}),
+                            private.identity_hash('email', ${`suspended${run}@gmail.com`})) order by kind`;
+    expect([...rows]).toEqual([
+      { kind: "email", days: 90 },
+      { kind: "google", days: 90 },
+    ]);
+  });
+});
+
+describe("a ban and a new identity at the same moment", () => {
+  it.each(["ban first", "link first"])("%s: the Google account is listed", async (order) => {
+    const sub = `${run}-${order.replace(" ", "-")}`;
+    const email = `race.${order.split(" ")[0]}@${DOMAIN}`;
+    const id = await googleAccount(`${sub}-old`, email);
+    const [a, b] = [postgres(dbUrl, { max: 1 }), postgres(dbUrl, { max: 1 })];
+    try {
+      const ban = (tx: Db) => tx`update public.profiles set status = 'banned' where id = ${id}`;
+      const link = (tx: Db) => linkGoogle(tx, id, sub, email);
+      const [first, second] = order === "ban first" ? [ban, link] : [link, ban];
+      let waiting: Promise<unknown> = Promise.resolve();
+      await a.begin(async (tx) => {
+        await first(tx);
+        let done = false;
+        waiting = second(b).then(() => (done = true));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(done).toBe(false); // It waits for the first one.
+      });
+      await waiting;
+      const listed = await sql`
+        select 1 from private.phone_blocks where phone_hash = private.identity_hash('google', ${sub})`;
+      expect(listed).toHaveLength(1);
+    } finally {
+      await a.end({ timeout: 5 });
+      await b.end({ timeout: 5 });
+    }
+  });
+});
