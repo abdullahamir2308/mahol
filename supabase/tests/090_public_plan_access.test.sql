@@ -5,6 +5,7 @@ select plan(52);
 insert into public.cities (slug, name_en, name_ur, is_live) values ('test-town', 'Test Town', 'ٹیسٹ ٹاؤن', true);
 -- Twelve open family plans in a city of their own, for the preview limit cap (not the demo seed's counts).
 insert into public.cities (slug, name_en, name_ur, is_live) values ('cap-town', 'Cap Town', 'کیپ ٹاؤن', true);
+update public.cities set is_live = false where slug = 'rawalpindi';
 select set_config('tests.rawalpindi_id', (select id::text from public.cities where slug = 'rawalpindi'), true);
 
 select tests.create_user('host_m', 'male');

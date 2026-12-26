@@ -6,6 +6,8 @@ select plan(39);
 select tests.create_user('male', 'male');
 select tests.create_user('female', 'female');
 select tests.create_user('admin', 'male', 'admin');
+update public.cities set is_live = false where slug = 'rawalpindi';
+select set_config('tests.cities', (select count(*)::text from public.cities), true);
 
 insert into public.interests (category_id, slug, name_en, name_ur)
 select id, 'test-cricket', 'Cricket', 'کرکٹ' from public.categories where slug = 'sports';
@@ -15,15 +17,15 @@ select id, 'test-hidden-interest', 'Hidden interest', 'پوشیدہ دلچسپی
 
 -- ======================================== cities ==============================================
 select tests.authenticate_as_anon();
-select is((select count(*)::int from public.cities), 3, 'cities: anon sees the 3 live cities');
-select is((select count(*)::int from public.cities where slug = 'rawalpindi'), 0, 'cities: anon cannot see inactive cities');
+select is((select count(*)::text from public.cities), current_setting('tests.cities'), 'cities: anon sees every city');
+select is((select name_en from public.cities where slug = 'rawalpindi' and not is_live), 'Rawalpindi', 'cities: a closed city keeps its name for everyone');
 select throws_ok($$ insert into public.cities (slug, name_en, name_ur) values ('x', 'X', 'ایکس') $$,
   '42501', null, 'cities: anon cannot insert');
 select throws_ok($$ update public.cities set name_en = 'X' $$, '42501', null, 'cities: anon cannot update');
 select throws_ok($$ delete from public.cities $$, '42501', null, 'cities: anon cannot delete');
 
 select tests.authenticate_as('male');
-select is((select count(*)::int from public.cities), 3, 'cities: male user sees live cities only');
+select is((select count(*)::text from public.cities), current_setting('tests.cities'), 'cities: male user sees every city');
 select throws_ok($$ insert into public.cities (slug, name_en, name_ur) values ('x', 'X', 'ایکس') $$,
   '42501', null, 'cities: male user cannot insert');
 select is(tests.rows_affected($$ update public.cities set name_en = 'Hacked' where slug = 'lahore' $$), 0,
@@ -32,7 +34,7 @@ select is(tests.rows_affected($$ delete from public.cities where slug = 'lahore'
   'cities: male user cannot delete');
 
 select tests.authenticate_as('female');
-select is((select count(*)::int from public.cities), 3, 'cities: female user sees live cities only');
+select is((select count(*)::text from public.cities), current_setting('tests.cities'), 'cities: female user sees every city');
 select throws_ok($$ insert into public.cities (slug, name_en, name_ur) values ('x', 'X', 'ایکس') $$,
   '42501', null, 'cities: female user cannot insert');
 select is(tests.rows_affected($$ update public.cities set name_en = 'Hacked' where slug = 'lahore' $$), 0,
@@ -41,7 +43,7 @@ select is(tests.rows_affected($$ delete from public.cities where slug = 'lahore'
   'cities: female user cannot delete');
 
 select tests.authenticate_as('admin');
-select is((select count(*)::int from public.cities), 4, 'cities: admin sees inactive cities too');
+select is((select count(*)::text from public.cities), current_setting('tests.cities'), 'cities: admin sees every city');
 select lives_ok($$ insert into public.cities (slug, name_en, name_ur) values ('test-city', 'Test', 'ٹیسٹ') $$,
   'cities: admin can insert');
 select is(tests.rows_affected($$ update public.cities set name_en = 'Test 2' where slug = 'test-city' $$), 1,

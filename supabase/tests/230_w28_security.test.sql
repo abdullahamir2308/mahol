@@ -131,7 +131,7 @@ select tests.authenticate_as('w8_h');
 insert into w8_crews select 'h', (public.create_crew_from_plan(tests.plan_id('W8 crew h'))).id;
 select tests.clear_authentication();
 
-select is((select array_agg(u.raw_user_meta_data ->> 'test_key' order by 1)
+select is((select array_agg(u.raw_user_meta_data ->> 'test_key' order by u.raw_user_meta_data ->> 'test_key')
              from public.crew_members cm join auth.users u on u.id = cm.user_id
             where cm.crew_id = (select id from w8_crews where k = 'm')),
   array['w8_f2', 'w8_m', 'w8_m3'],
