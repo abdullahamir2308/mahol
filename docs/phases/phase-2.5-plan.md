@@ -26,4 +26,7 @@ Two agents per wave because Abdullah caps code agents at two, and the pairs own 
 
 ## Status
 
-- Wave 1: starting.
+- Wave 1 merged: G1 (#80, #81), G2 (#82).
+- Wave 2 merged: G3 (#83, #85, #89), message limit (#86, #91), G4 (#87).
+- Wave 3 merged: release check (#92), journey tests (#93), review fixes (#94). Phase review: no High or Critical open.
+- Gate: `phase-2.5-report.md`, waiting for Abdullah.

@@ -1,7 +1,7 @@
 # Mahol state
-Updated: 2026-12-26 PKT by Orchestrator (Phase 2.5 start)
-Current phase: 2.5 (release gate) — in progress, approved 2026-12-25 (docs/phases/phase-2.5.md; live status in docs/phases/phase-2.5-plan.md). Phase 2 is complete on staging (docs/phases/phase-2-report.md)
-Last tag: phase-2-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
+Updated: 2026-12-26 PKT by Orchestrator (Phase 2.5 gate)
+Current phase: 2.5 (release gate) complete on staging, waiting at its gate for Abdullah (docs/phases/phase-2.5-report.md). Next: launch preparation or Phase 3, only after approval
+Last tag: phase-2.5-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free GitHub; DECISIONS 2026-12-20)
 ## Done (by workstream, PR links)
 - Bootstrap + plan (#1), Supabase staging MCP + decisions (#2), Wave 1 notes (#6), Dependabot @types/node rule (#7).
@@ -60,7 +60,9 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 - Working rules from Abdullah: pause agents at ~80% of the 5-hour limit on his word, auto-resume on reset; at most 2 code agents at once; full e2e only in CI.
 ## Phase 2.5
 - 2026-12-26: started after Abdullah's approval with the defaults (DECISIONS 2026-12-25). G1 to G5 run as in the phase file; at most 2 code agents.
+- Merged: G1 #80 #81, G2 #82, G3 #83 #85 #89, message limit #86 #91, G4 #87, G5 #92 #93 #94. All live on staging. Closes the Phase 2 release gate list above (direct OTP bypass, ban list, reported messages, D-2, CSP).
+- Staging runs on the legacy service-role key, because the stored SUPABASE_SECRET_KEY is refused (docs/runbooks/deploy.md, Troubleshooting). Abdullah replaces it; then drop the fallback in deploy-staging.yml.
 - Waiting on Abdullah, not blocking the build: contact address for appeals and privacy, reviewed legal text, a message provider account.
 ## Next step
-1. Finish Phase 2.5, stop at its gate (docs/phases/phase-2.5-report.md) and wait for Abdullah.
-2. After the gate: production setup (Terraform, release.yml once, monitoring) when the accounts exist, and Phase 3 when Abdullah types "Start Phase 3".
+1. Wait for Abdullah to approve Phase 2.5.
+2. Then: provider adapter, reviewed legal text, production setup (Terraform, release.yml once, monitoring) when the accounts exist, and Phase 3 when Abdullah types "Start Phase 3".

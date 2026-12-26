@@ -238,3 +238,7 @@ Context: when a host deletes the account, the plan and its chat go. "Hide conten
 - A message's kept copy now also holds its plan's title, under the same limit (until the report closes, 30 days at most). The console shows the title only after the copy is opened, because opening is audited; before that it asks the moderator to open the copy first.
 - The report card says when a copy has been removed and stops offering it. With the original gone too, only "Dismiss" is offered.
 Owner: Orchestrator. Revisit: with the evidence rules above.
+
+## 2026-12-26 — The direct OTP bypass is closed and the CSP is enforced
+Closes two earlier entries. (1) DECISIONS 2026-12-21 on calling `/auth/v1/otp` directly: closed in code and live on staging, where every deploy checks it (Phase 2.5, G3). Still on the launch list: the provider account, its Pakistan-only setting, and `SEND_SMS_HOOK=on` in production. (2) The CSP that the 2026-12-22 entry calls report-only is enforced since #82; `CSP_MODE=report-only` is the way back (docs/runbooks/rollback.md).
+Owner: Orchestrator.
