@@ -2,8 +2,10 @@
 
 import { Button, useToast } from "@mahol/ui";
 import { Check, UserPlus } from "lucide-react";
-import { useTranslations } from "next-intl";
+import type { Locale } from "@mahol/i18n";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
+import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import { setFollowAction } from "../actions";
 
 /**
@@ -21,6 +23,8 @@ export function FollowButton({
 }) {
   const t = useTranslations("after.follow");
   const { toast } = useToast();
+  // Latin names inside Urdu text: isolated so the full stop stays with the name.
+  const who = isolateName(name, useLocale() as Locale);
   const [following, setFollowing] = useState(initialFollowing);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -38,7 +42,7 @@ export function FollowButton({
           return;
         }
         toast({
-          title: next ? t("toastFollowed", { name }) : t("toastUnfollowed", { name }),
+          title: next ? t("toastFollowed", { name: who }) : t("toastUnfollowed", { name: who }),
           tone: "success",
         });
       } catch {
@@ -55,7 +59,9 @@ export function FollowButton({
         onClick={toggle}
         loading={pending}
         aria-pressed={following}
-        aria-label={following ? t("followingLabel", { name }) : t("followLabel", { name })}
+        aria-label={
+          following ? t("followingLabel", { name: who }) : t("followLabel", { name: who })
+        }
         startIcon={
           following ? (
             <Check aria-hidden="true" className="size-4" />

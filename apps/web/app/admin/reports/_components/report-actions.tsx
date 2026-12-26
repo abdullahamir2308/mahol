@@ -3,10 +3,12 @@
 import { ChoiceCards } from "@/app/(shell)/create/_components/fields";
 import { TextareaField } from "@/app/(shell)/create/_components/fields";
 import type { ContactInfo } from "@/app/(auth)/account-status/_lib/contact";
+import { isolateName } from "@/app/p/[id]/_lib/person-name";
 import { actionsForReport, type EvidenceView } from "@/lib/admin/evidence";
 import { REPORT_NOTE_MAX, type ReportAction, type ReportTargetType } from "@mahol/core";
 import { Button, Dialog, useToast } from "@mahol/ui";
-import { useTranslations } from "next-intl";
+import type { Locale } from "@mahol/i18n";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { FormError } from "../../_components/form-error";
@@ -53,6 +55,7 @@ export function ReportActions({
   const tc = useTranslations("admin.common");
   const te = useTranslations("admin.errors");
   const { toast } = useToast();
+  const locale = useLocale() as Locale;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<ReportAction | null>(null);
@@ -151,7 +154,9 @@ export function ReportActions({
           trigger={<Button variant="secondary">{t("act")}</Button>}
           title={t("dialogTitle")}
           description={
-            offenderName ? t("offender", { name: offenderName }) : t("dialogDescription")
+            offenderName
+              ? t("offender", { name: isolateName(offenderName, locale) })
+              : t("dialogDescription")
           }
           dismissible={!pending}
           footer={

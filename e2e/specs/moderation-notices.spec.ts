@@ -279,6 +279,13 @@ test.describe("each decision tells the right person the right thing", () => {
       expect(pathOf(page), path).toBe(path.split("?")[0]);
       expect(await page.locator("body").innerText(), path).not.toMatch(/host (has )?cancel/i);
     }
+    // The same pages in Urdu: "میزبان نے ... منسوخ" (the host cancelled it) appears nowhere either.
+    await page.context().addCookies([{ name: "NEXT_LOCALE", value: "ur", url: baseURL() }]);
+    for (const path of [`/p/${plan.id}`, "/plans", "/plans?tab=going"]) {
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      expect(await page.locator("body").innerText(), path).not.toMatch(/میزبان نے[^۔]*منسوخ/);
+    }
   });
 
   test("suspend: the person sees the 'paused' screen after signing in, and nothing is queued for them", async ({
