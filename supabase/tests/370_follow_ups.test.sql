@@ -60,7 +60,12 @@ select throws_ok(format('select public.admin_add_city(%L, %L, %L, %L::text[])', 
 select throws_ok($$ select public.admin_add_city(U&'New\200Bplace', 'نیا نام', 'punjab') $$, '22023', 'invalid_input', 'add a city: no invisible characters');
 select lives_ok($$ select public.admin_add_city('Newplace', 'نیا نام', 'punjab', '{"New Place","..."}') $$, 'add a city: a new one, also with two spellings that are alike');
 select throws_ok(format('select public.request_city(%L, (select id from public.cities where slug = %L))', n, 'lahore'), '22023', 'invalid_input', 'requests: refused: ' || why)
-  from (values (U&'Kot\200BDiji', 'zero-width'), (U&'\202EKot Diji', 'direction'), (U&'Kot\2066Diji', 'isolate'), ('Kot/Diji', 'slash')) as t (n, why);
+  from (values (U&'Kot\200BDiji', 'zero-width'), (U&'\202EKot Diji', 'direction'), (U&'Kot\2066Diji', 'isolate'), ('Kot/Diji', 'slash'),
+               ('Chak 45/12', 'slash before a digit'), ('Chak EB/123', 'slash after a letter'), ('Chak 123//EB', 'two slashes'),
+               ('Chak 123/ EB', 'slash before a space'), ('Chak 123 /EB', 'slash after a space'), ('Chak 123/', 'slash at the end'),
+               ('/EB', 'slash at the start'), ('Chak 123/۴', 'slash before an Urdu digit')) as t (n, why);
+select lives_ok(format('select public.request_city(%L, (select id from public.cities where slug = %L))', n, 'lahore'), 'requests: a village number: ' || n)
+  from (values ('Chak No. 123/EB'), ('چک ۱۲۳/ای بی')) as t (n);
 select tests.clear_authentication();
 
 select * from finish();

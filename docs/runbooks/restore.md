@@ -133,15 +133,15 @@ Made-up data (the seed, plus a banned phone account, a banned and deleted e-mail
 
 Use a project id and ports of your own (copy `supabase/` to a scratch folder and edit `config.jsonc`; `[db.seed] enabled = false` for the fresh stack), and stop it with `supabase stop --project-id <yours> --no-backup`. A local database has no TLS: run the restore script with `PGSSLMODE=disable`, host `host.docker.internal`, user `postgres`. For the backup itself add `-e PGSSLMODE=disable -e BACKUP_DEST=/out` with a folder mounted there.
 
-**Measured on 2026-12-26**, in Git Bash on a Windows 11 laptop (40 accounts, 59 plans, 12 cron jobs):
+**Measured on 2026-12-27**, in Git Bash on a Windows 11 laptop (43 accounts, 58 plans, 12 cron jobs):
 
 | Step | Time |
 |---|---|
-| Fresh project with all migrations (local; a hosted project takes some minutes to be created) | 26 s |
-| The restore script: build check, load 73 tables, check, cron jobs, key, delete again | 4 s |
+| Fresh project with all migrations (local; a hosted project takes some minutes to be created) | 30 s |
+| The restore script: build check, load 74 tables, check, cron jobs, key, delete again | 4 s |
 | Step 8 SQL | 1 s |
 
-Checked: same Vault key; banned phone and e-mail still listed; the 12 cron jobs identical, the paused one still paused; the account deleted after the backup gone again; row counts; the grants of all 220 functions identical; a phone sign-in and an e-mail code sign-in completed, each opening the right account; the waiting notification skipped; covers cleared only where the file is gone; a second restore, a missing file, a wrong key and a backup of an emptied database all refused with their own message.
+Checked: same Vault key; banned phone and e-mail still listed; the 12 cron jobs identical, the paused one still paused; the account deleted after the backup gone again; row counts; the grants of all 229 functions identical; a city request with a village number ("123/EB"), a city an admin added and the moderators' changes to the chat filter words came back as they were, and the deleted account's request did not; a phone sign-in and an e-mail code sign-in completed, each opening the right account; the waiting notification skipped; covers cleared only where the file is gone; a second restore, a missing file, a wrong key and a backup of an emptied database all refused with their own message.
 
 For production expect **30 to 60 minutes**, nearly all of it steps 3, 5, 7 and 9 by hand (an estimate, not measured). Not tried yet: a hosted Supabase project (steps 3 and 5, TLS to its pooler) and a real R2 bucket. Repeat the drill on a hosted throw-away project once the accounts exist, then quarterly, and correct this file from it.
 

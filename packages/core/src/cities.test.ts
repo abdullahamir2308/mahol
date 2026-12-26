@@ -89,7 +89,7 @@ describe("groupCities", () => {
 });
 
 describe("city requests", () => {
-  it.each(["Kot Diji", "کوٹ ڈیجی", "Chak 47 GB", "Chak No. 123 EB", "Thari Mirwah (Khairpur)"])(
+  it.each(["Kot Diji", "کوٹ ڈیجی", "Chak 47 GB", "Chak No. 123 EB", "Chak No. 123/EB", "چک ۱۲۳/ای بی", "Thari Mirwah (Khairpur)"])(
     "accepts %s",
     (name) => expect(isCityRequestName(name)).toBe(true),
   );
@@ -103,7 +103,15 @@ describe("city requests", () => {
     "۰۳۰۰ ۱۲۳۴",
     "x".repeat(61),
     "a\u0000b",
-    "Chak No. 123/EB",
+    "Kot/Diji",
+    "Chak 45/12",
+    "Chak EB/123",
+    "Chak 123//EB",
+    "Chak 123/ EB",
+    "Chak 123 /EB",
+    "Chak 123/",
+    "/EB",
+    "Chak 123/۴",
     "Kot\u200BDiji",
     "\u202EKot Diji",
     "Kot\u2066Diji",
