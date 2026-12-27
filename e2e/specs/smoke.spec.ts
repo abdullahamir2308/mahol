@@ -25,6 +25,21 @@ test("/api/health reports status, version and the deployed commit", async ({ req
   if (process.env.E2E_EXPECT_COMMIT) expect(body.commit).toBe(process.env.E2E_EXPECT_COMMIT);
 });
 
+// Every other smoke test goes past the robot check with a secret header, so only this one sees a wrong key or an
+// address that Cloudflare's widget doesn't allow. A robot may fail the check itself: other codes are no error here.
+test("Cloudflare accepts the robot check's key on this address", async ({ page }) => {
+  await page.goto("/sign-in");
+  const box = page.getByTestId("turnstile");
+  await expect(box.locator("> *").first(), "no widget: is there a site key?").toBeAttached({
+    timeout: 20_000,
+  });
+  // The answer to a wrong key comes within a second or two.
+  await page.waitForTimeout(6_000);
+  expect((await box.getAttribute("data-error")) ?? "", "Cloudflare's error code").not.toMatch(
+    /^(1101\d\d|110200|400020|400021|400070)$/,
+  );
+});
+
 // ---- Supabase sends no e-mail that our own page didn't ask for (docs/runbooks/deploy.md, "Send Email hook") ----
 
 const REFUSED = "email_refused: no_allowance";

@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import {
-  openPhoneForm,
   createFreshUser,
   deleteFreshUser,
   signInFreshWithApi,
@@ -364,32 +363,6 @@ test("family link opens logged out, then stops when revoked or expired", async (
 });
 
 test.describe("Turnstile on OTP requests", () => {
-  test("a failed check blocks the request and says why", async ({ page }) => {
-    // A stand-in for Cloudflare's script whose challenge always fails.
-    await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        body: `window.turnstile = {
-          render: function (el, opts) { setTimeout(function () { opts["error-callback"] && opts["error-callback"]("600010"); }, 50); return "w1"; },
-          reset: function () {}, remove: function () {}
-        };`,
-      }),
-    );
-    const otpCalls: string[] = [];
-    page.on("request", (req) => {
-      if (new URL(req.url()).pathname === "/auth/otp") otpCalls.push(req.method());
-    });
-    await page.goto("/sign-in");
-    await openPhoneForm(page);
-    await page.locator('input[name="phone"]').fill("3000000001");
-    await page.locator('#main form button[type="submit"]').click();
-    await expect(page.locator('#main form [role="alert"]')).toContainText(
-      "We couldn't confirm you're a person",
-    );
-    await expect(page.locator('input[name="code"]')).toHaveCount(0);
-    expect(otpCalls).toEqual([]);
-  });
-
   test("the server refuses a code request without a valid token", async ({ request, baseURL }) => {
     const missing = await request.post("/auth/otp", {
       data: { phone: "+923000000001", turnstileToken: "" },

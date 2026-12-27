@@ -24,7 +24,12 @@ interface TurnstileRenderOptions {
   "expired-callback"?: () => void;
   "error-callback"?: (code?: string) => boolean | void;
   "timeout-callback"?: () => void;
+  "before-interactive-callback"?: () => void;
+  "after-interactive-callback"?: () => void;
 }
+
+/** How long somebody may take over a challenge that is on the screen. */
+const CHALLENGE_MS = 120_000;
 
 export interface TurnstileApi {
   render(container: HTMLElement, options: TurnstileRenderOptions): string | undefined;
@@ -63,12 +68,17 @@ export function loadTurnstile(): Promise<TurnstileApi> {
 export interface TurnstileHandle {
   /** Ref for the element the widget renders into. */
   containerRef: React.RefObject<HTMLDivElement | null>;
-  /** The current token, waiting up to `timeoutMs` for one. null = no token (failed or timed out). */
+  /**
+   * The current token, waiting up to `timeoutMs` for one. null = no token (failed or timed out). While a
+   * challenge is on the screen it waits for the person, up to two minutes.
+   */
   getToken(timeoutMs?: number): Promise<string | null>;
   /** Marks the token as spent and asks for a fresh one. */
   consume(): void;
   /** True once the widget reported an error (blocked, offline, challenge failed). */
   failed: boolean;
+  /** Why there is no token: Cloudflare's error code, or a word of ours. For the server's log only. */
+  reason(): string;
 }
 
 export function useTurnstile({
@@ -82,8 +92,15 @@ export function useTurnstile({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetId = useRef<string | null>(null);
   const token = useRef<string | null>(null);
+  const problem = useRef("no_answer");
+  const challenge = useRef(false);
   const waiters = useRef<((value: string | null) => void)[]>([]);
   const [failed, setFailed] = useState(false);
+
+  const showChallenge = useCallback(
+    () => containerRef.current?.scrollIntoView({ block: "center" }),
+    [],
+  );
 
   const settle = useCallback((value: string | null) => {
     const pending = waiters.current;
@@ -108,6 +125,9 @@ export function useTurnstile({
             "refresh-expired": "auto",
             callback: (value) => {
               token.current = value;
+              challenge.current = false;
+              problem.current = "no_answer";
+              delete containerRef.current?.dataset.error;
               setFailed(false);
               settle(value);
             },
@@ -116,9 +136,24 @@ export function useTurnstile({
             },
             "timeout-callback": () => {
               token.current = null;
+              challenge.current = false;
+              problem.current = "challenge_timeout";
+              settle(null);
             },
-            "error-callback": () => {
+            // Cloudflare wants a tap. The box is below the form: bring it into view once somebody waits for it,
+            // not while they are still typing (getToken does it then).
+            "before-interactive-callback": () => {
+              challenge.current = true;
+              if (waiters.current.length > 0) showChallenge();
+            },
+            "after-interactive-callback": () => {
+              challenge.current = false;
+            },
+            "error-callback": (code) => {
               token.current = null;
+              challenge.current = false;
+              problem.current = String(code ?? "unknown");
+              if (containerRef.current) containerRef.current.dataset.error = problem.current;
               setFailed(true);
               settle(null);
               return true; // handled: no uncaught error in the console
@@ -127,6 +162,7 @@ export function useTurnstile({
       })
       .catch(() => {
         if (cancelled) return;
+        problem.current = "load_failed";
         setFailed(true);
         settle(null);
       });
@@ -135,17 +171,23 @@ export function useTurnstile({
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
       widgetId.current = null;
       token.current = null;
+      challenge.current = false;
     };
-  }, [siteKey, locale, settle]);
+  }, [siteKey, locale, settle, showChallenge]);
 
   const getToken = useCallback(
     (timeoutMs = 15_000) => {
       if (!siteKey) return Promise.resolve(null);
       if (token.current) return Promise.resolve(token.current);
+      if (challenge.current) showChallenge();
       return new Promise<string | null>((resolve) => {
-        const timer = window.setTimeout(() => {
+        const giveUp = () => {
           waiters.current = waiters.current.filter((w) => w !== done);
           resolve(null);
+        };
+        let timer = window.setTimeout(() => {
+          if (!challenge.current) return giveUp();
+          timer = window.setTimeout(giveUp, CHALLENGE_MS);
         }, timeoutMs);
         const done = (value: string | null) => {
           window.clearTimeout(timer);
@@ -154,13 +196,16 @@ export function useTurnstile({
         waiters.current.push(done);
       });
     },
-    [siteKey],
+    [siteKey, showChallenge],
   );
 
   const consume = useCallback(() => {
     token.current = null;
+    challenge.current = false;
     if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
   }, []);
 
-  return { containerRef, getToken, consume, failed };
+  const reason = useCallback(() => (siteKey ? problem.current : "no_site_key"), [siteKey]);
+
+  return { containerRef, getToken, consume, failed, reason };
 }

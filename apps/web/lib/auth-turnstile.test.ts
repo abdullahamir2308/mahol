@@ -4,6 +4,7 @@ import {
   TURNSTILE_TEST_SECRET_KEY,
   TURNSTILE_TEST_SITE_KEY,
   turnstileSecret,
+  browserTurnstileError,
   turnstileSiteKey,
   verifyTurnstile,
 } from "./auth-turnstile";
@@ -51,6 +52,28 @@ describe("turnstileSiteKey", () => {
   it("falls back to the test site key only locally and in CI", () => {
     expect(turnstileSiteKey({}, undefined)).toBe(TURNSTILE_TEST_SITE_KEY);
     expect(turnstileSiteKey({}, " 0x4AAAAreal ")).toBe("0x4AAAAreal");
+  });
+
+  it("never shows a secret key that was stored as the site key", () => {
+    const secretShaped = `0x4AAAAAAA${"x".repeat(25)}`;
+    expect(secretShaped).toHaveLength(35);
+    expect(turnstileSiteKey({ APP_ENV: "staging" }, secretShaped)).toBeNull();
+    expect(
+      turnstileSiteKey({ APP_ENV: "production" }, `0x4AAAAAAA${"x".repeat(14)}`),
+    ).not.toBeNull();
+  });
+
+  it("logs only a short code from the browser", () => {
+    expect(browserTurnstileError({ turnstileError: "400020" })).toBe("400020");
+    for (const bad of [
+      null,
+      {},
+      { turnstileError: 1 },
+      { turnstileError: "923001234567" },
+      { turnstileError: "a b\n" },
+      { turnstileError: "x".repeat(25) },
+    ])
+      expect(browserTurnstileError(bad)).toBe("none");
   });
 
   it("gives no site key on staging/production without a real one", () => {

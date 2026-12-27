@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SignInMethods } from "@/lib/auth-sign-in-methods";
+import { GoogleButton } from "./google-button";
 import { SignInForm } from "./sign-in-form";
 
 const NONE: SignInMethods = { phone: false, email: false, googleClientId: null, inviteOnly: false };
@@ -41,4 +42,21 @@ describe("what the page offers first", () => {
     expect(both).toContain('name="email"');
     expect(both).not.toContain('name="phone"');
   });
+});
+
+it("the Google button can't be used while another request runs", () => {
+  const button = (busy: boolean) =>
+    renderToStaticMarkup(
+      <GoogleButton
+        clientId="id"
+        locale="en"
+        label="Google"
+        attempt={0}
+        busy={busy}
+        onCredential={() => {}}
+        onUnavailable={() => {}}
+      />,
+    );
+  expect(button(true)).toContain(" inert=");
+  expect(button(false)).not.toContain(" inert=");
 });

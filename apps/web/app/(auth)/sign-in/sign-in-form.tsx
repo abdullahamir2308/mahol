@@ -119,6 +119,8 @@ export function SignInForm({
   const [now, setNow] = useState(() => Date.now());
   const [pending, setPending] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  /** A new code is being asked for: the old one is about to end, so the field waits. */
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<SignInErrorCode | null>(null);
   /** The error came from Google's side: shown under its button, not at the e-mail field. */
   const [fromGoogle, setFromGoogle] = useState(false);
@@ -166,21 +168,22 @@ export function SignInForm({
       setError("network");
       return false;
     }
-    // Turnstile first (W2.5): the server refuses to text a code without a valid token. A widget that
-    // gave no token is refused here. With no widget at all (no site key) the request goes without a
-    // token and the server decides: captcha_failed, except an accepted staging smoke run.
+    // Turnstile first (W2.5): the server refuses to send a code without a valid token. Without one the request
+    // still goes out, with the reason, so that a broken check shows in our logs. The server then answers
+    // captcha_failed, except to an accepted staging smoke run.
     const token = await captcha.getToken(captcha.failed ? 4_000 : 15_000);
-    if (!token && turnstile.siteKey) {
-      captcha.consume();
-      setError("captcha_failed");
-      return false;
-    }
+    const turnstileError = token ? null : captcha.reason();
     let result: OtpRequestResult;
     try {
       result =
         kind === "email"
-          ? await postEmailCodeRequest({ email: value, turnstileToken: token, locale })
-          : await postOtpRequest({ phone: value, turnstileToken: token, locale });
+          ? await postEmailCodeRequest({
+              email: value,
+              turnstileToken: token,
+              turnstileError,
+              locale,
+            })
+          : await postOtpRequest({ phone: value, turnstileToken: token, turnstileError, locale });
     } catch {
       setError("network");
       return false;
@@ -316,7 +319,9 @@ export function SignInForm({
     setPending(true);
     setError(null);
     setStatus("");
+    setResending(true);
     const ok = await requestCode(target);
+    setResending(false);
     busy.current = false;
     setPending(false);
     if (ok) {
@@ -359,7 +364,7 @@ export function SignInForm({
       ref={captchaRef}
       aria-label={turnstile.label}
       role="group"
-      className="min-h-0 empty:hidden"
+      className="min-h-0 scroll-my-6 empty:hidden"
       data-testid="turnstile"
     />
   );
@@ -442,6 +447,7 @@ export function SignInForm({
               locale={locale}
               label={t("signIn.googleLabel")}
               attempt={googleAttempt}
+              busy={pending || redirecting}
               onCredential={(proof) => void signInWithGoogle(proof)}
               onUnavailable={() => setError("google_unavailable")}
             />
@@ -573,7 +579,7 @@ export function SignInForm({
           }}
           onComplete={(value) => void verify(value)}
           error={errorText}
-          disabled={redirecting}
+          disabled={redirecting || resending}
           autoFocus
         />
         <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>

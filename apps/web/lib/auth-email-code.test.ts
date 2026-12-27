@@ -93,6 +93,14 @@ describe("handleEmailCodeRequest", () => {
     expect(d.verifyCaptcha).not.toHaveBeenCalled();
   });
 
+  it("logs why the browser had no token, and never the address", async () => {
+    const d = deps();
+    const raw = { email: EMAIL, turnstileError: "400020" };
+    expect((await handleEmailCodeRequest(raw, d)).status).toBe(400);
+    expect(d.log).toHaveBeenCalledWith("auth.email.captcha_missing", { browser: "400020" });
+    expect(logged(d)).not.toContain(EMAIL);
+  });
+
   it("a failed Turnstile check touches no database", async () => {
     const d = deps({
       verifyCaptcha: async () => ({ ok: false, reason: "rejected", codes: [] }),
