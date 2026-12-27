@@ -47,6 +47,18 @@ describe("postOtpRequest", () => {
     expect(JSON.parse(init.body as string)).toEqual({ phone: "+923001234567", locale: "ur" });
   });
 
+  it("says why there is no token, and only then", async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+    const base = { phone: "+923001234567", turnstileError: "400020", locale: "en" };
+    await postOtpRequest({ ...base, turnstileToken: null }, fetchImpl);
+    await postOtpRequest({ ...base, turnstileToken: "tok" }, fetchImpl);
+    const bodies = fetchImpl.mock.calls.map((call) =>
+      JSON.parse((call as unknown as [string, RequestInit])[1].body as string),
+    );
+    expect(bodies[0]).toMatchObject({ turnstileError: "400020" });
+    expect(bodies[1]).not.toHaveProperty("turnstileError");
+  });
+
   it("turns error answers (even non-JSON) into results", async () => {
     const forbidden = vi.fn(
       async () => new Response('{"ok":false,"error":"captcha_failed"}', { status: 403 }),

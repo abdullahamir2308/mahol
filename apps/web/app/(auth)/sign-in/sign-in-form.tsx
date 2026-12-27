@@ -166,21 +166,22 @@ export function SignInForm({
       setError("network");
       return false;
     }
-    // Turnstile first (W2.5): the server refuses to text a code without a valid token. A widget that
-    // gave no token is refused here. With no widget at all (no site key) the request goes without a
-    // token and the server decides: captcha_failed, except an accepted staging smoke run.
+    // Turnstile first (W2.5): the server refuses to send a code without a valid token. Without one the request
+    // still goes out, with the reason, so that a broken check shows in our logs. The server then answers
+    // captcha_failed, except to an accepted staging smoke run.
     const token = await captcha.getToken(captcha.failed ? 4_000 : 15_000);
-    if (!token && turnstile.siteKey) {
-      captcha.consume();
-      setError("captcha_failed");
-      return false;
-    }
+    const turnstileError = token ? null : captcha.reason();
     let result: OtpRequestResult;
     try {
       result =
         kind === "email"
-          ? await postEmailCodeRequest({ email: value, turnstileToken: token, locale })
-          : await postOtpRequest({ phone: value, turnstileToken: token, locale });
+          ? await postEmailCodeRequest({
+              email: value,
+              turnstileToken: token,
+              turnstileError,
+              locale,
+            })
+          : await postOtpRequest({ phone: value, turnstileToken: token, turnstileError, locale });
     } catch {
       setError("network");
       return false;
@@ -359,7 +360,7 @@ export function SignInForm({
       ref={captchaRef}
       aria-label={turnstile.label}
       role="group"
-      className="min-h-0 empty:hidden"
+      className="min-h-0 scroll-my-6 empty:hidden"
       data-testid="turnstile"
     />
   );

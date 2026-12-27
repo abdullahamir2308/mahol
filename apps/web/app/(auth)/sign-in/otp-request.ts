@@ -19,10 +19,17 @@ export function toSignInError(code: unknown, status: number): SignInErrorCode {
   return "unknown";
 }
 
+interface CodeRequestOptions {
+  turnstileToken: string | null;
+  /** Why there is no token (Cloudflare's code or our own word). The server only logs it. */
+  turnstileError?: string | null;
+  locale: string;
+}
+
 async function postCodeRequest(
   path: string,
   address: { phone: string } | { email: string },
-  options: { turnstileToken: string | null; locale: string },
+  options: CodeRequestOptions,
   fetchImpl: typeof fetch,
 ): Promise<OtpRequestResult> {
   const response = await fetchImpl(path, {
@@ -30,7 +37,11 @@ async function postCodeRequest(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       ...address,
-      ...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}),
+      ...(options.turnstileToken
+        ? { turnstileToken: options.turnstileToken }
+        : options.turnstileError
+          ? { turnstileError: options.turnstileError }
+          : {}),
       locale: options.locale === "ur" ? "ur" : "en",
     }),
     credentials: "same-origin",
@@ -53,7 +64,7 @@ async function postCodeRequest(
  * accepted the staging smoke bypass.
  */
 export function postOtpRequest(
-  { phone, ...options }: { phone: string; turnstileToken: string | null; locale: string },
+  { phone, ...options }: { phone: string } & CodeRequestOptions,
   fetchImpl: typeof fetch = fetch,
 ): Promise<OtpRequestResult> {
   return postCodeRequest(OTP_REQUEST_PATH, { phone }, options, fetchImpl);
@@ -61,7 +72,7 @@ export function postOtpRequest(
 
 /** POST /auth/email-code: the same for a code by e-mail. */
 export function postEmailCodeRequest(
-  { email, ...options }: { email: string; turnstileToken: string | null; locale: string },
+  { email, ...options }: { email: string } & CodeRequestOptions,
   fetchImpl: typeof fetch = fetch,
 ): Promise<OtpRequestResult> {
   return postCodeRequest(EMAIL_CODE_PATH, { email }, options, fetchImpl);

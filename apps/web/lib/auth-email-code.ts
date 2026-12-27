@@ -21,7 +21,7 @@ import { EMAIL_CODE_RATE_LIMITS, emailCodeRequestBodySchema, emailLimitSubject }
 import { createHash, randomBytes } from "node:crypto";
 import type { EmailCodePermission, EmailCodeReason } from "@mahol/db";
 import { authErrorCode, type AuthErrorCode } from "./auth-errors";
-import type { TurnstileResult } from "./auth-turnstile";
+import { browserTurnstileError, type TurnstileResult } from "./auth-turnstile";
 import type { LimitCheck } from "./rate-limit-server";
 
 export type EmailCodeErrorCode = AuthErrorCode | "captcha_failed" | "unavailable";
@@ -115,6 +115,7 @@ export async function handleEmailCodeRequest(
   const parsed = emailCodeRequestBodySchema.safeParse(raw);
   if (!parsed.success) {
     const captcha = parsed.error.issues.some((i) => i.path[0] === "turnstileToken");
+    if (captcha) deps.log("auth.email.captcha_missing", { browser: browserTurnstileError(raw) });
     return fail(400, captcha ? "captcha_failed" : "invalid_email");
   }
   const { email, turnstileToken, locale = "en" } = parsed.data;

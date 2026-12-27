@@ -31,7 +31,7 @@ import {
   type PhoneCountry,
 } from "@mahol/core";
 import { authErrorCode, type AuthErrorCode } from "./auth-errors";
-import type { TurnstileResult } from "./auth-turnstile";
+import { browserTurnstileError, type TurnstileResult } from "./auth-turnstile";
 import type { LimitCheck } from "./rate-limit-server";
 
 export type OtpErrorCode = AuthErrorCode | "captcha_failed" | "unavailable";
@@ -123,6 +123,7 @@ export async function handleOtpRequest(raw: unknown, deps: OtpDeps): Promise<Otp
   const parsed = (bypass ? otpSmokeRequestBodySchema : otpRequestBodySchema).safeParse(raw);
   if (!parsed.success) {
     const captcha = parsed.error.issues.some((i) => i.path[0] === "turnstileToken");
+    if (captcha) deps.log("auth.otp.captcha_missing", { browser: browserTurnstileError(raw) });
     return fail(400, captcha ? "captcha_failed" : "invalid_phone");
   }
   const { phone, turnstileToken, locale = "en" } = parsed.data;

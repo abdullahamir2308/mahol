@@ -116,6 +116,8 @@ Not `v0.1.1`: the old tag would make it a second release, which needs a backup, 
 
 `POST /auth/otp` refuses to send codes (503) on any `APP_ENV` other than `development`/`test` unless it has a real Cloudflare Turnstile key pair AND the limiter's service-role key. Cloudflare's test keys count as unset there.
 
+**Two keys, easy to swap.** The **site key** is public and short (about 24 characters). The **secret key** has 35. On staging the secret was stored as the site key until 2026-12-27: nobody could get a code, and the smoke tests didn't notice because they skip the check. The app now ignores a site key longer than 32 characters, and a smoke test opens `/sign-in` without the skip. If the check fails for people, look for `auth.email.captcha_missing` or `auth.otp.captcha_missing` in the web logs; `browser` is Cloudflare's code: `400020` or `110100` wrong site key, `110200` the address is missing under the widget's Hostnames, `300…`/`600…` the visitor's browser failed the check, `no_answer` nothing came in time, `load_failed` Cloudflare's script was blocked. `captcha_failed` with `invalid-input-secret` means a wrong secret key. A secret that was ever stored as the site key must be rotated.
+
 | Variable | Where it lives | Staging | Production |
 |---|---|---|---|
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Vercel project env (build time) | `mahol-staging`, production target | `mahol`, production target |

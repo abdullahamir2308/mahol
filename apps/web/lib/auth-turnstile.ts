@@ -23,6 +23,12 @@ type Env = Record<string, string | undefined>;
 const TEST_SITE_KEY = /^[123]x0{20}[A-F]{2}$/;
 const TEST_SECRET_KEY = /^[123]x0{31}AA$/;
 
+/**
+ * Cloudflare's site keys have about 24 characters and never more than 32; its secret keys have 35. A secret
+ * stored as the site key would be shown to every visitor, and Cloudflare refuses it there (error 400020).
+ */
+const SITE_KEY_MAX = 32;
+
 export const isTestSiteKey = (key: string) => TEST_SITE_KEY.test(key);
 export const isTestSecretKey = (key: string) => TEST_SECRET_KEY.test(key);
 
@@ -36,7 +42,13 @@ export function turnstileSiteKey(
 ): string | null {
   const key = configured?.trim();
   if (isLocalEnv(env)) return key || TURNSTILE_TEST_SITE_KEY;
-  return key && !isTestSiteKey(key) ? key : null;
+  return key && key.length <= SITE_KEY_MAX && !isTestSiteKey(key) ? key : null;
+}
+
+/** Why the browser had no token, as it told us (Cloudflare's error code or our own word), safe to log. */
+export function browserTurnstileError(body: unknown): string {
+  const value = (body as { turnstileError?: unknown } | null)?.turnstileError;
+  return typeof value === "string" && /^[a-z0-9_]{1,24}$/.test(value) ? value : "none";
 }
 
 export type TurnstileSecret = { secret: string; test: boolean } | { secret: null; test: false };
