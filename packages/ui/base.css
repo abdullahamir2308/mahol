@@ -126,9 +126,11 @@
   transition: opacity 200ms ease-out;
 }
 
-/* Horizontal rails: native scrolling with snap, no visible scrollbar. */
+/* Horizontal rails: native scrolling with snap, no visible scrollbar. Cards never touch: the space is part of
+   the rail, and a `gap-*` class on the same element still changes it. */
 @utility rail {
   display: flex;
+  gap: 16px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x mandatory;

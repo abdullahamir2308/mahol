@@ -41,7 +41,7 @@ const MOSAIC_SIZES = "(min-width: 1024px) 280px, 62vw";
 
 /**
  * S1 landing (logged out, design.md 2.7.6): editorial headline with a photo mosaic (curated, never the photos of the cards below),
- * "Join with phone", the next family plans as a carousel, how it works in three steps, the safety
+ * "Join Mahol", the next family plans as a carousel, how it works in three steps, the safety
  * promise, and a final call to action. Signed-in users go to Discover (or onboarding).
  */
 export default async function Home() {
@@ -71,7 +71,7 @@ export default async function Home() {
 
   const cta = (
     <Link href={SIGN_IN_PATH} className={buttonClassName({ size: "lg" })}>
-      {t("cta")}
+      {t("cta", { brand: brandName })}
     </Link>
   );
 
