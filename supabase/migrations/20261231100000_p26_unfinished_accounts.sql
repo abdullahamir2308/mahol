@@ -51,6 +51,12 @@ as $$
 $$;
 revoke all on function private.account_is_unfinished(uuid, timestamptz) from public, anon, authenticated;
 
+-- After a restore the job must wait: a backup holds no sessions, so somebody whose last sign-in is old but who was
+-- using the app would look long gone. The job still runs and does nothing, so the health job stays quiet.
+alter table public.app_settings add column unfinished_accounts_paused_until timestamptz;
+comment on column public.app_settings.unfinished_accounts_paused_until is
+  'Until then no unfinished account is deleted. scripts/backup/restore.sh sets it to 30 days after a restore; it ends by itself. SQL editor only.';
+
 -- =============================================================================================
 -- 2. Accounts that could not be deleted
 -- =============================================================================================
@@ -111,11 +117,15 @@ as $$
 declare
   v_id uuid;
   v_deleted uuid[] := '{}';
+  v_code text;
 begin
   if p_now is null or p_limit is null or p_limit not between 1 and 500 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'p_now is required, p_limit must be 1..500';
   end if;
   delete from private.unfinished_account_failures f where not private.account_is_unfinished(f.user_id, p_now);
+  if exists (select 1 from public.app_settings s where s.id and s.unfinished_accounts_paused_until > p_now) then
+    return 0;
+  end if;
 
   -- For the trigger above. For this transaction only, and off again after the loop; an error undoes it too.
   perform set_config('mahol.auth_log_at_the_end', 'on', true);
@@ -144,11 +154,16 @@ begin
       end if;
     exception when others then
       -- Only this account stays. The message may hold an address, so only the code is kept.
-      insert into private.unfinished_account_failures as f (user_id, failed_at, error_code)
-      values (v_id, p_now, sqlstate)
-      on conflict (user_id) do update
-        set tries = f.tries + 1, failed_at = excluded.failed_at, error_code = excluded.error_code;
-      raise warning 'unfinished_account_not_deleted: % (%)', v_id, sqlstate;
+      v_code := sqlstate;
+      begin
+        insert into private.unfinished_account_failures as f (user_id, failed_at, error_code)
+        select u.id, p_now, v_code from auth.users u where u.id = v_id
+        on conflict (user_id) do update
+          set tries = f.tries + 1, failed_at = excluded.failed_at, error_code = excluded.error_code;
+      exception when foreign_key_violation then
+        null; -- Our locks went with the failed deletion, and somebody else deleted the account just now.
+      end;
+      raise warning 'unfinished_account_not_deleted: % (%)', v_id, v_code;
     end;
   end loop;
   perform set_config('mahol.auth_log_at_the_end', '', true);

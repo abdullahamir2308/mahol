@@ -20,7 +20,9 @@ Run `supabase --help` to see what the CLI can do, or read the [local development
   were created. `private.account_is_unfinished` holds the whole rule. A new table that holds something a
   person did must be added there if having a row should keep the account. If onboarding ever saves in
   steps, or the gender stops being locked, the rule must change with it. Accounts marked `seed` and the
-  numbers +923000000000..99 are never deleted.
+  numbers +923000000000..99 are never deleted. Known limit: a direct API call can keep an unfinished
+  account (`accept_legal_terms`, saving one interest or a gender, or `seed: true` in one's own user
+  metadata). Harmless: only the clean-up misses it.
 - `tests/`: pgTAP. `000_helpers` creates a `tests` schema of SECURITY DEFINER helpers (with
   EXECUTE for anon/authenticated so tests can impersonate users) and `999_teardown` drops it, so
   it exists only during a run.

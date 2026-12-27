@@ -1,6 +1,6 @@
 -- Phase 2.6 (20261231100000): accounts that never finished sign-up go after 30 days, and nobody else does.
 begin;
-select plan(53);
+select plan(60);
 
 -- Only this file's accounts count, whatever the seed and earlier runs left behind.
 delete from auth.audit_log_entries; delete from private.signup_email_invites; delete from private.unfinished_account_failures;
@@ -132,6 +132,28 @@ select is(private.cleanup_unfinished_accounts(now(), 1), 1, 'the next run takes 
 select ok(tests.user_id('uf_b2') is null and tests.user_id('uf_b3') is not null, 'the oldest first');
 select is(private.cleanup_unfinished_accounts(), 1, 'one that fails doesn''t stop the others');
 select ok('unfinished_accounts' = any (private.health_problems()), 'failed twice: the health job says so');
+
+-- Somebody else deletes the account while the job writes the failure down: the foreign key refuses the row.
+select pg_temp.account('uf_b4');
+create function pg_temp.gone() returns trigger language plpgsql as $$ begin raise exception 'gone' using errcode = '23503'; end $$;
+create trigger zz_gone before insert on private.unfinished_account_failures for each row execute function pg_temp.gone();
+select is(private.cleanup_unfinished_accounts(), 1, 'a failure that can''t be written down doesn''t undo the run');
+select is(tests.user_id('uf_b4'), null, 'the other account is deleted');
+drop trigger zz_gone on private.unfinished_account_failures;
+
+-- After a restore.
+select pg_temp.account('uf_b5');
+update public.app_settings set unfinished_accounts_paused_until = now() + interval '30 days';
+select is(private.cleanup_unfinished_accounts(), 0, 'paused: nothing is deleted');
+select ok(tests.user_id('uf_b5') is not null, 'paused: the account stays');
+select tests.authenticate_as('ufx_user');
+select throws_ok($$ update public.app_settings set unfinished_accounts_paused_until = null $$, '42501', null, 'paused: an ordinary user can''t change it');
+select tests.clear_authentication();
+update auth.users set last_sign_in_at = now() where id = tests.user_id('uf_b1');
+select is(private.cleanup_unfinished_accounts(now() + interval '29 days'), 0, 'paused: 29 days');
+select is(private.cleanup_unfinished_accounts(now() + interval '30 days'), 1, 'and it goes on by itself after 30');
+update public.app_settings set unfinished_accounts_paused_until = null;
+
 update auth.users set last_sign_in_at = now() where id = tests.user_id('uf_b1');
 select is(private.cleanup_unfinished_accounts(), 0, 'they sign in again: nothing to do');
 select ok(not 'unfinished_accounts' = any (private.health_problems()), 'and the alert ends');

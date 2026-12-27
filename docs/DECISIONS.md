@@ -304,5 +304,7 @@ Decision: a daily job deletes accounts that never finished sign-up, 30 days afte
 - **Never deleted:** staff, suspended or banned accounts, demo and test accounts, and accounts with a plan, a membership, a message, an ID check, or a report by or about them.
 - **Same way out as every deletion:** invites, Auth's log and the list for a restore are handled by the same triggers. The job reads Auth's log once per run and not once per account. An account that was never confirmed leaves its rows there until the daily clean-up, at most a day.
 - **If one can't be deleted,** the others still are, and the health job reports it from the second day.
+- **Known limit:** somebody who calls the API directly (accepts the terms, saves one interest or a gender, or marks their own account as `seed`) keeps an unfinished account. Harmless: only the clean-up misses it.
+- **After a restore** the deletion waits 30 days by itself, because a backup holds no sessions.
 Consequences: the person can sign up again (with a new invite while sign-up is by invite). The privacy text must name the 30 days.
 Owner: Claude. Revisit: if onboarding is ever saved in steps.
