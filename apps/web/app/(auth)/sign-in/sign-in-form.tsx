@@ -119,6 +119,8 @@ export function SignInForm({
   const [now, setNow] = useState(() => Date.now());
   const [pending, setPending] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  /** A new code is being asked for: the old one is about to end, so the field waits. */
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<SignInErrorCode | null>(null);
   /** The error came from Google's side: shown under its button, not at the e-mail field. */
   const [fromGoogle, setFromGoogle] = useState(false);
@@ -317,7 +319,9 @@ export function SignInForm({
     setPending(true);
     setError(null);
     setStatus("");
+    setResending(true);
     const ok = await requestCode(target);
+    setResending(false);
     busy.current = false;
     setPending(false);
     if (ok) {
@@ -574,7 +578,7 @@ export function SignInForm({
           }}
           onComplete={(value) => void verify(value)}
           error={errorText}
-          disabled={redirecting}
+          disabled={redirecting || resending}
           autoFocus
         />
         <Button type="submit" size="lg" fullWidth loading={pending || redirecting}>

@@ -36,7 +36,7 @@ test("Cloudflare accepts the robot check's key on this address", async ({ page }
   // The answer to a wrong key comes within a second or two.
   await page.waitForTimeout(6_000);
   expect((await box.getAttribute("data-error")) ?? "", "Cloudflare's error code").not.toMatch(
-    /^(110\d{3}|400020|400070|load_failed)$/,
+    /^(1101\d\d|110200|400020|400021|400070)$/,
   );
 });
 

@@ -69,6 +69,7 @@ describe("turnstileSiteKey", () => {
       null,
       {},
       { turnstileError: 1 },
+      { turnstileError: "923001234567" },
       { turnstileError: "a b\n" },
       { turnstileError: "x".repeat(25) },
     ])

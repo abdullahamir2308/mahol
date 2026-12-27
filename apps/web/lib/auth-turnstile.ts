@@ -48,7 +48,7 @@ export function turnstileSiteKey(
 /** Why the browser had no token, as it told us (Cloudflare's error code or our own word), safe to log. */
 export function browserTurnstileError(body: unknown): string {
   const value = (body as { turnstileError?: unknown } | null)?.turnstileError;
-  return typeof value === "string" && /^[a-z0-9_]{1,24}$/.test(value) ? value : "none";
+  return typeof value === "string" && /^(\d{6}|[a-z_]{1,24})$/.test(value) ? value : "none";
 }
 
 export type TurnstileSecret = { secret: string; test: boolean } | { secret: null; test: false };

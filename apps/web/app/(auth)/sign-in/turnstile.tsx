@@ -97,6 +97,11 @@ export function useTurnstile({
   const waiters = useRef<((value: string | null) => void)[]>([]);
   const [failed, setFailed] = useState(false);
 
+  const showChallenge = useCallback(
+    () => containerRef.current?.scrollIntoView({ block: "center" }),
+    [],
+  );
+
   const settle = useCallback((value: string | null) => {
     const pending = waiters.current;
     waiters.current = [];
@@ -135,10 +140,11 @@ export function useTurnstile({
               problem.current = "challenge_timeout";
               settle(null);
             },
-            // Cloudflare wants a tap: the box is below the form, so bring it into view.
+            // Cloudflare wants a tap. The box is below the form: bring it into view once somebody waits for it,
+            // not while they are still typing (getToken does it then).
             "before-interactive-callback": () => {
               challenge.current = true;
-              containerRef.current?.scrollIntoView({ block: "center" });
+              if (waiters.current.length > 0) showChallenge();
             },
             "after-interactive-callback": () => {
               challenge.current = false;
@@ -165,13 +171,15 @@ export function useTurnstile({
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
       widgetId.current = null;
       token.current = null;
+      challenge.current = false;
     };
-  }, [siteKey, locale, settle]);
+  }, [siteKey, locale, settle, showChallenge]);
 
   const getToken = useCallback(
     (timeoutMs = 15_000) => {
       if (!siteKey) return Promise.resolve(null);
       if (token.current) return Promise.resolve(token.current);
+      if (challenge.current) showChallenge();
       return new Promise<string | null>((resolve) => {
         const giveUp = () => {
           waiters.current = waiters.current.filter((w) => w !== done);
@@ -188,11 +196,12 @@ export function useTurnstile({
         waiters.current.push(done);
       });
     },
-    [siteKey],
+    [siteKey, showChallenge],
   );
 
   const consume = useCallback(() => {
     token.current = null;
+    challenge.current = false;
     if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
   }, []);
 
