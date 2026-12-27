@@ -64,7 +64,13 @@ function fakeApi({
     if (url.endsWith(`/v1/projects/${REF}`)) return Response.json(project);
     if (url.endsWith(`/v1/projects/${REF}/config/auth`)) {
       if (init.method === "PATCH") {
-        for (const [key, value] of Object.entries(JSON.parse(init.body))) {
+        const body = JSON.parse(init.body);
+        // As the real API does (seen on staging, 2026-12-27).
+        if ("sms_test_otp" in body !== "sms_test_otp_valid_until" in body) {
+          const message = "Both SMS_TEST_OTP and SMS_TEST_OTP_VALID_UNTIL need to be provided.";
+          return Response.json({ message }, { status: 400 });
+        }
+        for (const [key, value] of Object.entries(body)) {
           if (!ignoreKeys.includes(key)) state[key] = value;
         }
       }
@@ -291,6 +297,18 @@ describe("the staff test numbers", () => {
     assert.doesNotMatch(out, /::warning/);
   });
 
+  it("change on a project that already has the public code and a fresh expiry", async () => {
+    const env = { ...ENV, STAGING_STAFF_OTP: "" };
+    const { api } = await invoke(["--env", "staging"], { env });
+    const result = await invoke(["--env", "staging"], {
+      env: { ...ENV, STAGING_STAFF_OTP: "804271" },
+      api: fakeApi({ auth: api.state }),
+    });
+    assert.equal(result.code, 0, result.err);
+    const otp = parseTestOtp(result.api.state.sms_test_otp);
+    for (const phone of STAFF_TEST_PHONES) assert.equal(otp[phone], "804271");
+  });
+
   it("keep the public code while the secret isn't set: the deploy passes, with a warning", async () => {
     const { code, out, otp } = await codes({ STAGING_STAFF_OTP: "" });
     assert.equal(code, 0);
@@ -434,11 +452,14 @@ describe("desiredPatch", () => {
   it("replaces a test OTP list that differs (extra or missing numbers)", () => {
     const patch = desiredPatch({ ...upToDate, sms_test_otp: "923001234567=000000" }, opts);
     assert.equal(patch.sms_test_otp, formatTestOtp(testOtp));
+    assert.equal(Date.parse(patch.sms_test_otp_valid_until), NOW + 90 * DAY);
   });
 
   it("pushes out the test OTP expiry only when fewer than 30 days remain", () => {
     const soon = { ...upToDate, sms_test_otp_valid_until: new Date(NOW + 10 * DAY).toISOString() };
-    assert.equal(Date.parse(desiredPatch(soon, opts).sms_test_otp_valid_until), NOW + 90 * DAY);
+    const patch = desiredPatch(soon, opts);
+    assert.equal(Date.parse(patch.sms_test_otp_valid_until), NOW + 90 * DAY);
+    assert.equal(patch.sms_test_otp, formatTestOtp(testOtp));
   });
 
   it("lowers a high SMS rate limit and keeps a lower one", async () => {

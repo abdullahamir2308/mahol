@@ -278,12 +278,13 @@ export function desiredPatch(
     for (const [key, value] of Object.entries(PLACEHOLDER_TWILIO)) set(key, value);
   }
 
-  const currentOtp = parseTestOtp(current.sms_test_otp);
-  if (formatTestOtp(currentOtp) !== formatTestOtp(testOtp)) {
-    patch.sms_test_otp = formatTestOtp(testOtp);
-  }
+  // Supabase answers 400 when only one of these two is sent, so they always go together.
+  const otpDiffers = formatTestOtp(parseTestOtp(current.sms_test_otp)) !== formatTestOtp(testOtp);
   const validUntil = Date.parse(current.sms_test_otp_valid_until ?? "");
-  if (Number.isNaN(validUntil) || validUntil - now < TEST_OTP_REFRESH_DAYS * DAY_MS) {
+  const expiresSoon =
+    Number.isNaN(validUntil) || validUntil - now < TEST_OTP_REFRESH_DAYS * DAY_MS;
+  if (otpDiffers || expiresSoon) {
+    patch.sms_test_otp = formatTestOtp(testOtp);
     patch.sms_test_otp_valid_until = new Date(now + TEST_OTP_VALID_DAYS * DAY_MS).toISOString();
   }
 
