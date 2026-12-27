@@ -295,3 +295,16 @@ Owner: Claude. Revisit: when an admin sees many requests, or before other countr
 - **Hosts who need an ID check** are told on the create page before they write anything, and are only offered "Save draft".
 - **Chat:** Supabase Realtime says "subscribed" before it reads the database for the channel (about two seconds on a cold server). Messages from that gap were missing until the re-read every 30 seconds. The room now reads the newest page again when Realtime reports that it is ready.
 Owner: Claude. Revisit: the word list, once moderators have seen real reports.
+
+## 2026-12-27 — Unfinished accounts are deleted after 30 days
+Context: somebody who signs in once and never fills in the form leaves an address or a number with us for ever.
+Decision: a daily job deletes accounts that never finished sign-up, 30 days after they were created.
+- **Not while somebody is at it:** a sign-in, a code or an open session in the last 30 days keeps the account.
+- **"Never finished"** means that no gender was ever saved. The form saves everything at once and the gender can't be emptied afterwards, so nobody who finished can fall under it, even if they empty their name or city.
+- **Never deleted:** staff, suspended or banned accounts, demo and test accounts, and accounts with a plan, a membership, a message, an ID check, or a report by or about them.
+- **Same way out as every deletion:** invites, Auth's log and the list for a restore are handled by the same triggers. The job reads Auth's log once per run and not once per account. An account that was never confirmed leaves its rows there until the daily clean-up, at most a day.
+- **If one can't be deleted,** the others still are, and the health job reports it from the second day.
+- **Known limit:** somebody who calls the API directly (accepts the terms, saves one interest or a gender, or marks their own account as `seed`) keeps an unfinished account. Harmless: only the clean-up misses it.
+- **After a restore** the deletion waits 30 days by itself, because a backup holds no sessions.
+Consequences: the person can sign up again (with a new invite while sign-up is by invite). The privacy text must name the 30 days.
+Owner: Claude. Revisit: if onboarding is ever saved in steps.

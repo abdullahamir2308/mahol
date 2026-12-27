@@ -57,6 +57,12 @@ awk '/^COPY [a-z_]+\./ { table = $2; rows = 0; inside = 1; next }
   # Notifications that were waiting when the backup was made are old news: most were sent since.
   echo "update public.notifications set delivery_status = 'skipped', last_error = 'skipped: restored from a backup'"
   echo " where delivery_status in ('pending', 'failed');"
+  # A backup holds no sessions, so people who were using the app may look long gone. Give them 30 days to sign in
+  # again before unfinished accounts are deleted. In this transaction: the job can't run in between. A backup
+  # from before that job has no such column.
+  echo "do \$\$ begin if exists (select 1 from information_schema.columns where table_schema = 'public'"
+  echo "  and table_name = 'app_settings' and column_name = 'unfinished_accounts_paused_until') then"
+  echo "  update public.app_settings set unfinished_accounts_paused_until = now() + interval '30 days'; end if; end \$\$;"
   echo "set session_replication_role = origin;"
 } >restore.sql
 

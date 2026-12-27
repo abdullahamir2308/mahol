@@ -88,6 +88,7 @@ export type Database = {
                     "signups_per_connection_per_hour": number;
                     "signups_per_hour": number;
                     "sms_sends_per_hour": number;
+                    "unfinished_accounts_paused_until": string | null;
                     "updated_at": string;
                 };
                 ComputedFields: never;
@@ -110,6 +111,7 @@ export type Database = {
                     "signups_per_connection_per_hour"?: number;
                     "signups_per_hour"?: number;
                     "sms_sends_per_hour"?: number;
+                    "unfinished_accounts_paused_until"?: string | null;
                     "updated_at"?: string;
                 };
                 Update: {
@@ -131,6 +133,7 @@ export type Database = {
                     "signups_per_connection_per_hour"?: number;
                     "signups_per_hour"?: number;
                     "sms_sends_per_hour"?: number;
+                    "unfinished_accounts_paused_until"?: string | null;
                     "updated_at"?: string;
                 };
                 Relationships: [

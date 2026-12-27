@@ -303,6 +303,43 @@ describe("ledger.sh", () => {
   });
 });
 
+describe("restore.sh", () => {
+  it("pauses the deletion of unfinished accounts for 30 days, in the transaction that restores the jobs", () => {
+    const dir = scratch();
+    const script = String.raw`
+mkdir made && (cd made
+  printf 'COPY auth.users (id) FROM stdin;\n1\n%s\n' '\.' >data.sql
+  echo 20261231100000 >migrations.txt; echo "select cron.schedule('a', '* * * * *', 'select 1');" >cron.sql
+  echo abc123 >phone_hash_key; tar -czf ../backup.age data.sql migrations.txt cron.sql phone_hash_key)
+echo key >identity
+age() { cat "$4"; }
+psql() {
+  case "$*" in
+    *schema_migrations*) echo 20261231100000 >target.txt ;;
+    *"count(*) from auth.users"*) echo 0 ;;
+    *restore.sql*) echo "$*" >"$OLDDIR/args.txt"; cp restore.sql "$OLDDIR/restore.sql" ;;
+  esac
+}
+OLDDIR="$PWD"
+. ./scripts/restore.sh backup.age "$PWD/identity"`;
+    const result = bash(dir, script, {
+      PGHOST: "db.example.test",
+      PGUSER: "postgres",
+      PGPASSWORD: PASSWORD,
+      BACKUP_WORK: "work",
+    });
+    assert.equal(result.code, 0, result.out);
+    assert.match(readFileSync(join(dir, "args.txt"), "utf8"), /--single-transaction/);
+    const sql = readFileSync(join(dir, "restore.sql"), "utf8");
+    const pause = sql.indexOf(
+      "update public.app_settings set unfinished_accounts_paused_until = now() + interval '30 days'",
+    );
+    assert.ok(pause > sql.indexOf("\\i data.sql"), "after the settings of the backup are loaded");
+    assert.ok(sql.includes("select cron.schedule("), "with the jobs");
+    assert.match(sql, /do \$\$ begin if exists \(select 1 from information_schema\.columns/);
+  });
+});
+
 const HOSTED = {
   BACKUP_AGE_RECIPIENT: RECIPIENT,
   BACKUP_R2_BUCKET: "bucket",
