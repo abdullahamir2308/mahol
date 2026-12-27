@@ -472,6 +472,17 @@ describe("release.yml: production without phone codes", () => {
     }
   });
 
+  it("both deploys make the signed call, which also records the sender the sign-in page asks for", () => {
+    for (const [job, name] of [
+      [staging, "Check the Send Email hook on staging"],
+      [deployJob, "Check that the functions have their secrets"],
+    ]) {
+      const check = step(job, name);
+      assert.match(check, /check-functions-ready\.mjs .*send-email\n/, name);
+      assert.ok(check.includes(" SEND_EMAIL_HOOK_SECRET: ${{ secrets.SEND_EMAIL_HOOK_SECRET }}\n"), name);
+    }
+  });
+
   it("deploys send-email without the gateway's JWT check everywhere", () => {
     const loops = `${staging}${release}`.match(/case "\$name" in send-email\|send-sms\|/g) ?? [];
     assert.equal(loops.length, 3);
