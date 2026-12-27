@@ -308,3 +308,8 @@ Decision: a daily job deletes accounts that never finished sign-up, 30 days afte
 - **After a restore** the deletion waits 30 days by itself, because a backup holds no sessions.
 Consequences: the person can sign up again (with a new invite while sign-up is by invite). The privacy text must name the 30 days.
 Owner: Claude. Revisit: if onboarding is ever saved in steps.
+
+## 2026-12-27 — Phase 2.6: staging tested, choices of the day
+- **By Abdullah:** hosts need a checked ID during the beta; unfinished accounts are deleted after 30 days; staging's tests of Google, e-mail code and admin are "done and ok".
+- **By Claude:** the home button reads "Join Mahol", because it leads to every way of signing in. A robot check that fails is reported to our own log with Cloudflare's code and no address. The phase stays open, without a tag, until the first release and the phone tests are done.
+Owner: Abdullah. Revisit: at the gate.
