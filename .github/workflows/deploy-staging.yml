@@ -695,6 +695,8 @@ jobs:
         run: pnpm --filter @mahol/e2e run e2e
         env:
           E2E_BASE_URL: ${{ steps.web.outputs.url }}
+          # The robot check is tested under the address people use: the widget allows no other.
+          E2E_SITE_URL: ${{ vars.STAGING_URL }}
           E2E_EXPECT_COMMIT: ${{ env.SHA }}
           # Sent as x-mahol-smoke on /sign-in and /auth/otp of the deployment only (e2e/fixtures/auth.ts).
           # Empty or absent: the sign-in smoke tests skip themselves.
