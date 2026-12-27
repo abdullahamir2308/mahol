@@ -30,7 +30,7 @@ Up to **24 hours of changes can be lost** on the free plan, more if GitHub runs 
 | Ids of deleted accounts in the ledger | 38 days, longer than any backup lives | 38 days (lifecycle rule; up to a day more for R2 to apply it) |
 | Ids in the database (`private.deleted_accounts`) | 38 days | longer only while the ledger can't copy them out, which raises an alert |
 
-The privacy text must say this.
+The privacy text must say this. It must also say that an account whose sign-up was never finished is deleted by itself 30 days after it was created (later if the person signed in or asked for a code in between).
 
 ## Set up (Abdullah, once; after the first release, because before it there is no schema to dump)
 

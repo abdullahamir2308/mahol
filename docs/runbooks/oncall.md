@@ -39,6 +39,7 @@ To see what is failing now: `select public.health_check();` (SQL editor, or with
 | `database_size` | over 70% of `health_db_limit_mb` (500) | upgrade Supabase (phase decision: 350 MB or public sign-up) and then set the limit to 8192 |
 | `deletion_ledger` | a deleted account not copied out after 3 hours | run `deletion-ledger.yml`; is GitHub running the schedule? |
 | `deletion ledger` heartbeat | a run failed, or none for 4 hours | the last run of `deletion-ledger.yml`; `restore.md`, "Set up" |
+| `unfinished_accounts` | an account that never finished sign-up could not be deleted, on two days or more | `select * from private.unfinished_account_failures;` (id and error code); find what refuses the deletion. The entry goes by itself once the account is deleted or finished |
 | `backup` heartbeat | no stored backup for 26 hours, or a run failed | the last run of `backup.yml`; `restore.md`, "Set up" |
 
 Settings (`public.app_settings`, SQL editor): `health_sms_alert` and `health_ledger_expected` are true; **on staging set both false**. Set `health_sms_alert = false` in production only when phone codes are brought back. The job also deletes cron history older than 7 days.
