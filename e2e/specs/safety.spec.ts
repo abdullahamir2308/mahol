@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import {
-  openPhoneForm,
   createFreshUser,
   deleteFreshUser,
   signInFreshWithApi,

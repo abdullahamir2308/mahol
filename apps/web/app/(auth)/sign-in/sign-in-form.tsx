@@ -447,6 +447,7 @@ export function SignInForm({
               locale={locale}
               label={t("signIn.googleLabel")}
               attempt={googleAttempt}
+              busy={pending || redirecting}
               onCredential={(proof) => void signInWithGoogle(proof)}
               onUnavailable={() => setError("google_unavailable")}
             />

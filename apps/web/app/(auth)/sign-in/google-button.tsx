@@ -85,6 +85,7 @@ export function GoogleButton({
   locale,
   label,
   attempt,
+  busy,
   onCredential,
   onUnavailable,
 }: {
@@ -94,6 +95,8 @@ export function GoogleButton({
   label: string;
   /** Change it to get a new one-time value (after each proof, whether it worked or not). */
   attempt: number;
+  /** Another request is running: the button can't be used, so no finished Google sign-in gets lost. */
+  busy: boolean;
   onCredential: (proof: { token: string; nonce: string }) => void;
   onUnavailable: () => void;
 }) {
@@ -147,7 +150,8 @@ export function GoogleButton({
       role="group"
       aria-label={label}
       data-testid="google-button"
-      className="flex min-h-11 w-full items-center justify-center rounded-pill empty:border empty:border-line empty:bg-surface"
+      inert={busy}
+      className="flex min-h-11 w-full items-center justify-center rounded-pill empty:border empty:border-line empty:bg-surface inert:opacity-50"
     />
   );
 }
