@@ -1,6 +1,6 @@
 # Mahol state
-Updated: 2026-12-26 PKT by Orchestrator (Phase 2.6 building)
-Current phase: 2.5 (release gate) complete and approved by Abdullah on 2026-12-26 (docs/phases/phase-2.5-report.md). Phase 2.6 production setup is being built: Abdullah said "start" on 2026-12-26 15:20 UTC (docs/phases/phase-2.6.md, progress in docs/phases/phase-2.6-plan.md). Not covered: accounts, production infrastructure, migrations and releases, anything paid
+Updated: 2026-12-27 PKT by Orchestrator (Phase 2.6 built and tested on staging)
+Current phase: 2.6 (production setup, invite-only first release), **built and tested on staging, not complete**: the first release and the phone tests need Abdullah (docs/phases/phase-2.6-report.md). Phase 2.5 is complete. Not covered by any approval yet: accounts, production infrastructure, migrations and releases, anything paid
 Last tag: phase-2.5-complete   Staging: web https://mahol-staging.vercel.app (Vercel Hobby, bom1, Vercel Authentication on) + Supabase hhptefoldwnxcgdwmewy (ap-south-1), deployed by deploy-staging.yml on every green main   Prod: not yet
 Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free GitHub; DECISIONS 2026-12-20)
 ## Done (by workstream, PR links)
@@ -63,6 +63,12 @@ Repo: https://github.com/abdullahamir2308/mahol (public since 2026-12-20, free G
 - Merged: G1 #80 #81, G2 #82, G3 #83 #85 #89, message limit #86 #91, G4 #87, G5 #92 #93 #94. All live on staging. Closes the Phase 2 release gate list above (direct OTP bypass, ban list, reported messages, D-2, CSP).
 - Abdullah replaced the staging SUPABASE_SECRET_KEY on 2026-12-26. Run 51942414568: the key is accepted and used, 26 smoke tests pass, no errors in the web logs. The fallback to the legacy key is still in deploy-staging.yml (Phase 2.6, R1 drops it).
 - Waiting on Abdullah, not blocking the build: contact address for appeals and privacy, reviewed legal text, a message provider account.
+## Phase 2.6
+- 2026-12-26 to 27: R1 (#97, #101), R2 (#98, #99), R8 (#100), R4 (#102), R7 (#103, #104), whole-phase review (#112, #113), follow-ups (#115 to #119, #121, #122). All live on staging.
+- 2026-12-27: Abdullah tried Google, a real e-mail code and the admin side on staging: "All done and ok." The records show one account for Google and e-mail with the same address.
+- Staging's Turnstile secret had been stored as the public site key. Rotated on 2026-12-27; site key in Vercel `mahol-staging` and GitHub `staging` corrected.
+- Staging admin sign-in has a code of its own (`STAGING_STAFF_OTP`), known to Abdullah only.
 ## Next step
-1. Phase 2.6 has Abdullah's main answers (DECISIONS 2026-12-26: all of Pakistan, free sign-in by Google or e-mail code, free plans). Building was approved on 2026-12-26 15:20 UTC: follow docs/phases/phase-2.6-plan.md. No accounts, Terraform apply or production release without Abdullah.
-2. Phase 3 only when Abdullah types "Start Phase 3".
+1. Abdullah answers the decisions in docs/phases/phase-2.6-report.md. Then the first release, step by step: infra/MANUAL.md, "Production, step by step". Create the production database only when the release can follow within days. No accounts, Terraform apply or production release without Abdullah.
+2. After the first release and the phone tests: tag `phase-2.6-complete`, gate.
+3. Phase 3 only when Abdullah types "Start Phase 3".
