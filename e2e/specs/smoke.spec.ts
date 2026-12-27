@@ -29,26 +29,31 @@ test("/api/health reports status, version and the deployed commit", async ({ req
 // address that Cloudflare's widget doesn't allow. A robot may fail the check itself: other codes are no error here.
 // A new deployment has an address of its own, which the widget doesn't know. So with E2E_SITE_URL the browser opens
 // the address people use, and gets the pages of the deployment under test.
-test("Cloudflare accepts the robot check's key on this address", async ({ page, baseURL }) => {
-  const site = process.env.E2E_SITE_URL;
-  if (site && baseURL) {
-    await page.route(`${new URL(site).origin}/**`, async (route) => {
-      const { pathname, search } = new URL(route.request().url());
-      await route.fulfill({
-        response: await route.fetch({ url: new URL(pathname + search, baseURL).href }),
+test.describe("robot check", () => {
+  // page.route doesn't see what a service worker asks for: in a release that would come from the live site.
+  test.use({ serviceWorkers: "block" });
+
+  test("Cloudflare accepts the robot check's key on this address", async ({ page, baseURL }) => {
+    const site = process.env.E2E_SITE_URL;
+    if (site && baseURL) {
+      await page.route(`${new URL(site).origin}/**`, async (route) => {
+        const { pathname, search } = new URL(route.request().url());
+        await route.fulfill({
+          response: await route.fetch({ url: new URL(pathname + search, baseURL).href }),
+        });
       });
+    }
+    await page.goto(site ? new URL("/sign-in", site).href : "/sign-in");
+    const box = page.getByTestId("turnstile");
+    await expect(box.locator("> *").first(), "no widget: is there a site key?").toBeAttached({
+      timeout: 20_000,
     });
-  }
-  await page.goto(site ? new URL("/sign-in", site).href : "/sign-in");
-  const box = page.getByTestId("turnstile");
-  await expect(box.locator("> *").first(), "no widget: is there a site key?").toBeAttached({
-    timeout: 20_000,
+    // The answer to a wrong key comes within a second or two.
+    await page.waitForTimeout(6_000);
+    expect((await box.getAttribute("data-error")) ?? "", "Cloudflare's error code").not.toMatch(
+      /^(1101\d\d|110200|400020|400021|400070)$/,
+    );
   });
-  // The answer to a wrong key comes within a second or two.
-  await page.waitForTimeout(6_000);
-  expect((await box.getAttribute("data-error")) ?? "", "Cloudflare's error code").not.toMatch(
-    /^(1101\d\d|110200|400020|400021|400070)$/,
-  );
 });
 
 // ---- Supabase sends no e-mail that our own page didn't ask for (docs/runbooks/deploy.md, "Send Email hook") ----

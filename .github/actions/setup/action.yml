@@ -9,6 +9,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # Linux may give one of the local Supabase's ports (supabase/config.jsonc) to any outgoing connection; then
+    # `supabase start` fails with "address already in use". Reserved ports are never given out.
+    - if: runner.os == 'Linux'
+      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      shell: bash
     # The pnpm version comes from "packageManager" in the root package.json.
     - uses: pnpm/action-setup@v6
     - uses: actions/setup-node@v7
