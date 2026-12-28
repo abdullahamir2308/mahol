@@ -10,11 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@lhci/cli": "0.17.0",
+    "@lhci/cli": "0.18.0",
     "@mahol/config": "workspace:*",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@supabase/ssr": "0.12.7",
-    "@supabase/supabase-js": "2.120.0",
+    "@supabase/supabase-js": "2.121.0",
     "@types/node": "24.19.5",
     "typescript": "5.9.3"
   }
